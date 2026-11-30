@@ -22,13 +22,19 @@ return new class extends Migration
             }
         });
 
-        $this->dropProductForeignKey();
+        if (DB::getDriverName() === 'mysql') {
+            $this->dropProductForeignKey();
 
-        DB::statement('ALTER TABLE purchase_invoice_items MODIFY product_id BIGINT UNSIGNED NULL');
+            DB::statement('ALTER TABLE purchase_invoice_items MODIFY product_id BIGINT UNSIGNED NULL');
 
-        Schema::table('purchase_invoice_items', function (Blueprint $table) {
-            $table->foreign('product_id')->references('id')->on('products')->nullOnDelete();
-        });
+            Schema::table('purchase_invoice_items', function (Blueprint $table) {
+                $table->foreign('product_id')->references('id')->on('products')->nullOnDelete();
+            });
+        } else {
+            Schema::table('purchase_invoice_items', function (Blueprint $table) {
+                $table->unsignedBigInteger('product_id')->nullable()->change();
+            });
+        }
     }
 
     public function down(): void
@@ -53,6 +59,10 @@ return new class extends Migration
 
     protected function dropProductForeignKey(): void
     {
+        if (DB::getDriverName() !== 'mysql') {
+            return;
+        }
+
         $fk = DB::selectOne("
             SELECT CONSTRAINT_NAME AS name
             FROM information_schema.KEY_COLUMN_USAGE

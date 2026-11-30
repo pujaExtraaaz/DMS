@@ -519,6 +519,11 @@ class Product extends Model
         return $this->hasMany(StockLevel::class);
     }
 
+    public function openingStocks(): HasMany
+    {
+        return $this->hasMany(\App\Domains\Inventory\Models\ProductOpeningStock::class);
+    }
+
     public function isSerialTracked(): bool
     {
         return in_array('serial', $this->tracking_types, true);

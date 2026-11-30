@@ -44,8 +44,8 @@
                         <td class="px-3 py-2 text-slate-600 whitespace-nowrap">{{ $m->created_at?->format('d M Y H:i') }}</td>
                         <td class="px-3 py-2 font-medium text-slate-900">{{ $m->product?->name }} <span class="text-xs text-slate-400">({{ $m->uom?->code }})</span></td>
                         <td class="px-3 py-2">
-                            <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium {{ in_array($m->type, ['in', 'purchase', 'adjustment_in', 'transfer_in']) ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-800' }}">
-                                {{ $m->type }}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium {{ in_array($m->type, ['in', 'purchase', 'adjustment_in', 'transfer_in', 'opening', 'inward']) ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-800' }}">
+                                {{ $m->type === 'opening' ? 'Opening Stock' : $m->type }}
                             </span>
                         </td>
                         <td class="px-3 py-2 text-right font-medium {{ (float)$m->quantity >= 0 ? 'text-emerald-600' : 'text-rose-600' }}">{{ number_format((float)$m->quantity, 4) }}</td>
