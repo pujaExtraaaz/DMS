@@ -211,6 +211,11 @@ class Invoice extends Model
         return $this->hasOne(EWayBill::class);
     }
 
+    public function packingSlip(): HasOne
+    {
+        return $this->hasOne(InvoicePackingSlip::class);
+    }
+
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);

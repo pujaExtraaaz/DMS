@@ -145,8 +145,8 @@
                                 <th class="px-3 py-2.5 min-w-[200px]">Product <span class="text-rose-500">*</span></th>
                                 <th class="px-3 py-2.5 w-28 text-right">Challan Qty</th>
                                 <th class="px-3 py-2.5 w-28 text-right">Received Qty <span class="text-rose-500">*</span></th>
-                                <th class="px-3 py-2.5 w-28">Batch No</th>
-                                <th class="px-3 py-2.5 w-32">Expiry Date</th>
+                                <th class="px-3 py-2.5 min-w-[140px] whitespace-nowrap">Ref No</th>
+                                <th class="px-3 py-2.5 min-w-[150px] whitespace-nowrap">Expiry Date</th>
                                 <th class="px-3 py-2.5 w-10 text-center"></th>
                             </tr>
                         </thead>
@@ -188,21 +188,21 @@
                                             class="w-24 text-right rounded-md border-slate-300 py-1 px-2 text-xs font-bold text-emerald-700 bg-emerald-50/30 border-emerald-300 focus:border-indigo-500 focus:ring-indigo-500"
                                         >
                                     </td>
-                                    <td class="px-3 py-2">
+                                    <td class="px-3 py-2 min-w-[140px]">
                                         <input
                                             type="text"
                                             :name="`items[${index}][batch_no]`"
                                             x-model="item.batch_no"
-                                            placeholder="Batch #"
-                                            class="w-full rounded-md border-slate-300 py-1 px-2 text-xs text-slate-800 focus:border-indigo-500 focus:ring-indigo-500"
+                                            placeholder="Ref #"
+                                            class="block w-full min-w-[120px] rounded-md border-slate-300 py-1.5 px-2 text-xs text-slate-800 focus:border-indigo-500 focus:ring-indigo-500"
                                         >
                                     </td>
-                                    <td class="px-3 py-2">
+                                    <td class="px-3 py-2 min-w-[150px]">
                                         <input
                                             type="date"
                                             :name="`items[${index}][expiry_date]`"
                                             x-model="item.expiry_date"
-                                            class="w-full rounded-md border-slate-300 py-1 px-2 text-xs text-slate-800 focus:border-indigo-500 focus:ring-indigo-500"
+                                            class="block w-full min-w-[130px] rounded-md border-slate-300 py-1.5 px-2 text-xs text-slate-800 focus:border-indigo-500 focus:ring-indigo-500"
                                         >
                                     </td>
                                     <td class="px-3 py-2 text-center">

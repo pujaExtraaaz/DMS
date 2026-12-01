@@ -43,7 +43,10 @@
             ])
         </div>
         <div>
-            <label class="block text-sm font-medium text-slate-700 mb-1">Warehouse</label>
+            <div class="flex items-center justify-between mb-1">
+                <label class="block text-sm font-medium text-slate-700">Warehouse</label>
+                <button type="button" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800" onclick="quickCreatePoWarehouse()">+ Create Warehouse</button>
+            </div>
             <select name="warehouse_id" id="warehouse_id" class="block w-full rounded-lg border-gray-300 text-sm" onchange="handleWarehouseChange(this)">
                 <option value="" data-address="">Optional</option>
                 @foreach($warehouses as $w)
@@ -139,22 +142,22 @@
     <div class="overflow-x-auto border rounded-lg">
     <table class="min-w-full text-sm">
     <thead class="bg-gray-50"><tr>
-    <th class="px-3 py-2 text-left w-40">Brand</th>
-    <th class="px-3 py-2 text-left w-36">Category</th>
-    <th class="px-3 py-2 text-left w-36">Sub Category</th>
-    <th class="px-3 py-2 text-left min-w-[250px]">Product</th>
-    <th class="px-3 py-2 text-left">Batch Name</th>
-    <th class="px-3 py-2 text-left">UOM</th>
-    <th class="px-3 py-2 text-left">Qty</th>
-    <th class="px-3 py-2 text-left whitespace-nowrap">MRP</th>
-    <th class="px-3 py-2 text-left whitespace-nowrap">Purchase Price Incl. GST</th>
-    <th class="px-3 py-2 text-left whitespace-nowrap">Purchase Disc. %</th>
-    <th class="px-3 py-2 text-left">Unit Cost</th>
-    <th class="px-3 py-2 text-left">Tax %</th>
-    <th class="px-3 py-2 text-left po-cgst-header">Cgst %</th>
-    <th class="px-3 py-2 text-left po-sgst-header">Sgst %</th>
-    <th class="px-3 py-2 text-left po-igst-header" style="display:none;">Igst %</th>
-    <th class="px-3 py-2"></th>
+    <th class="px-2 py-1.5 text-left text-xs font-semibold text-slate-600 w-36">Brand</th>
+    <th class="px-2 py-1.5 text-left text-xs font-semibold text-slate-600 w-32">Category</th>
+    <th class="px-2 py-1.5 text-left text-xs font-semibold text-slate-600 w-32">Sub Category</th>
+    <th class="px-2 py-1.5 text-left text-xs font-semibold text-slate-600 min-w-[220px]">Product</th>
+    <th class="px-2 py-1.5 text-left text-xs font-semibold text-slate-600">Batch</th>
+    <th class="px-2 py-1.5 text-left text-xs font-semibold text-slate-600">UOM</th>
+    <th class="px-2 py-1.5 text-left text-xs font-semibold text-slate-600">Qty</th>
+    <th class="px-2 py-1.5 text-left text-xs font-semibold text-slate-600 whitespace-nowrap">MRP</th>
+    <th class="px-2 py-1.5 text-left text-xs font-semibold text-slate-600 whitespace-nowrap">Price Incl. GST</th>
+    <th class="px-2 py-1.5 text-left text-xs font-semibold text-slate-600 whitespace-nowrap">Disc. %</th>
+    <th class="px-2 py-1.5 text-left text-xs font-semibold text-slate-600">Unit Cost</th>
+    <th class="px-2 py-1.5 text-left text-xs font-semibold text-slate-600">Tax %</th>
+    <th class="px-2 py-1.5 text-left text-xs font-semibold text-slate-600 po-cgst-header">CGST %</th>
+    <th class="px-2 py-1.5 text-left text-xs font-semibold text-slate-600 po-sgst-header">SGST %</th>
+    <th class="px-2 py-1.5 text-left text-xs font-semibold text-slate-600 po-igst-header" style="display:none;">IGST %</th>
+    <th class="px-2 py-1.5"></th>
     </tr></thead>
     <tbody id="po-lines">
     @php
@@ -314,6 +317,16 @@
                     <span>Freight Tax:</span>
                     <span class="font-mono font-medium" id="summary_freight_tax">₹{{ number_format((float) ($order->freight_tax_amount ?? 0), 2) }}</span>
                 </div>
+                <div class="flex items-center justify-between text-slate-600 pt-1 border-t border-dashed border-slate-200">
+                    <div class="flex items-center gap-1.5">
+                        <span>Round Off (₹):</span>
+                        <button type="button" onclick="autoRoundOffPo()" class="text-[10px] text-indigo-600 hover:text-indigo-800 underline" title="Re-calculate automatic round off">Auto</button>
+                    </div>
+                    <input type="number" step="0.01" min="-500" max="500" name="round_off" id="po_round_off"
+                           value="{{ old('round_off', number_format((float) ($order->round_off ?? 0), 2, '.', '')) }}"
+                           oninput="poRoundOffManual = true; recalculatePoTotals()"
+                           class="w-28 min-h-[30px] px-2 py-1 rounded-md border-gray-300 text-xs font-mono text-right shadow-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500">
+                </div>
                 <div class="pt-2 border-t border-slate-200 flex justify-between text-base font-bold text-slate-900">
                     <span>Order Total:</span>
                     <span class="font-mono text-indigo-600" id="summary_grand_total">₹{{ number_format($order->grand_total, 2) }}</span>
@@ -388,7 +401,20 @@ let poi = {{ count($displayItems) }};
 const poProductsList = {!! json_encode($poProductsData) !!};
 const poCategoriesList = {!! json_encode($poCategoriesData) !!};
 const poSubCategoriesList = {!! json_encode($poSubCategoriesData) !!};
+const poBrandQuickUrl = @json(route('masters.brands.quick-store'));
+const poCategoryQuickUrl = @json(route('masters.categories.quick-store'));
+const poSubCategoryQuickUrl = @json(route('masters.sub-categories.quick-store'));
+const poUomQuickUrl = @json(route('masters.uoms.quick-store'));
+const poWarehouseQuickUrl = @json(route('organization.warehouses.quick-store'));
+const poProductCreateBaseUrl = @json(route('masters.products.create'));
+const poEditReturnTo = 'purchasing.orders.edit';
+const poEditReturnUrl = @json(route('purchasing.orders.edit', $order));
+const poEditOrderId = @json((string) $order->id);
+const poDraftStorageKey = 'po_edit_draft_' + poEditOrderId;
+const poNewProductId = @json(request('new_product_id'));
+const poTargetRowFromQuery = @json(request('target_row'));
 let poIsInterState = false;
+let poQuickModalState = { type: null, row: null, brandId: null, categoryId: null };
 
 let activeRow = null;
 let highlightedIndex = -1;
@@ -470,7 +496,7 @@ function refillPoCategoryOptions(row, brandId, selectedId = '') {
     select.disabled = false;
     select.classList.remove('bg-slate-100', 'text-slate-400');
     poCategoriesList
-        .filter((c) => !c.brand_id || String(c.brand_id) === String(brandId))
+        .filter((c) => String(c.brand_id || '') === String(brandId))
         .forEach((c) => {
             const opt = new Option(c.name, c.id);
             if (String(selectedId) === String(c.id)) opt.selected = true;
@@ -515,6 +541,384 @@ function handlePoSubCategoryChange(subSelect) {
     if (row.querySelector('.po-brand')?.value) {
         setPoProductPickerEnabled(row, true);
     }
+}
+
+async function poQuickStoreJson(url, payload) {
+    const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'X-CSRF-TOKEN': csrfToken,
+            'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success || !data.item) {
+        throw new Error(data.message || 'Could not create record.');
+    }
+    return data.item;
+}
+
+function addOptionToPoSelects(selector, id, label, dataset = {}) {
+    document.querySelectorAll(`#po-lines ${selector}, #po-line-template ${selector}`).forEach((select) => {
+        if ([...select.options].some((opt) => String(opt.value) === String(id))) {
+            return;
+        }
+        const opt = new Option(label, id);
+        Object.entries(dataset).forEach(([key, value]) => {
+            if (value !== undefined && value !== null && value !== '') {
+                opt.dataset[key] = value;
+            }
+        });
+        select.add(opt);
+    });
+}
+
+function setPoQuickModalError(message) {
+    const el = document.getElementById('po-quick-modal-error');
+    if (!el) return;
+    if (message) {
+        el.textContent = message;
+        el.classList.remove('hidden');
+    } else {
+        el.textContent = '';
+        el.classList.add('hidden');
+    }
+}
+
+function closePoQuickModal() {
+    const modal = document.getElementById('po-quick-modal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.setAttribute('aria-hidden', 'true');
+    poQuickModalState = { type: null, row: null, brandId: null, categoryId: null };
+    setPoQuickModalError('');
+    const saveBtn = document.getElementById('po-quick-modal-save');
+    if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Save';
+    }
+}
+
+function openPoQuickModal(type, row) {
+    const modal = document.getElementById('po-quick-modal');
+    if (!modal) return;
+
+    ['brand', 'category', 'subcategory', 'uom', 'warehouse'].forEach((key) => {
+        document.getElementById(`po-quick-${key}-fields`)?.classList.add('hidden');
+    });
+
+    const title = document.getElementById('po-quick-modal-title');
+    poQuickModalState = { type, row, brandId: null, categoryId: null };
+    setPoQuickModalError('');
+
+    if (type === 'brand') {
+        if (title) title.textContent = 'Create Brand';
+        document.getElementById('po-quick-brand-fields')?.classList.remove('hidden');
+        const nameInput = document.getElementById('po_quick_brand_name');
+        const detailInput = document.getElementById('po_quick_brand_detail');
+        if (nameInput) nameInput.value = '';
+        if (detailInput) detailInput.value = '';
+        modal.classList.remove('hidden');
+        modal.setAttribute('aria-hidden', 'false');
+        nameInput?.focus();
+        return;
+    }
+
+    if (type === 'category') {
+        const brandSelect = row?.querySelector('.po-brand');
+        const brandId = brandSelect?.value;
+        if (!brandId) {
+            alert('Select a brand first');
+            return;
+        }
+        poQuickModalState.brandId = brandId;
+        if (title) title.textContent = 'Create Category';
+        document.getElementById('po-quick-category-fields')?.classList.remove('hidden');
+        const brandLabel = document.getElementById('po_quick_category_brand_label');
+        if (brandLabel) brandLabel.textContent = brandSelect.options[brandSelect.selectedIndex]?.text || '—';
+        const nameInput = document.getElementById('po_quick_category_name');
+        if (nameInput) nameInput.value = '';
+        modal.classList.remove('hidden');
+        modal.setAttribute('aria-hidden', 'false');
+        nameInput?.focus();
+        return;
+    }
+
+    if (type === 'subcategory') {
+        const categorySelect = row?.querySelector('.po-category');
+        const categoryId = categorySelect?.value;
+        if (!categoryId) {
+            alert('Select a category first');
+            return;
+        }
+        poQuickModalState.categoryId = categoryId;
+        if (title) title.textContent = 'Create Sub Category';
+        document.getElementById('po-quick-subcategory-fields')?.classList.remove('hidden');
+        const catLabel = document.getElementById('po_quick_subcategory_category_label');
+        if (catLabel) catLabel.textContent = categorySelect.options[categorySelect.selectedIndex]?.text || '—';
+        const nameInput = document.getElementById('po_quick_subcategory_name');
+        if (nameInput) nameInput.value = '';
+        modal.classList.remove('hidden');
+        modal.setAttribute('aria-hidden', 'false');
+        nameInput?.focus();
+        return;
+    }
+
+    if (type === 'uom') {
+        if (title) title.textContent = 'Create UOM';
+        document.getElementById('po-quick-uom-fields')?.classList.remove('hidden');
+        const nameInput = document.getElementById('po_quick_uom_name');
+        const codeInput = document.getElementById('po_quick_uom_code');
+        if (nameInput) nameInput.value = '';
+        if (codeInput) codeInput.value = '';
+        modal.classList.remove('hidden');
+        modal.setAttribute('aria-hidden', 'false');
+        nameInput?.focus();
+        return;
+    }
+
+    if (type === 'warehouse') {
+        if (title) title.textContent = 'Create Warehouse';
+        document.getElementById('po-quick-warehouse-fields')?.classList.remove('hidden');
+        const branchSelect = document.getElementById('po_quick_warehouse_branch');
+        const nameInput = document.getElementById('po_quick_warehouse_name');
+        const codeInput = document.getElementById('po_quick_warehouse_code');
+        if (nameInput) nameInput.value = '';
+        if (codeInput) codeInput.value = '';
+        if (branchSelect && !branchSelect.value) {
+            const defaultOpt = [...branchSelect.options].find((o) => o.value && o.selected) || [...branchSelect.options].find((o) => o.value);
+            if (defaultOpt) branchSelect.value = defaultOpt.value;
+        }
+        modal.classList.remove('hidden');
+        modal.setAttribute('aria-hidden', 'false');
+        nameInput?.focus();
+    }
+}
+
+async function savePoQuickModal() {
+    const type = poQuickModalState.type;
+    const row = poQuickModalState.row;
+    const saveBtn = document.getElementById('po-quick-modal-save');
+    if (!type || !saveBtn) return;
+
+    try {
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Saving...';
+        setPoQuickModalError('');
+
+        if (type === 'brand') {
+            const name = document.getElementById('po_quick_brand_name')?.value?.trim() || '';
+            const detail = document.getElementById('po_quick_brand_detail')?.value?.trim() || '';
+            if (!name) throw new Error('Brand name is required.');
+            const item = await poQuickStoreJson(poBrandQuickUrl, { name, detail });
+            addOptionToPoSelects('.po-brand', item.id, item.name);
+            const brandSelect = row?.querySelector('.po-brand');
+            if (brandSelect) {
+                brandSelect.value = String(item.id);
+                brandSelect.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        } else if (type === 'category') {
+            const name = document.getElementById('po_quick_category_name')?.value?.trim() || '';
+            if (!name) throw new Error('Category name is required.');
+            const brandId = poQuickModalState.brandId;
+            const item = await poQuickStoreJson(poCategoryQuickUrl, { name, brand_id: brandId });
+            if (!poCategoriesList.some((c) => String(c.id) === String(item.id))) {
+                poCategoriesList.push({
+                    id: String(item.id),
+                    name: item.name,
+                    brand_id: String(item.brand_id || brandId),
+                });
+            }
+            refillPoCategoryOptions(row, brandId, String(item.id));
+            row?.querySelector('.po-category')?.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (type === 'subcategory') {
+            const name = document.getElementById('po_quick_subcategory_name')?.value?.trim() || '';
+            if (!name) throw new Error('Sub category name is required.');
+            const categoryId = poQuickModalState.categoryId;
+            const item = await poQuickStoreJson(poSubCategoryQuickUrl, { name, category_id: categoryId });
+            if (!poSubCategoriesList.some((sc) => String(sc.id) === String(item.id))) {
+                poSubCategoriesList.push({
+                    id: String(item.id),
+                    name: item.name,
+                    category_id: String(item.category_id || categoryId),
+                });
+            }
+            refillPoSubCategoryOptions(row, categoryId, String(item.id));
+            row?.querySelector('.po-subcategory')?.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (type === 'uom') {
+            const name = document.getElementById('po_quick_uom_name')?.value?.trim() || '';
+            const code = document.getElementById('po_quick_uom_code')?.value?.trim() || '';
+            if (!name) throw new Error('UOM name is required.');
+            const item = await poQuickStoreJson(poUomQuickUrl, { name, code, is_active: true });
+            const label = item.code || item.name;
+            addOptionToPoSelects('.po-uom', item.id, label);
+            const uomSelect = row?.querySelector('.po-uom');
+            if (uomSelect) uomSelect.value = String(item.id);
+        } else if (type === 'warehouse') {
+            const name = document.getElementById('po_quick_warehouse_name')?.value?.trim() || '';
+            const code = document.getElementById('po_quick_warehouse_code')?.value?.trim() || '';
+            const branchId = document.getElementById('po_quick_warehouse_branch')?.value || '';
+            if (!branchId) throw new Error('Branch is required.');
+            if (!name) throw new Error('Warehouse name is required.');
+            const item = await poQuickStoreJson(poWarehouseQuickUrl, {
+                name,
+                code,
+                branch_id: branchId,
+            });
+            const warehouseSelect = document.getElementById('warehouse_id');
+            if (warehouseSelect && ![...warehouseSelect.options].some((o) => String(o.value) === String(item.id))) {
+                const opt = new Option(item.name, item.id);
+                opt.dataset.address = item.address || '';
+                warehouseSelect.add(opt);
+            }
+            if (warehouseSelect) {
+                warehouseSelect.value = String(item.id);
+                warehouseSelect.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        }
+
+        closePoQuickModal();
+    } catch (e) {
+        setPoQuickModalError(e.message || 'Could not create record.');
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Save';
+    }
+}
+
+function quickCreatePoBrand(btn) { openPoQuickModal('brand', btn.closest('tr')); }
+function quickCreatePoCategory(btn) { openPoQuickModal('category', btn.closest('tr')); }
+function quickCreatePoSubCategory(btn) { openPoQuickModal('subcategory', btn.closest('tr')); }
+function quickCreatePoUom(btn) { openPoQuickModal('uom', btn.closest('tr')); }
+function quickCreatePoWarehouse() { openPoQuickModal('warehouse', null); }
+
+function collectPoDraft(targetRow = 0) {
+    const form = document.querySelector('form[action="{{ route('purchasing.orders.update', $order) }}"]') || document.querySelector('form');
+    const entries = [];
+    if (form) {
+        new FormData(form).forEach((value, key) => {
+            if (key === '_token' || key === '_method') return;
+            entries.push([key, value]);
+        });
+    }
+    const productNames = [...document.querySelectorAll('#po-lines tr.po-line-row .po-product-search')].map((el) => el.value || '');
+    return {
+        entries,
+        productNames,
+        targetRow: Number(targetRow) || 0,
+        rowCount: document.querySelectorAll('#po-lines tr.po-line-row').length,
+        roundOffManual: !!poRoundOffManual,
+    };
+}
+
+function restorePoDraft(draft) {
+    if (!draft || !Array.isArray(draft.entries)) return;
+    const needed = Math.max(1, Number(draft.rowCount) || 1);
+    while (document.querySelectorAll('#po-lines tr.po-line-row').length < needed) {
+        addPoRow();
+    }
+
+    draft.entries.forEach(([key, value]) => {
+        const fields = document.querySelectorAll(`[name="${key}"]`);
+        if (!fields.length) return;
+        const field = fields[fields.length - 1];
+        if (field.type === 'checkbox') {
+            field.checked = value === '1' || value === 'on' || value === true;
+        } else {
+            field.value = value;
+        }
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
+    if (Array.isArray(draft.productNames)) {
+        document.querySelectorAll('#po-lines tr.po-line-row .po-product-search').forEach((input, idx) => {
+            if (draft.productNames[idx]) input.value = draft.productNames[idx];
+        });
+    }
+
+    if (typeof draft.roundOffManual === 'boolean') {
+        poRoundOffManual = draft.roundOffManual;
+    }
+
+    document.querySelectorAll('#po-lines tr.po-line-row').forEach((row) => {
+        const brandId = row.querySelector('.po-brand')?.value || '';
+        const categoryId = row.querySelector('.po-category')?.value || '';
+        const subId = row.querySelector('.po-subcategory')?.value || '';
+        refillPoCategoryOptions(row, brandId, categoryId);
+        refillPoSubCategoryOptions(row, categoryId, subId);
+        setPoProductPickerEnabled(row, !!brandId);
+    });
+
+    if (typeof toggleFreightFields === 'function') toggleFreightFields();
+    if (typeof toggleFreightModeFields === 'function') toggleFreightModeFields();
+    recalculatePoTotals();
+    updateRemoveButtons();
+}
+
+function quickCreatePoProduct(btn) {
+    const row = btn.closest('tr');
+    const rows = [...document.querySelectorAll('#po-lines tr.po-line-row')];
+    const targetRow = Math.max(0, rows.indexOf(row));
+    const draft = collectPoDraft(targetRow);
+    try {
+        sessionStorage.setItem(poDraftStorageKey, JSON.stringify(draft));
+    } catch (e) {}
+
+    const params = new URLSearchParams({
+        return_to: poEditReturnTo,
+        return_url: poEditReturnUrl,
+        order_id: poEditOrderId,
+        target_row: String(targetRow),
+    });
+    const brandId = row?.querySelector('.po-brand')?.value;
+    const categoryId = row?.querySelector('.po-category')?.value;
+    const subCategoryId = row?.querySelector('.po-subcategory')?.value;
+    if (brandId) params.set('brand_id', brandId);
+    if (categoryId) params.set('category_id', categoryId);
+    if (subCategoryId) params.set('sub_category_id', subCategoryId);
+
+    window.location.href = poProductCreateBaseUrl + '?' + params.toString();
+}
+
+function applyNewPoProductSelection(productId, targetRow) {
+    if (!productId) return;
+    while (document.querySelectorAll('#po-lines tr.po-line-row').length <= targetRow) {
+        addPoRow();
+    }
+    const row = document.querySelectorAll('#po-lines tr.po-line-row')[targetRow];
+    if (!row) return;
+
+    const product = poProductsList.find((p) => String(p.id) === String(productId));
+    if (!product) return;
+
+    const brandSelect = row.querySelector('.po-brand');
+    if (brandSelect && product.brand_id) {
+        if ([...brandSelect.options].some((o) => String(o.value) === String(product.brand_id))) {
+            brandSelect.value = String(product.brand_id);
+        }
+        refillPoCategoryOptions(row, product.brand_id, product.category_id || '');
+        refillPoSubCategoryOptions(row, product.category_id || '', product.sub_category_id || '');
+        setPoProductPickerEnabled(row, true);
+    }
+
+    const productSelect = row.querySelector('.po-product');
+    if (productSelect && ![...productSelect.options].some((o) => String(o.value) === String(product.id))) {
+        const opt = new Option(product.name, product.id);
+        opt.dataset.brand = product.brand_id || '';
+        opt.dataset.category = product.category_id || '';
+        opt.dataset.subCategory = product.sub_category_id || '';
+        opt.dataset.tax = product.tax_rate || 0;
+        opt.dataset.cost = product.purchase_price || 0;
+        opt.dataset.mrp = product.mrp || 0;
+        opt.dataset.uom = product.base_uom_id || '';
+        productSelect.add(opt);
+    }
+
+    activeRow = row;
+    selectPoProduct(product.id);
 }
 
 function normalizePoState(value) {
@@ -682,13 +1086,12 @@ function handleDropdownFilter(query, selectedIdOverride = null) {
     const activeCategoryId = categorySelect ? String(categorySelect.value || '') : '';
     const activeSubCategoryId = subCategorySelect ? String(subCategorySelect.value || '') : '';
 
+    // Brand is required; category / sub category are optional product filters.
     currentFilteredProducts = poProductsList.filter(p => {
-        // Include unbranded products so legacy catalog rows remain selectable until backfilled.
-        if (selectedBrandId && p.brand_id && String(p.brand_id) !== selectedBrandId) {
-            return false;
-        }
-        if (activeCategoryId && p.category_id && String(p.category_id) !== activeCategoryId) return false;
-        if (activeSubCategoryId && p.sub_category_id && String(p.sub_category_id) !== activeSubCategoryId) return false;
+        if (!selectedBrandId) return false;
+        if (String(p.brand_id || '') !== selectedBrandId) return false;
+        if (activeCategoryId && String(p.category_id || '') !== activeCategoryId) return false;
+        if (activeSubCategoryId && String(p.sub_category_id || '') !== activeSubCategoryId) return false;
         if (!q) return true;
         const nameMatch = (p.name || '').toLowerCase().includes(q);
         const skuMatch = (p.sku || '').toLowerCase().includes(q);
@@ -1050,6 +1453,13 @@ function toggleFreightMode() {
     if (amountWrap) amountWrap.style.display = mode === 'amount' ? '' : 'none';
 }
 
+let poRoundOffManual = {{ old('round_off') !== null || $order->round_off !== null ? 'true' : 'false' }};
+
+function autoRoundOffPo() {
+    poRoundOffManual = false;
+    recalculatePoTotals();
+}
+
 function recalculatePoTotals() {
     let subtotal = 0;
     let taxTotal = 0;
@@ -1079,6 +1489,7 @@ function recalculatePoTotals() {
     const freightTaxAmountInput = document.getElementById('po_freight_tax_amount');
     const freightTotalInput = document.getElementById('po_freight_total');
     const freightCalculated = document.getElementById('freight_calculated_amount');
+    const roundOffInput = document.getElementById('po_round_off');
 
     let freightAmount = 0;
     let freightTaxRate = 0;
@@ -1114,7 +1525,13 @@ function recalculatePoTotals() {
         }
     }
 
-    const grandTotal = subtotal + taxTotal + freightTotal;
+    const beforeRound = Math.round((subtotal + taxTotal + freightTotal) * 100) / 100;
+    let roundOff = parseFloat(roundOffInput?.value);
+    if (!poRoundOffManual || Number.isNaN(roundOff)) {
+        roundOff = Math.round((Math.round(beforeRound) - beforeRound) * 100) / 100;
+        if (roundOffInput) roundOffInput.value = roundOff.toFixed(2);
+    }
+    const grandTotal = Math.max(0, Math.round((beforeRound + (Number(roundOff) || 0)) * 100) / 100);
 
     const summarySubtotal = document.getElementById('summary_subtotal');
     const summaryTax = document.getElementById('summary_tax');
@@ -1622,6 +2039,24 @@ async function saveDeliveryAddress() {
 }
 
 document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('[data-po-quick-dismiss]').forEach((el) => {
+        el.addEventListener('click', closePoQuickModal);
+    });
+    document.getElementById('po-quick-modal-save')?.addEventListener('click', savePoQuickModal);
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !document.getElementById('po-quick-modal')?.classList.contains('hidden')) {
+            closePoQuickModal();
+        }
+    });
+    ['po_quick_brand_name', 'po_quick_category_name', 'po_quick_subcategory_name', 'po_quick_uom_name', 'po_quick_uom_code', 'po_quick_warehouse_name', 'po_quick_warehouse_code'].forEach((id) => {
+        document.getElementById(id)?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                savePoQuickModal();
+            }
+        });
+    });
+
     const poLines = document.getElementById('po-lines');
     if (poLines) {
         poLines.addEventListener('change', function (event) {
@@ -1701,6 +2136,25 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    let draft = null;
+    try {
+        const raw = sessionStorage.getItem(poDraftStorageKey);
+        if (raw) draft = JSON.parse(raw);
+    } catch (e) {
+        draft = null;
+    }
+    if (draft) {
+        restorePoDraft(draft);
+        try { sessionStorage.removeItem(poDraftStorageKey); } catch (e) {}
+    }
+
+    const targetRow = poTargetRowFromQuery != null && poTargetRowFromQuery !== ''
+        ? parseInt(poTargetRowFromQuery, 10) || (draft?.targetRow || 0)
+        : (draft?.targetRow || 0);
+    if (poNewProductId) {
+        applyNewPoProductSelection(poNewProductId, targetRow);
+    }
+
     toggleFreightFields();
     recalculatePoTotals();
 });
@@ -1738,5 +2192,6 @@ window.addEventListener('resize', function() {
 });
 </script>
 @endpush
+@include('purchasing.orders.partials.quick-create-modals')
 @endsection
 

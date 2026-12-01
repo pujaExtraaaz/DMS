@@ -835,7 +835,7 @@
                         <th class="p-3 min-w-[85px] w-24 text-center">Unit</th>
                         <th class="p-3 min-w-[110px] w-28 text-right">Qty *</th>
                         <th class="p-3 min-w-[140px] w-36 text-right" x-text="priceType === 'inclusive' ? 'Unit Price (Inc GST) *' : 'Unit Price (₹) *'">Unit Price (₹) *</th>
-                        <th class="p-3 min-w-[190px] w-48 text-left">Discount</th>
+                        <th class="p-3 min-w-[170px] w-44 text-left">Discount</th>
                         <th class="p-3 min-w-[90px] w-24 text-right" x-show="isIntraState()">CGST %</th>
                         <th class="p-3 min-w-[90px] w-24 text-right" x-show="isIntraState()">SGST %</th>
                         <th class="p-3 min-w-[100px] w-28 text-center" x-text="isIntraState() ? 'Total Tax %' : 'IGST %'">Tax Rate / IGST</th>
@@ -973,16 +973,20 @@
                             </td>
 
                             {{-- Line Discount Column --}}
-                            <td class="p-3 align-top min-w-[190px] w-48">
-                                <div class="flex items-center rounded-md shadow-sm border border-gray-300 focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500 bg-white">
-                                    <select :name="`items[${i}][discount_type]`"
-                                            x-model="row.discount_type"
-                                            @change="recalc()"
-                                            aria-label="Discount Type"
-                                            class="h-[38px] rounded-l-md border-0 bg-slate-50 px-2 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 focus:ring-0 border-r border-gray-200 w-14 shrink-0">
-                                        <option value="percent">%</option>
-                                        <option value="flat">₹</option>
-                                    </select>
+                            <td class="p-3 align-top min-w-[170px] w-44">
+                                <div class="flex items-stretch rounded-md shadow-sm border border-gray-300 focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500 bg-white overflow-hidden">
+                                    <div class="shrink-0 border-r border-gray-200 bg-slate-50" style="width:1.15rem;flex:0 0 1.15rem;max-width:1.15rem;">
+                                        <select :name="`items[${i}][discount_type]`"
+                                                x-model="row.discount_type"
+                                                @change="recalc()"
+                                                aria-label="Discount Type"
+                                                style="width:1.15rem;max-width:1.15rem;min-width:0;margin:0;border:0;box-shadow:none;border-radius:0;background-color:transparent;padding:0;height:38px;text-align:center;appearance:none;-webkit-appearance:none;-moz-appearance:none;"
+                                                class="text-xs font-semibold text-slate-700 focus:ring-0 focus:outline-none"
+                                                title="Discount type">
+                                            <option value="percent">%</option>
+                                            <option value="flat">₹</option>
+                                        </select>
+                                    </div>
                                     <input type="number"
                                            step="0.01"
                                            min="0"
@@ -991,7 +995,8 @@
                                            @input="recalc()"
                                            placeholder="0"
                                            aria-label="Discount Value"
-                                           class="block w-full min-w-0 h-[38px] border-0 px-2.5 py-2 text-xs font-mono text-right text-slate-900 rounded-r-md focus:ring-0">
+                                           style="width:auto;flex:1 1 auto;min-width:0;margin:0;border:0;box-shadow:none;border-radius:0;height:38px;"
+                                           class="px-2.5 py-2 text-xs font-mono text-right text-slate-900 focus:ring-0 focus:outline-none">
                                 </div>
                                 <template x-if="lineDiscount(row) > 0">
                                     <p class="mt-1 text-[10px] text-slate-500 text-right font-mono" x-text="`- ${formatCurrency(lineDiscount(row))}`"></p>
@@ -1781,6 +1786,80 @@
                     + Add E-Way Bill &amp; Vehicle Transport Details (Optional)
                 </button>
             </div>
+
+            {{-- Packing Slip --}}
+            <div class="rounded-xl border border-slate-200 bg-white p-4 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-slate-200">
+                    <div>
+                        <h5 class="text-xs font-bold uppercase tracking-wider text-slate-800">Packing Slip</h5>
+                        <p class="text-[11px] text-slate-500 mt-0.5">Split invoice products into boxes for printable box labels.</p>
+                    </div>
+                    <div class="flex items-center gap-4 text-xs">
+                        <input type="hidden" name="packing_slip_enabled" :value="packingSlipEnabled === 'yes' ? 'yes' : 'no'">
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer font-medium text-slate-700">
+                            <input type="radio" value="yes" x-model="packingSlipEnabled" @change="syncPackingSlipBoxes()" class="text-indigo-600 focus:ring-indigo-500">
+                            <span>Yes</span>
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer font-medium text-slate-700">
+                            <input type="radio" value="no" x-model="packingSlipEnabled" class="text-indigo-600 focus:ring-indigo-500">
+                            <span>No</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div x-show="packingSlipEnabled === 'yes'" class="space-y-4" x-cloak>
+                    <div class="max-w-xs">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Number of Boxes</label>
+                        <input type="number"
+                               min="1"
+                               max="50"
+                               name="packing_slip_box_count"
+                               x-model="packingSlipBoxCount"
+                               @input="syncPackingSlipBoxes()"
+                               @blur="normalizePackingSlipBoxCount()"
+                               class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <template x-for="(box, boxIndex) in packingSlipBoxes" :key="'pack-box-' + boxIndex">
+                            <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-3 space-y-2">
+                                <div class="flex items-center justify-between">
+                                    <h6 class="text-xs font-bold text-slate-800" x-text="'Box ' + (boxIndex + 1)"></h6>
+                                    <span class="text-[10px] text-slate-500" x-text="(box.selectedKeys?.length || 0) + ' selected'"></span>
+                                </div>
+                                <div class="space-y-1.5 max-h-56 overflow-y-auto">
+                                    <template x-if="packingSlipSelectableLines.length === 0">
+                                        <p class="text-[11px] text-slate-500 italic">Add invoice products first.</p>
+                                    </template>
+                                    <template x-for="line in packingSlipSelectableLines" :key="'pack-line-' + boxIndex + '-' + line.key">
+                                        <label class="flex items-start gap-2 rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs"
+                                               :class="isPackingLineLocked(boxIndex, line.key) ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:border-indigo-300'">
+                                            <input type="checkbox"
+                                                   class="mt-0.5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                                   :checked="box.selectedKeys.includes(line.key)"
+                                                   :disabled="isPackingLineLocked(boxIndex, line.key)"
+                                                   @change="togglePackingSlipLine(boxIndex, line.key)">
+                                            <span class="min-w-0">
+                                                <span class="block font-medium text-slate-800 truncate" x-text="line.label"></span>
+                                                <span class="block text-[10px] text-slate-500" x-text="'Qty: ' + line.quantity"></span>
+                                                <span class="block text-[10px] text-amber-700" x-show="isPackingLineLocked(boxIndex, line.key)" x-cloak x-text="'Already in Box ' + packingSlipLockedBoxNo(boxIndex, line.key)"></span>
+                                            </span>
+                                        </label>
+                                    </template>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+
+                    <template x-for="(box, boxIndex) in packingSlipBoxes" :key="'pack-hidden-' + boxIndex">
+                        <template x-for="key in box.selectedKeys" :key="'pack-hidden-key-' + boxIndex + '-' + key">
+                            <input type="hidden"
+                                   :name="'packing_slip[boxes][' + boxIndex + '][line_indexes][]'"
+                                   :value="packingSlipLineIndex(key)">
+                        </template>
+                    </template>
+                </div>
+            </div>
         </div>
     </x-ui.card>
 
@@ -2172,6 +2251,10 @@ function salesInvoiceForm(products, uoms, schemes, customers, initialOrder, init
         ewayNa: false,
         partBNa: false,
 
+        packingSlipEnabled: '{{ old('packing_slip_enabled', 'no') }}',
+        packingSlipBoxCount: {{ (int) old('packing_slip_box_count', 1) }},
+        packingSlipBoxes: [],
+
         get isRoadMode() {
             return !this.transportMode || this.transportMode === '1 - Road' || this.transportMode === '1' || this.transportMode === 'Road';
         },
@@ -2271,6 +2354,9 @@ function salesInvoiceForm(products, uoms, schemes, customers, initialOrder, init
 
         async init() {
             this.recalcDueDate();
+            this.$watch('packingSlipEnabled', (value) => {
+                if (value === 'yes') this.normalizePackingSlipBoxCount();
+            });
 
             const urlParams = new URLSearchParams(window.location.search);
             const returnedNewProductId = (newProduct && newProduct.id ? String(newProduct.id) : '') || urlParams.get('new_product_id');
@@ -2523,6 +2609,7 @@ function salesInvoiceForm(products, uoms, schemes, customers, initialOrder, init
             }
 
             this.recalc();
+            this.syncPackingSlipBoxes();
 
             // Clear sessionStorage draft
             try {
@@ -3448,6 +3535,83 @@ function salesInvoiceForm(products, uoms, schemes, customers, initialOrder, init
             return this.ewayBillRequired === 'yes';
         },
 
+        get packingSlipSelectableLines() {
+            return (this.lines || []).map((line, idx) => {
+                let label = 'Product';
+                if (line.is_general) {
+                    label = (line.description || '').trim() || 'General entry';
+                } else {
+                    const product = (this.products || []).find(p => String(p.id) === String(line.product_id));
+                    label = product?.name || 'Select product';
+                }
+                const hasProduct = line.is_general
+                    ? !!(line.description || '').trim()
+                    : !!line.product_id;
+                return {
+                    key: line._key,
+                    idx,
+                    label,
+                    quantity: line.quantity || 0,
+                    hasProduct,
+                };
+            }).filter(l => l.hasProduct);
+        },
+
+        syncPackingSlipBoxes() {
+            let n = Number(this.packingSlipBoxCount);
+            // Allow empty/partial input while typing; clamp on blur via normalizePackingSlipBoxCount()
+            if (!Number.isFinite(n) || n < 1) return;
+            if (n > 50) {
+                n = 50;
+                this.packingSlipBoxCount = n;
+            }
+            const next = [];
+            for (let i = 0; i < n; i++) {
+                const prev = this.packingSlipBoxes[i];
+                next.push({
+                    selectedKeys: Array.isArray(prev?.selectedKeys) ? [...prev.selectedKeys] : [],
+                });
+            }
+            const validKeys = new Set(this.packingSlipSelectableLines.map(l => l.key));
+            next.forEach(box => {
+                box.selectedKeys = box.selectedKeys.filter(k => validKeys.has(k));
+            });
+            this.packingSlipBoxes = next;
+        },
+
+        normalizePackingSlipBoxCount() {
+            let n = Number(this.packingSlipBoxCount);
+            if (!Number.isFinite(n) || n < 1) n = 1;
+            if (n > 50) n = 50;
+            this.packingSlipBoxCount = n;
+            this.syncPackingSlipBoxes();
+        },
+
+        packingSlipLineIndex(key) {
+            return (this.lines || []).findIndex(l => l._key === key);
+        },
+
+        packingSlipLockedBoxNo(boxIndex, key) {
+            const idx = (this.packingSlipBoxes || []).findIndex((box, i) =>
+                i !== boxIndex && Array.isArray(box.selectedKeys) && box.selectedKeys.includes(key)
+            );
+            return idx >= 0 ? idx + 1 : null;
+        },
+
+        isPackingLineLocked(boxIndex, key) {
+            return this.packingSlipLockedBoxNo(boxIndex, key) !== null;
+        },
+
+        togglePackingSlipLine(boxIndex, key) {
+            if (this.isPackingLineLocked(boxIndex, key)) return;
+            const box = this.packingSlipBoxes[boxIndex];
+            if (!box) return;
+            if (!Array.isArray(box.selectedKeys)) box.selectedKeys = [];
+            const pos = box.selectedKeys.indexOf(key);
+            if (pos >= 0) box.selectedKeys.splice(pos, 1);
+            else box.selectedKeys.push(key);
+        },
+
         get isComplianceSectionApplicable() {
             return this.isEInvoiceApplicable || this.isEWayBillApplicable;
         },
@@ -3517,6 +3681,7 @@ function salesInvoiceForm(products, uoms, schemes, customers, initialOrder, init
         addItem() {
             this.lines.push(this.createBlankItem());
             this.recalc();
+            this.syncPackingSlipBoxes();
         },
 
         addGeneralEntry() {
@@ -3531,12 +3696,14 @@ function salesInvoiceForm(products, uoms, schemes, customers, initialOrder, init
                 allow_unit_change: false,
             }));
             this.recalc();
+            this.syncPackingSlipBoxes();
         },
 
         removeItem(index) {
             if (this.lines.length > 1) {
                 this.lines.splice(index, 1);
                 this.recalc();
+                this.syncPackingSlipBoxes();
             }
         },
 

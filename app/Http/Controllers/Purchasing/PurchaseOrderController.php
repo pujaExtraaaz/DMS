@@ -8,6 +8,7 @@ use App\Domains\Catalog\Models\SubCategory;
 use App\Domains\Master\Models\Customer;
 use App\Domains\Master\Models\Product;
 use App\Domains\Master\Models\Uom;
+use App\Domains\Organization\Models\Branch;
 use App\Domains\Organization\Models\Warehouse;
 use App\Domains\Purchasing\Models\PurchaseOrder;
 use App\Domains\Purchasing\Services\PurchaseOrderService;
@@ -150,9 +151,9 @@ class PurchaseOrderController extends Controller
         ]);
     }
 
-    public function create(): View
+    public function create(Request $request): View
     {
-        return view('purchasing.orders.create', $this->formData());
+        return view('purchasing.orders.create', $this->formData($request));
     }
 
     public function store(Request $request): RedirectResponse
@@ -180,6 +181,7 @@ class PurchaseOrderController extends Controller
             'freight_tax_amount' => 'nullable|numeric|min:0',
             'freight_total' => 'nullable|numeric|min:0',
             'freight_notes' => 'nullable|string|max:1000',
+            'round_off' => 'nullable|numeric|between:-500,500',
             'items' => 'required|array|min:1',
             'items.*.brand_id' => 'nullable|exists:brands,id',
             'items.*.category_id' => 'nullable|exists:categories,id',
@@ -267,7 +269,7 @@ class PurchaseOrderController extends Controller
             );
         }
 
-        $data = $this->formData();
+        $data = $this->formData($request);
         $data['order'] = $order->load(['items.product', 'items.uom', 'supplier']);
 
         return view('purchasing.orders.edit', $data);
@@ -320,6 +322,7 @@ class PurchaseOrderController extends Controller
             'freight_tax_amount' => 'nullable|numeric|min:0',
             'freight_total' => 'nullable|numeric|min:0',
             'freight_notes' => 'nullable|string|max:1000',
+            'round_off' => 'nullable|numeric|between:-500,500',
             'items' => 'required|array|min:1',
             'items.*.brand_id' => 'nullable|exists:brands,id',
             'items.*.category_id' => 'nullable|exists:categories,id',
@@ -606,13 +609,29 @@ class PurchaseOrderController extends Controller
         return $this->flashSuccess('Goods received.', 'purchasing.orders.show', ['order' => $order]);
     }
 
-    protected function formData(): array
+    protected function formData(?Request $request = null): array
     {
+        $request ??= request();
         $companyId = auth()->user()?->company_id;
         $poSeries = $this->documentNumberService->resolveSeries('PO', $companyId);
         $nextPoNumber = $poSeries && $poSeries->isAutomatic()
             ? $this->documentNumberService->peekFromSeries($poSeries)
             : null;
+
+        $products = Product::where('is_active', true)->where('is_hidden', false)->orderBy('name')->get();
+
+        $newProduct = null;
+        if ($request->filled('new_product_id')) {
+            $candidate = Product::query()
+                ->where('is_active', true)
+                ->find($request->input('new_product_id'));
+            if ($candidate) {
+                $newProduct = $candidate;
+                if (! $products->contains('id', $candidate->id)) {
+                    $products->prepend($candidate);
+                }
+            }
+        }
 
         return [
             'suppliers' => Customer::query()
@@ -621,10 +640,17 @@ class PurchaseOrderController extends Controller
                 ->orderBy('name')
                 ->get(),
             'warehouses' => Warehouse::where('is_active', true)->with(['branch', 'company'])->orderBy('name')->get(),
+            'branches' => Branch::query()
+                ->where('is_active', true)
+                ->when($companyId, fn ($q) => $q->where('company_id', $companyId))
+                ->orderByDesc('is_default')
+                ->orderBy('name')
+                ->get(['id', 'company_id', 'name', 'is_default']),
             'brands' => Brand::where('is_active', true)->orderBy('name')->get(),
             'categories' => Category::where('is_active', true)->orderBy('name')->get(['id', 'brand_id', 'name']),
             'subCategories' => SubCategory::where('is_active', true)->orderBy('name')->get(['id', 'category_id', 'name']),
-            'products' => Product::where('is_active', true)->where('is_hidden', false)->orderBy('name')->get(),
+            'products' => $products,
+            'newProduct' => $newProduct,
             'uoms' => Uom::where('is_active', true)->orderBy('name')->get(),
             'poNumberSeries' => $poSeries,
             'nextPoNumber' => $nextPoNumber,

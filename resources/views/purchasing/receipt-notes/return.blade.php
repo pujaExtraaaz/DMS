@@ -2,7 +2,7 @@
 @section('title', "Return Material - {$receiptNote->receipt_note_no}")
 @section('content')
 <div class="max-w-5xl mx-auto space-y-6">
-    <x-ui.page-header title="Return Material (Delivery Challan)" subtitle="Issue a Delivery Challan to return physically received goods back to the supplier.">
+    <x-ui.page-header title="Supplier Material Return" subtitle="Return physically received goods back to the supplier. This decreases warehouse stock and does not create accounting entries.">
         <x-slot name="actions">
             <x-ui.button variant="secondary" :href="route('purchasing.receipt-notes.show', $receiptNote)">
                 &larr; Back to Receipt Note
@@ -56,7 +56,7 @@
                     </div>
 
                     <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">Delivery Challan / Return No (Optional)</label>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Return Document No (Optional)</label>
                         <input
                             type="text"
                             name="return_no"
@@ -125,7 +125,7 @@
                                         <div class="font-bold text-slate-900">{{ $item->product?->name }}</div>
                                         <div class="text-[11px] text-slate-400">SKU: {{ $item->product?->sku ?? '—' }}</div>
                                         @if($item->batch_no)
-                                            <div class="text-[11px] text-indigo-700">Batch: {{ $item->batch_no }}</div>
+                                            <div class="text-[11px] text-indigo-700">Ref No: {{ $item->batch_no }}</div>
                                         @endif
                                     </td>
                                     <td class="px-3 py-3 text-center font-medium text-slate-700">

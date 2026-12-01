@@ -22,6 +22,9 @@ use App\Domains\Sales\Models\EInvoice;
 use App\Domains\Sales\Models\EWayBill;
 use App\Domains\Sales\Models\Invoice;
 use App\Domains\Sales\Models\InvoiceItem;
+use App\Domains\Sales\Models\InvoicePackingSlip;
+use App\Domains\Sales\Models\InvoicePackingSlipBox;
+use App\Domains\Sales\Models\InvoicePackingSlipBoxItem;
 use App\Domains\Sales\Services\GstComplianceService;
 use App\Domains\Sales\Services\InvoiceCancellationService;
 use App\Domains\Sales\Services\InvoiceNumberGenerator;
@@ -631,6 +634,10 @@ class InvoiceController extends Controller
             $request->merge(['eway_bill_required' => strtolower((string) $request->input('eway_bill_required'))]);
         }
 
+        $request->merge([
+            'packing_slip_enabled' => $this->normalizePackingSlipEnabledFlag($request->input('packing_slip_enabled')),
+        ]);
+
         $validated = $request->validate([
             'customer_id' => 'required|exists:customers,id',
             'order_id' => 'nullable|exists:orders,id',
@@ -680,6 +687,12 @@ class InvoiceController extends Controller
             'eway_sub_type' => 'nullable|string|max:50',
             'eway_doc_type' => 'nullable|string|max:50',
             'eway_supply_type' => 'nullable|string|max:50',
+            'packing_slip_enabled' => 'nullable|in:0,1,yes,no',
+            'packing_slip_box_count' => 'nullable|integer|min:1|max:50',
+            'packing_slip' => 'nullable|array',
+            'packing_slip.boxes' => 'nullable|array',
+            'packing_slip.boxes.*.line_indexes' => 'nullable|array',
+            'packing_slip.boxes.*.line_indexes.*' => 'nullable|integer|min:0',
             'consignor_name' => 'nullable|string|max:255',
             'consignor_gstin' => 'nullable|string|max:25',
             'consignor_state' => 'nullable|string|max:100',
@@ -1148,6 +1161,7 @@ class InvoiceController extends Controller
                     $this->schemeService->applySchemeToInvoice($invoice, $scheme, $schemeQualifiedValue, $schemeSlab, $schemeBenefitAmount);
                 }
 
+                $createdItemsByIndex = [];
                 foreach ($pricing['lines'] as $idx => $line) {
                     $isGeneral = (bool) ($line['is_general'] ?? false);
                     $product = $line['product'] ?? null;
@@ -1192,6 +1206,8 @@ class InvoiceController extends Controller
                         'line_total' => $line['line_total'] ?? $line['lineTotal'],
                     ]);
 
+                    $createdItemsByIndex[$idx] = $invoiceItem;
+
                     if (! $isGeneral && $product) {
                         $this->serialBatchService->sellSerials($serials, $invoice, $product, $invoiceItem);
 
@@ -1206,6 +1222,8 @@ class InvoiceController extends Controller
                         );
                     }
                 }
+
+                $this->syncInvoicePackingSlip($invoice, $request, $createdItemsByIndex);
 
                 if ($linkedOrder) {
                     // Update delivered quantities on order items
@@ -1270,7 +1288,8 @@ class InvoiceController extends Controller
             'order',
             'salesperson',
             'eInvoice',
-            'eWayBill'
+            'eWayBill',
+            'packingSlip.boxes.items',
         ]);
 
         $company = Company::resolveCurrent() ?? Company::query()->first();
@@ -1388,6 +1407,10 @@ class InvoiceController extends Controller
             $request->merge(['eway_bill_required' => strtolower((string) $request->input('eway_bill_required'))]);
         }
 
+        $request->merge([
+            'packing_slip_enabled' => $this->normalizePackingSlipEnabledFlag($request->input('packing_slip_enabled')),
+        ]);
+
         $rules = [
             'salesperson_id' => 'nullable|exists:users,id',
             'notes' => 'nullable|string',
@@ -1425,6 +1448,12 @@ class InvoiceController extends Controller
             'eway_sub_type' => 'nullable|string|max:50',
             'eway_doc_type' => 'nullable|string|max:50',
             'eway_supply_type' => 'nullable|string|max:50',
+            'packing_slip_enabled' => 'nullable|in:0,1,yes,no',
+            'packing_slip_box_count' => 'nullable|integer|min:1|max:50',
+            'packing_slip' => 'nullable|array',
+            'packing_slip.boxes' => 'nullable|array',
+            'packing_slip.boxes.*.line_indexes' => 'nullable|array',
+            'packing_slip.boxes.*.line_indexes.*' => 'nullable|integer|min:0',
             'consignor_name' => 'nullable|string|max:255',
             'consignor_gstin' => 'nullable|string|max:25',
             'consignor_state' => 'nullable|string|max:100',
@@ -1592,6 +1621,7 @@ class InvoiceController extends Controller
         try {
             DB::transaction(function () use (
                 $invoice,
+                $request,
                 $validated,
                 $shouldUpdateItems,
                 $deliveryNoteNo,
@@ -1751,6 +1781,7 @@ class InvoiceController extends Controller
                     $invoice->items()->delete();
 
                     // 3. Insert newly calculated invoice items & issue stock/serials
+                    $createdItemsByIndex = [];
                     foreach ($pricing['lines'] as $idx => $line) {
                         $isGeneral = (bool) ($line['is_general'] ?? false);
                         $product = $line['product'] ?? null;
@@ -1795,6 +1826,8 @@ class InvoiceController extends Controller
                             'line_total' => $line['line_total'] ?? $line['lineTotal'],
                         ]);
 
+                        $createdItemsByIndex[$idx] = $invoiceItem;
+
                         if (! $isGeneral && $product) {
                             $this->serialBatchService->sellSerials($serials, $invoice, $product, $invoiceItem);
 
@@ -1809,6 +1842,8 @@ class InvoiceController extends Controller
                             );
                         }
                     }
+
+                    $this->syncInvoicePackingSlip($invoice, $request, $createdItemsByIndex);
 
                     // 4. Update financial totals in invoice update payload
                     $updatePayload['price_type'] = $priceType;
@@ -1889,6 +1924,9 @@ class InvoiceController extends Controller
                             'note' => $invoice->isStatutoryLocked() ? 'Non-statutory transport/details updated while statutory lock active' : 'Invoice details updated',
                         ]
                     );
+
+                    $existingItemsByIndex = $invoice->items()->orderBy('id')->get()->values()->all();
+                    $this->syncInvoicePackingSlip($invoice, $request, $existingItemsByIndex);
                 }
 
                 $invoice->update($updatePayload);
@@ -1951,6 +1989,7 @@ class InvoiceController extends Controller
             'deliveryChallans',
             'eInvoice',
             'eWayBill',
+            'packingSlip',
             'order',
             'scheme.brand',
             'schemeAchievement',
@@ -2338,6 +2377,127 @@ class InvoiceController extends Controller
             if (empty($productId)) {
                 throw ValidationException::withMessages([
                     "items.{$index}.product_id" => "Please select a product for line #{$line}.",
+                ]);
+            }
+        }
+    }
+
+    public function packingSlip(Request $request, Invoice $invoice): View
+    {
+        $invoice->load([
+            'packingSlip.boxes.items',
+            'customer',
+            'company',
+            'items.product',
+        ]);
+
+        if (! $invoice->packingSlip) {
+            abort(404, 'Packing slip not found for this invoice.');
+        }
+
+        $company = $invoice->selling_company
+            ?? Company::resolveCurrent()
+            ?? Company::query()->first();
+
+        $autoPrint = $request->boolean('auto_print', true);
+
+        return view('sales.invoices.packing-slip', [
+            'invoice' => $invoice,
+            'packingSlip' => $invoice->packingSlip,
+            'company' => $company,
+            'autoPrint' => $autoPrint,
+        ]);
+    }
+
+    protected function normalizePackingSlipEnabledFlag(mixed $value): string
+    {
+        $raw = strtolower(trim((string) $value));
+
+        return in_array($raw, ['1', 'yes', 'true', 'on'], true) ? 'yes' : 'no';
+    }
+
+    /**
+     * @param  array<int, InvoiceItem>  $createdItemsByIndex
+     */
+    protected function syncInvoicePackingSlip(Invoice $invoice, Request $request, array $createdItemsByIndex): void
+    {
+        $enabled = $this->normalizePackingSlipEnabledFlag($request->input('packing_slip_enabled', 'no')) === 'yes';
+
+        $existing = $invoice->packingSlip()->with('boxes.items')->first();
+        if (! $enabled) {
+            if ($existing) {
+                $existing->delete();
+            }
+
+            return;
+        }
+
+        $boxCount = max(1, min(50, (int) $request->input('packing_slip_box_count', 1)));
+        $boxesInput = (array) data_get($request->input('packing_slip'), 'boxes', []);
+
+        $seenIndexes = [];
+        foreach ($boxesInput as $boxIndex => $boxData) {
+            $indexes = collect($boxData['line_indexes'] ?? [])
+                ->map(fn ($v) => (int) $v)
+                ->filter(fn ($v) => $v >= 0)
+                ->unique()
+                ->values();
+
+            foreach ($indexes as $lineIndex) {
+                if (isset($seenIndexes[$lineIndex])) {
+                    throw ValidationException::withMessages([
+                        "packing_slip.boxes.{$boxIndex}.line_indexes" => "Product on line #".($lineIndex + 1)." is already assigned to another box.",
+                    ]);
+                }
+                if (! isset($createdItemsByIndex[$lineIndex])) {
+                    throw ValidationException::withMessages([
+                        "packing_slip.boxes.{$boxIndex}.line_indexes" => "Invalid product selection for box ".((int) $boxIndex + 1).".",
+                    ]);
+                }
+                $seenIndexes[$lineIndex] = (int) $boxIndex;
+            }
+        }
+
+        if ($existing) {
+            $existing->boxes()->each(function (InvoicePackingSlipBox $box) {
+                $box->items()->delete();
+                $box->delete();
+            });
+            $existing->update(['box_count' => $boxCount]);
+            $packingSlip = $existing;
+        } else {
+            $packingSlip = InvoicePackingSlip::create([
+                'invoice_id' => $invoice->id,
+                'box_count' => $boxCount,
+            ]);
+        }
+
+        for ($i = 0; $i < $boxCount; $i++) {
+            $box = InvoicePackingSlipBox::create([
+                'packing_slip_id' => $packingSlip->id,
+                'box_no' => $i + 1,
+            ]);
+
+            $indexes = collect($boxesInput[$i]['line_indexes'] ?? [])
+                ->map(fn ($v) => (int) $v)
+                ->filter(fn ($v) => isset($createdItemsByIndex[$v]))
+                ->unique()
+                ->values();
+
+            foreach ($indexes as $lineIndex) {
+                /** @var InvoiceItem $item */
+                $item = $createdItemsByIndex[$lineIndex];
+                $name = $item->is_general
+                    ? (string) ($item->description ?: 'General entry')
+                    : (string) ($item->product?->name ?: 'Product');
+
+                InvoicePackingSlipBoxItem::create([
+                    'packing_slip_box_id' => $box->id,
+                    'invoice_item_id' => $item->id,
+                    'product_id' => $item->product_id,
+                    'product_name' => $name,
+                    'quantity' => $item->quantity,
+                    'line_index' => $lineIndex,
                 ]);
             }
         }

@@ -17,6 +17,8 @@ use App\Domains\Purchasing\Models\ReceiptNoteItem;
 use App\Domains\Purchasing\Models\ReceiptNoteReturn;
 use App\Domains\Purchasing\Models\ReceiptNoteReturnItem;
 use App\Domains\Organization\Services\FinancialYearService;
+use App\Domains\Sales\Models\DeliveryChallan;
+use App\Domains\Sales\Models\DeliveryChallanItem;
 use App\Models\User;
 use App\Support\DocumentNumberService;
 use Illuminate\Http\UploadedFile;
@@ -43,12 +45,41 @@ class ReceiptNoteService
     {
         return DB::transaction(function () use ($data, $actor) {
             $companyId = $data['company_id'] ?? $actor->company_id;
-            $supplierId = (int) ($data['supplier_id'] ?? 0);
+            $receiptType = (string) ($data['receipt_type'] ?? ReceiptNote::TYPE_PURCHASE);
+            $partyType = (string) ($data['party_type'] ?? 'supplier');
+            $supplierId = ! empty($data['supplier_id']) ? (int) $data['supplier_id'] : null;
+            $customerId = ! empty($data['customer_id']) ? (int) $data['customer_id'] : null;
             $warehouseId = (int) ($data['warehouse_id'] ?? 0);
+            $referenceDeliveryChallanId = ! empty($data['reference_delivery_challan_id'])
+                ? (int) $data['reference_delivery_challan_id']
+                : null;
 
             if (! $supplierId) {
-                throw ValidationException::withMessages(['supplier_id' => 'Supplier is required.']);
+                throw ValidationException::withMessages(['supplier_id' => 'Supplier / distributor is required.']);
             }
+
+            if ($receiptType === ReceiptNote::TYPE_CUSTOMER_RETURN) {
+                $partyType = 'customer';
+                if (! $referenceDeliveryChallanId) {
+                    throw ValidationException::withMessages([
+                        'reference_delivery_challan_id' => 'Original Delivery Challan is required for customer returns.',
+                    ]);
+                }
+                // Customer comes from the linked Delivery Challan — no separate customer picker.
+                $dc = DeliveryChallan::query()->find($referenceDeliveryChallanId);
+                if (! $dc) {
+                    throw ValidationException::withMessages([
+                        'reference_delivery_challan_id' => 'Invalid Delivery Challan selected.',
+                    ]);
+                }
+                $customerId = $customerId ?: (int) ($dc->customer_id ?: 0);
+                if (! $customerId) {
+                    throw ValidationException::withMessages([
+                        'reference_delivery_challan_id' => 'Selected Delivery Challan has no customer.',
+                    ]);
+                }
+            }
+
             if (! $warehouseId) {
                 throw ValidationException::withMessages(['warehouse_id' => 'Warehouse is required.']);
             }
@@ -95,13 +126,21 @@ class ReceiptNoteService
                 'receipt_note_no' => $receiptNoteNo,
                 'receipt_date' => $receiptDate->toDateString(),
                 'supplier_id' => $supplierId,
+                'customer_id' => $customerId,
                 'warehouse_id' => $warehouseId,
                 'purchase_order_id' => $poId,
+                'reference_delivery_challan_id' => $referenceDeliveryChallanId,
                 'supplier_challan_no' => $data['supplier_challan_no'] ?? null,
                 'supplier_challan_date' => ! empty($data['supplier_challan_date']) ? Carbon::parse($data['supplier_challan_date'])->toDateString() : null,
                 'received_by' => $data['received_by'] ?? $actor->name,
+                'contact_person' => $data['contact_person'] ?? null,
+                'contact_mobile' => $data['contact_mobile'] ?? null,
+                'party_address' => $data['party_address'] ?? null,
                 'reference_no' => $data['reference_no'] ?? null,
                 'remarks' => $data['remarks'] ?? null,
+                'purpose' => $data['purpose'] ?? null,
+                'receipt_type' => $receiptType,
+                'party_type' => $partyType,
                 'status' => ReceiptNote::STATUS_DRAFT,
                 'attachment_path' => $attachmentPath,
                 'created_by' => $actor->id,
@@ -141,8 +180,14 @@ class ReceiptNoteService
                     }
                 }
 
+                $dcItemId = ! empty($row['delivery_challan_item_id']) ? (int) $row['delivery_challan_item_id'] : null;
+                if ($receiptType === ReceiptNote::TYPE_CUSTOMER_RETURN && $dcItemId) {
+                    $this->assertCustomerReturnQty($dcItemId, $receivedQty > 0 ? $receivedQty : $challanQty);
+                }
+
                 $item = $note->items()->create([
                     'purchase_order_item_id' => $poItemId,
+                    'delivery_challan_item_id' => $dcItemId,
                     'product_id' => $productId,
                     'uom_id' => $uomId,
                     'ordered_qty' => $orderedQty,
@@ -154,6 +199,11 @@ class ReceiptNoteService
                     'batch_no' => ! empty($row['batch_no']) ? trim((string) $row['batch_no']) : null,
                     'expiry_date' => ! empty($row['expiry_date']) ? Carbon::parse($row['expiry_date'])->toDateString() : null,
                     'remarks' => $row['remarks'] ?? null,
+                    'condition' => in_array(($row['condition'] ?? 'good'), ['good', 'damaged', 'incomplete'], true)
+                        ? ($row['condition'] ?? 'good')
+                        : 'good',
+                    'line_remarks' => $row['line_remarks'] ?? null,
+                    'serial_numbers' => $serials !== [] ? $serials : null,
                 ]);
 
                 $itemsData[] = [
@@ -195,9 +245,10 @@ class ReceiptNoteService
 
             $itemsData = [];
             foreach ($note->items as $item) {
+                $serials = is_array($item->serial_numbers) ? $item->serial_numbers : [];
                 $itemsData[] = [
                     'item' => $item,
-                    'serials' => [], // serials assigned if already saved or handled
+                    'serials' => array_values(array_filter(array_map('strval', $serials))),
                 ];
             }
 
@@ -225,12 +276,14 @@ class ReceiptNoteService
             $product = $item->product;
             $uom = $item->uom ?? $product->baseUom;
 
-            // 1. Record stock movement IN (receipt_note)
+            $movementType = $note->isCustomerReturn() ? 'delivery_challan_return' : 'receipt_note';
+
+            // 1. Record stock movement IN
             $this->stockMovementService->recordIn(
                 product: $product,
                 uom: $uom,
                 quantity: $receivedQty,
-                type: 'receipt_note',
+                type: $movementType,
                 reference: $note,
                 notes: "Receipt Note {$note->receipt_note_no}".($note->supplier_challan_no ? " (Challan: {$note->supplier_challan_no})" : ''),
                 user: $actor,
@@ -238,6 +291,20 @@ class ReceiptNoteService
                 unitCost: (float) $item->unit_cost,
                 batchNo: $item->batch_no,
             );
+
+            // Customer return against DC: update outstanding on DC line
+            if ($note->isCustomerReturn() && $item->delivery_challan_item_id) {
+                $dcItem = $item->deliveryChallanItem()->lockForUpdate()->first();
+                if ($dcItem) {
+                    $newReturned = (float) $dcItem->qty_returned + $receivedQty;
+                    if ($newReturned > ((float) $dcItem->quantity) + 0.0001) {
+                        throw ValidationException::withMessages([
+                            'items' => "Return quantity for {$product->name} exceeds Delivery Challan outstanding.",
+                        ]);
+                    }
+                    $dcItem->update(['qty_returned' => $newReturned]);
+                }
+            }
 
             // 2. Upsert batch if specified
             if (! empty($item->batch_no)) {
@@ -291,6 +358,53 @@ class ReceiptNoteService
             'confirmed_at' => now(),
             'confirmed_by' => $actor->id,
         ]);
+
+        if ($note->isCustomerReturn() && $note->reference_delivery_challan_id) {
+            $this->syncDeliveryChallanReturnStatus(
+                DeliveryChallan::query()->find($note->reference_delivery_challan_id)
+            );
+        }
+    }
+
+    protected function assertCustomerReturnQty(int $deliveryChallanItemId, float $qty): void
+    {
+        $dcItem = DeliveryChallanItem::query()->find($deliveryChallanItemId);
+        if (! $dcItem) {
+            throw ValidationException::withMessages([
+                'items' => 'Invalid Delivery Challan line for customer return.',
+            ]);
+        }
+        $outstanding = max(0, (float) $dcItem->quantity - (float) $dcItem->qty_returned);
+        if ($qty > $outstanding + 0.0001) {
+            throw ValidationException::withMessages([
+                'items' => "Return quantity cannot exceed outstanding {$outstanding} on the Delivery Challan line.",
+            ]);
+        }
+    }
+
+    public function syncDeliveryChallanReturnStatus(?DeliveryChallan $challan): void
+    {
+        if (! $challan) {
+            return;
+        }
+
+        $challan->refresh()->load('items');
+        if (in_array($challan->status, ['draft', 'cancelled'], true)) {
+            return;
+        }
+
+        $issued = (float) $challan->items->sum('quantity');
+        $returned = (float) $challan->items->sum('qty_returned');
+
+        if ($returned <= 0.0001) {
+            $status = $challan->status === 'delivered' ? 'delivered' : 'dispatched';
+        } elseif ($returned + 0.0001 >= $issued) {
+            $status = 'returned';
+        } else {
+            $status = 'partially_returned';
+        }
+
+        $challan->update(['status' => $status]);
     }
 
     /**
@@ -369,7 +483,7 @@ class ReceiptNoteService
     }
 
     /**
-     * Return received material to supplier via Delivery Challan.
+     * Return received material to supplier (Supplier Material Return).
      *
      * @param  array<string, mixed>  $data
      */

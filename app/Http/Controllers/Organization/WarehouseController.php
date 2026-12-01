@@ -189,6 +189,128 @@ class WarehouseController extends Controller
             ->with('success', "Warehouse '{$warehouseName}' deleted successfully.");
     }
 
+    public function quickStore(Request $request): JsonResponse
+    {
+        $rawName = trim((string) $request->input('name', ''));
+        $name = NameCase::format($rawName) ?? '';
+        if ($name === '') {
+            return response()->json(['success' => false, 'message' => 'Warehouse name is required.'], 422);
+        }
+        if (mb_strlen($name) > 255) {
+            return response()->json(['success' => false, 'message' => 'Warehouse name cannot exceed 255 characters.'], 422);
+        }
+
+        $user = $request->user() ?? auth()->user();
+        $companyId = $request->filled('company_id')
+            ? $request->integer('company_id')
+            : ($user?->company_id ?? Company::defaultCompanyId());
+
+        if (! $companyId || ! Company::whereKey($companyId)->exists()) {
+            return response()->json(['success' => false, 'message' => 'A valid company is required.'], 422);
+        }
+
+        $branchQuery = Branch::query()
+            ->where('is_active', true)
+            ->where('company_id', $companyId);
+
+        if ($user && method_exists($user, 'allowedBranchIds')) {
+            $allowedBranchIds = $user->allowedBranchIds();
+            if (! empty($allowedBranchIds)) {
+                $branchQuery->whereIn('id', $allowedBranchIds);
+            }
+        }
+
+        $branchId = $request->filled('branch_id') ? $request->integer('branch_id') : null;
+        $branch = $branchId
+            ? (clone $branchQuery)->whereKey($branchId)->first()
+            : (clone $branchQuery)->orderByDesc('is_default')->orderBy('name')->first();
+
+        if (! $branch) {
+            return response()->json(['success' => false, 'message' => 'Select a valid branch for this company.'], 422);
+        }
+
+        $existing = Warehouse::query()
+            ->with(['branch', 'company'])
+            ->where('branch_id', $branch->id)
+            ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($name)])
+            ->first();
+        if ($existing) {
+            $address = $existing->address ?: ($existing->branch?->address ?: ($existing->company?->address ?: ''));
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Warehouse already exists and has been selected.',
+                'item' => [
+                    'id' => (string) $existing->id,
+                    'name' => $existing->name,
+                    'code' => (string) ($existing->code ?? ''),
+                    'address' => (string) $address,
+                    'branch_id' => (string) $existing->branch_id,
+                    'company_id' => (string) $existing->company_id,
+                ],
+            ]);
+        }
+
+        $code = strtoupper(trim((string) $request->input('code', '')));
+        if ($code !== '' && mb_strlen($code) > 30) {
+            return response()->json(['success' => false, 'message' => 'Warehouse code cannot exceed 30 characters.'], 422);
+        }
+
+        $address = trim((string) ($request->input('address') ?: $branch->address ?: 'Address not provided'));
+        $state = IndianStates::normalizeName((string) ($request->input('state') ?: $branch->state ?: ''));
+        $city = trim((string) ($request->input('city') ?: $branch->city ?: ''));
+        $country = trim((string) ($request->input('country') ?: $branch->country ?: 'India'));
+        if ($country === '') {
+            $country = 'India';
+        }
+
+        if ($state === '') {
+            return response()->json(['success' => false, 'message' => 'Branch has no state. Update the branch or provide a state.'], 422);
+        }
+        if ($city === '') {
+            return response()->json(['success' => false, 'message' => 'Branch has no city. Update the branch or provide a city.'], 422);
+        }
+
+        $warehouseType = trim((string) $request->input('warehouse_type', ''));
+        $warehouseType = $warehouseType !== '' ? (NameCase::format($warehouseType) ?? $warehouseType) : null;
+
+        $warehouse = Warehouse::create([
+            'company_id' => $companyId,
+            'branch_id' => $branch->id,
+            'name' => $name,
+            'code' => $code !== '' ? $code : null,
+            'warehouse_type' => $warehouseType,
+            'address' => NameCase::format($address) ?? $address,
+            'address_line_2' => filled($request->input('address_line_2'))
+                ? (NameCase::format(trim((string) $request->input('address_line_2'))) ?? trim((string) $request->input('address_line_2')))
+                : ($branch->address_line_2 ?: null),
+            'city' => NameCase::format($city) ?? $city,
+            'state' => $state,
+            'country' => $country,
+            'pincode' => filled($request->input('pincode'))
+                ? trim((string) $request->input('pincode'))
+                : ($branch->pincode ?: null),
+            'is_default' => false,
+            'is_active' => true,
+        ]);
+
+        $fresh = $warehouse->fresh(['branch', 'company']);
+        $addressOut = $fresh->address ?: ($fresh->branch?->address ?: ($fresh->company?->address ?: ''));
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Warehouse created successfully.',
+            'item' => [
+                'id' => (string) $fresh->id,
+                'name' => $fresh->name,
+                'code' => (string) ($fresh->code ?? ''),
+                'address' => (string) $addressOut,
+                'branch_id' => (string) $fresh->branch_id,
+                'company_id' => (string) $fresh->company_id,
+            ],
+        ], 201);
+    }
+
     public function storeWarehouseType(Request $request): JsonResponse
     {
         $rawName = trim((string) $request->input('name', ''));

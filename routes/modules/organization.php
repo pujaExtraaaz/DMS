@@ -40,6 +40,7 @@ Route::prefix('organization')->name('organization.')->middleware('role_or_permis
     Route::post('branches/branch-types/quick-store', [BranchController::class, 'storeBranchType'])->name('branches.branch-types.quick-store');
     Route::resource('branches', BranchController::class);
     Route::post('warehouses/warehouse-types/quick-store', [WarehouseController::class, 'storeWarehouseType'])->name('warehouses.warehouse-types.quick-store');
+    Route::post('warehouses/quick-store', [WarehouseController::class, 'quickStore'])->name('warehouses.quick-store');
     Route::resource('warehouses', WarehouseController::class);
     Route::resource('financial-years', FinancialYearController::class);
     Route::post('financial-years/{financial_year}/close', [FinancialYearController::class, 'close'])->name('financial-years.close');
