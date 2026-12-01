@@ -195,7 +195,7 @@ function editSalesInvoiceForm() {
           savedDraft: @js($savedDraft ?? null),
 
           customerId: '{{ $invoice->customer_id }}',
-          salespersonId: @js(old('salesperson_id', (string)($invoice->salesperson_id ?? ''))),
+          salespersonId: @js(old('salesperson_id', (string) (request('new_salesperson_id') ?: request('salesperson_id') ?: ($invoice->salesperson_id ?? '')))),
           invoiceDate: '{{ $invoice->invoice_date?->format('Y-m-d') }}',
           deliveryState: '{{ $invoice->delivery_state }}',
           companyState: @js(\App\Domains\Master\Services\GstTaxCalculationService::resolveSellerState($company)),
@@ -1197,14 +1197,25 @@ function editSalesInvoiceForm() {
             </div>
 
             <div>
-                <label for="salesperson_id" class="block text-xs font-semibold text-slate-700 tracking-wider mb-1">Salesperson</label>
+                <div class="flex items-center justify-between mb-1">
+                    <label for="salesperson_id" class="block text-xs font-semibold text-slate-700 tracking-wider">Salesperson</label>
+                    <a href="{{ route('hrms.employees.create', [
+                            'is_salesperson' => 1,
+                            'return_to' => 'invoices.edit',
+                            'invoice_id' => $invoice->id,
+                            'return_url' => route('invoices.edit', $invoice),
+                        ]) }}"
+                       class="text-xs text-indigo-600 hover:text-indigo-800 font-semibold inline-flex items-center gap-1">
+                        + Create Salesperson
+                    </a>
+                </div>
                 <select name="salesperson_id"
                         id="salesperson_id"
                         x-model="salespersonId"
                         class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
                     <option value="">Select Salesperson (Optional)</option>
                     @foreach($salespersons as $sp)
-                        <option value="{{ $sp->id }}" @selected(old('salesperson_id', $invoice->salesperson_id) == $sp->id)>
+                        <option value="{{ $sp->id }}" @selected((old('salesperson_id', request('new_salesperson_id', request('salesperson_id', $invoice->salesperson_id)))) == $sp->id)>
                             {{ $sp->name }}
                         </option>
                     @endforeach

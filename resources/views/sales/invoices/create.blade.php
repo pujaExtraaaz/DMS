@@ -247,11 +247,11 @@
                     <label for="salesperson_id" class="block text-xs font-semibold text-slate-700 tracking-wider">
                         Salesperson
                     </label>
-                    <button type="button"
-                            @click="openSalespersonModal()"
-                            class="text-xs text-indigo-600 hover:text-indigo-800 font-semibold inline-flex items-center gap-1 cursor-pointer">
+                    <a :href="salespersonCreateUrl"
+                       @click="saveDraftAndRedirectToSalesperson($event)"
+                       class="text-xs text-indigo-600 hover:text-indigo-800 font-semibold inline-flex items-center gap-1 cursor-pointer">
                         + Create Salesperson
-                    </button>
+                    </a>
                 </div>
                 <select name="salesperson_id"
                         id="salesperson_id"
@@ -1985,113 +1985,7 @@
         </div>
     </div>
 
-    {{-- Create Salesperson Modal --}}
-    <div x-show="salespersonModal.open"
-         x-cloak
-         class="fixed inset-0 z-50 overflow-y-auto"
-         aria-labelledby="salesperson-modal-title" role="dialog" aria-modal="true"
-         @keydown.escape.window="closeSalespersonModal()">
-        <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
-            <div x-show="salespersonModal.open"
-                 x-transition:enter="ease-out duration-300"
-                 x-transition:enter-start="opacity-0"
-                 x-transition:enter-end="opacity-100"
-                 x-transition:leave="ease-in duration-200"
-                 x-transition:leave-start="opacity-100"
-                 x-transition:leave-end="opacity-0"
-                 @click="closeSalespersonModal()"
-                 class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity"></div>
-
-            <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
-
-            <div x-show="salespersonModal.open"
-                 x-transition:enter="ease-out duration-300"
-                 x-transition:enter-start="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-                 x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
-                 x-transition:leave="ease-in duration-200"
-                 x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
-                 x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-                 class="inline-block align-bottom bg-white rounded-xl text-left overflow-hidden shadow-2xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
-
-                <div class="bg-indigo-600 px-5 py-3.5 flex items-center justify-between text-white">
-                    <h3 class="text-sm font-bold flex items-center gap-2" id="salesperson-modal-title">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
-                        <span>Create New Salesperson</span>
-                    </h3>
-                    <button type="button" @click="closeSalespersonModal()" class="text-indigo-100 hover:text-white text-lg font-bold">✕</button>
-                </div>
-
-                <div class="p-5 space-y-4 text-xs">
-                    <div x-show="salespersonModal.error" class="p-2.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-xs" x-text="salespersonModal.error" x-cloak></div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div class="sm:col-span-2">
-                            <label class="block font-semibold text-slate-700 mb-1">Salesperson / Employee Name <span class="text-rose-500">*</span></label>
-                            <input type="text" x-model="salespersonModal.name" placeholder="Full name of salesperson" class="w-full rounded-lg border-gray-300 text-xs focus:ring-indigo-500 focus:border-indigo-500">
-                        </div>
-
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">Employee Code</label>
-                            <input type="text" x-model="salespersonModal.employee_code" placeholder="Auto-generated if blank" class="w-full rounded-lg border-gray-300 text-xs focus:ring-indigo-500 focus:border-indigo-500">
-                        </div>
-
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">Mobile Number</label>
-                            <input type="text" x-model="salespersonModal.phone" placeholder="E.g. 9876543210" class="w-full rounded-lg border-gray-300 text-xs focus:ring-indigo-500 focus:border-indigo-500">
-                        </div>
-
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">Email</label>
-                            <input type="email" x-model="salespersonModal.email" placeholder="salesperson@example.com" class="w-full rounded-lg border-gray-300 text-xs focus:ring-indigo-500 focus:border-indigo-500">
-                        </div>
-
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">Status</label>
-                            <select x-model="salespersonModal.status" class="w-full rounded-lg border-gray-300 text-xs focus:ring-indigo-500 focus:border-indigo-500">
-                                <option value="active">Active</option>
-                                <option value="inactive">Inactive</option>
-                            </select>
-                        </div>
-
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">Department</label>
-                            <select x-model="salespersonModal.department_id" class="w-full rounded-lg border-gray-300 text-xs focus:ring-indigo-500 focus:border-indigo-500">
-                                <option value="">— Select Department (Optional) —</option>
-                                @foreach($departments as $dept)
-                                    <option value="{{ $dept->id }}">{{ $dept->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">Designation</label>
-                            <select x-model="salespersonModal.designation_id" class="w-full rounded-lg border-gray-300 text-xs focus:ring-indigo-500 focus:border-indigo-500">
-                                <option value="">— Select Designation (Optional) —</option>
-                                @foreach($designations as $desig)
-                                    <option value="{{ $desig->id }}">{{ $desig->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                    </div>
-
-                    <div class="pt-2 text-slate-500 text-[11px] flex items-center justify-between">
-                        <span>Creates employee profile &amp; assigns salesperson role.</span>
-                        <a :href="salespersonCreateUrl" @click="saveDraftAndRedirectToSalesperson($event)" class="text-indigo-600 hover:text-indigo-800 font-semibold underline">
-                            Full Employee Form &rarr;
-                        </a>
-                    </div>
-                </div>
-
-                <div class="bg-slate-50 px-5 py-3 border-t border-slate-100 flex items-center justify-end gap-2">
-                    <button type="button" @click="closeSalespersonModal()" class="px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200 rounded-lg transition">Cancel</button>
-                    <button type="button" @click="saveNewSalesperson()" :disabled="salespersonModal.saving" class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm transition disabled:opacity-50">
-                        <span x-show="!salespersonModal.saving">Save Salesperson</span>
-                        <span x-show="salespersonModal.saving" x-cloak>Saving...</span>
-                    </button>
-                </div>
-            </div>
-        </div>
-    </div>
+    {{-- Salesperson create uses the full HRCRM employee form (same parameters). --}}
 
     {{-- Pick Batch Modal --}}
     <div x-show="batchPicker.open" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" @keydown.escape.window="closeBatchPicker()">
@@ -2833,91 +2727,13 @@ function salesInvoiceForm(products, uoms, schemes, customers, initialOrder, init
         },
 
         openSalespersonModal() {
-            this.salespersonModal.open = true;
-            this.salespersonModal.saving = false;
-            this.salespersonModal.error = '';
-            this.salespersonModal.name = '';
-            this.salespersonModal.employee_code = '';
-            this.salespersonModal.phone = '';
-            this.salespersonModal.email = '';
-            this.salespersonModal.department_id = '';
-            this.salespersonModal.designation_id = '';
-            this.salespersonModal.status = 'active';
+            this.saveDraftAndRedirectToSalesperson();
         },
 
-        closeSalespersonModal() {
-            this.salespersonModal.open = false;
-            this.salespersonModal.saving = false;
-            this.salespersonModal.error = '';
-        },
+        closeSalespersonModal() {},
 
         async saveNewSalesperson() {
-            if (!this.salespersonModal.name || !this.salespersonModal.name.trim()) {
-                this.salespersonModal.error = 'Salesperson / Employee Name is required.';
-                return;
-            }
-
-            this.salespersonModal.saving = true;
-            this.salespersonModal.error = '';
-
-            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ||
-                              document.querySelector('input[name="_token"]')?.value;
-
-            try {
-                const res = await fetch(@json(route('invoices.salespersons.quick-add')), {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': csrfToken
-                    },
-                    body: JSON.stringify({
-                        name: this.salespersonModal.name.trim(),
-                        employee_code: this.salespersonModal.employee_code.trim(),
-                        phone: this.salespersonModal.phone.trim(),
-                        email: this.salespersonModal.email.trim(),
-                        department_id: this.salespersonModal.department_id || null,
-                        designation_id: this.salespersonModal.designation_id || null,
-                        status: this.salespersonModal.status || 'active',
-                    })
-                });
-
-                const data = await res.json();
-
-                if (!res.ok || !data.success) {
-                    this.salespersonModal.error = data.message || (data.errors ? Object.values(data.errors).flat().join(', ') : 'Failed to save salesperson.');
-                    return;
-                }
-
-                const newSp = data.salesperson;
-                const spIdStr = String(newSp.id);
-
-                // Add to select options if not present
-                const sel = document.querySelector('select[name="salesperson_id"]');
-                if (sel) {
-                    let opt = sel.querySelector(`option[value="${spIdStr}"]`);
-                    if (!opt) {
-                        opt = document.createElement('option');
-                        opt.value = spIdStr;
-                        opt.textContent = newSp.name;
-                        sel.appendChild(opt);
-                    }
-                    opt.selected = true;
-                    sel.value = spIdStr;
-                    sel.dispatchEvent(new Event('change', { bubbles: true }));
-                }
-
-                // Update Alpine state
-                this.salespersonId = spIdStr;
-
-                // Close modal
-                this.closeSalespersonModal();
-            } catch (err) {
-                console.error('Failed to create salesperson:', err);
-                this.salespersonModal.error = 'Network or server error while saving salesperson.';
-            } finally {
-                this.salespersonModal.saving = false;
-            }
+            this.saveDraftAndRedirectToSalesperson();
         },
 
         productEditUrl(productId, targetRowIndex = null) {

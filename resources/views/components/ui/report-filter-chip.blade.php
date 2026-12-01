@@ -29,7 +29,7 @@
 @endphp
 
 <div
-    class="relative"
+    class="relative shrink-0"
     x-data="dmsReportFilterChip({
         options: @js($options),
         value: @js($current),
@@ -42,8 +42,9 @@
 
     <button
         type="button"
+        x-ref="chipBtn"
         @click="toggle()"
-        class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm whitespace-nowrap transition"
+        class="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs whitespace-nowrap transition"
         :class="selectedId
             ? 'border-indigo-300 bg-indigo-50 text-indigo-800'
             : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'"
@@ -56,7 +57,9 @@
         x-show="open"
         x-cloak
         x-transition
-        class="absolute left-0 top-full z-50 mt-1.5 w-72 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
+        x-ref="panel"
+        class="fixed z-[90] w-72 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
+        :style="panelStyle"
     >
         <div class="border-b border-slate-100 p-2">
             <div class="relative">
@@ -78,7 +81,7 @@
 
         <div class="max-h-64 overflow-y-auto py-1">
             <button type="button" @click="clear()" class="flex w-full items-center px-3 py-2 text-left text-sm text-slate-500 hover:bg-slate-50">
-                {{ $placeholder }}
+                {{ $placeholder === $label ? 'All' : $placeholder }}
             </button>
             <template x-for="opt in filtered" :key="opt.id">
                 <button
@@ -108,6 +111,7 @@ function dmsReportFilterChip(config) {
         placeholder: config.placeholder || 'All',
         query: '',
         open: false,
+        panelStyle: '',
         init() {
             if (this.selectedId) {
                 const found = this.options.find(o => String(o.id) === String(this.selectedId));
@@ -129,10 +133,22 @@ function dmsReportFilterChip(config) {
                 return initials.startsWith(q) || words.some(w => w.startsWith(q));
             }).slice(0, 80);
         },
+        positionPanel() {
+            const btn = this.$refs.chipBtn;
+            if (!btn) return;
+            const rect = btn.getBoundingClientRect();
+            const width = 288;
+            let left = rect.left;
+            if (left + width > window.innerWidth - 8) {
+                left = Math.max(8, window.innerWidth - width - 8);
+            }
+            this.panelStyle = `top:${Math.round(rect.bottom + 6)}px;left:${Math.round(left)}px;`;
+        },
         toggle() {
             this.open = !this.open;
             if (this.open) {
                 this.query = '';
+                this.positionPanel();
                 this.$nextTick(() => this.$refs.chipSearch?.focus());
             }
         },

@@ -31,15 +31,24 @@
             <tr>
                 <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500">Customer</th>
                 <th class="px-6 py-3 text-right text-xs font-semibold text-gray-500">Balance</th>
+                <th class="px-6 py-3 text-right text-xs font-semibold text-gray-500">Action</th>
             </tr>
         </x-slot>
         @forelse($balances as $row)
             <tr data-search="{{ $row['customer']->name }}">
-                <td class="px-6 py-4 text-sm">{{ $row['customer']->name }}</td>
+                <td class="px-6 py-4 text-sm">
+                    <a href="{{ route('masters.customers.show', $row['customer']) }}" class="text-indigo-600 hover:underline">{{ $row['customer']->name }}</a>
+                </td>
                 <td class="px-6 py-4 text-sm text-right font-medium">₹{{ number_format($row['balance'], 2) }}</td>
+                <td class="px-6 py-4 text-sm text-right">
+                    <a href="{{ route('reports.party-statement', ['customer_id' => $row['customer']->id, 'date_from' => $dateFrom, 'date_to' => $dateTo]) }}"
+                       class="inline-flex rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">
+                        View
+                    </a>
+                </td>
             </tr>
         @empty
-            <tr><td colspan="2" class="px-6 py-8" data-report-empty><x-ui.empty-state title="No outstanding balances" /></td></tr>
+            <tr><td colspan="3" class="px-6 py-8" data-report-empty><x-ui.empty-state title="No outstanding balances" /></td></tr>
         @endforelse
     </x-ui.table>
 </x-ui.card>

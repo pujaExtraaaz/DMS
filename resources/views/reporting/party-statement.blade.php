@@ -19,7 +19,7 @@
     :reset-url="route('reports.party-statement')"
     submit-label="Run Statement"
     :show-party="true"
-    :party-required="true"
+    :party-required="false"
     :customers="$customers"
 />
 
@@ -133,7 +133,42 @@
             </table>
         </div>
     @else
-        <p class="text-slate-500 text-sm">Select a party to view the statement.</p>
+        <div class="space-y-3">
+            <p class="text-sm text-slate-600">Select a party below to open their ledger statement for the selected period.</p>
+            <div class="overflow-x-auto rounded-lg border border-slate-200">
+                <table class="min-w-full divide-y divide-slate-200 text-sm" data-report-table>
+                    <thead class="bg-slate-50">
+                        <tr>
+                            <th class="px-3 py-2 text-left text-xs font-semibold text-slate-500">Party</th>
+                            <th class="px-3 py-2 text-left text-xs font-semibold text-slate-500">Type</th>
+                            <th class="px-3 py-2 text-left text-xs font-semibold text-slate-500">Code</th>
+                            <th class="px-3 py-2 text-right text-xs font-semibold text-slate-500">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 bg-white">
+                        @forelse(($customers ?? collect()) as $party)
+                            <tr data-search="{{ trim(($party->name ?? '').' '.($party->code ?? '').' '.($party->party_type_label ?? $party->party_type ?? '')) }}">
+                                <td class="px-3 py-2.5 font-medium text-slate-900">
+                                    <a href="{{ route('reports.party-statement', ['customer_id' => $party->id, 'date_from' => $dateFrom, 'date_to' => $dateTo]) }}" class="text-indigo-600 hover:underline">{{ $party->name }}</a>
+                                </td>
+                                <td class="px-3 py-2.5 text-slate-600">{{ $party->party_type_label ?? ucfirst(str_replace('_', ' ', (string) $party->party_type)) }}</td>
+                                <td class="px-3 py-2.5 font-mono text-xs text-slate-500">{{ $party->code ?: '—' }}</td>
+                                <td class="px-3 py-2.5 text-right">
+                                    <a href="{{ route('reports.party-statement', ['customer_id' => $party->id, 'date_from' => $dateFrom, 'date_to' => $dateTo]) }}"
+                                       class="inline-flex rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">
+                                        View
+                                    </a>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="4" class="px-3 py-8 text-center text-slate-500" data-report-empty>No parties found.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
     @endif
 </x-ui.card>
 @endsection

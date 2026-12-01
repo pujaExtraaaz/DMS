@@ -110,18 +110,47 @@ class CreateSalespersonFromDirectBillingInvoiceTest extends TestCase
         ]);
     }
 
-    public function test_tax_invoice_page_renders_create_salesperson_button_and_modal(): void
+    public function test_tax_invoice_page_renders_create_salesperson_link_to_hrms_form(): void
     {
         $response = $this->actingAs($this->user)->get(route('invoices.create'));
 
         $response->assertStatus(200);
-        $response->assertSee('+ Create Salesperson');
-        $response->assertSee('openSalespersonModal()', false);
-        $response->assertSee('Create New Salesperson');
-        $response->assertSee('Save Salesperson');
-        $response->assertSee('Full Employee Form', false);
-        $response->assertSee('Sales &amp; Marketing', false);
-        $response->assertSee('Senior Sales Executive');
+        $html = $response->getContent();
+        $checks = [
+            '+ Create Salesperson' => str_contains($html, '+ Create Salesperson'),
+            'saveDraftAndRedirectToSalesperson' => str_contains($html, 'saveDraftAndRedirectToSalesperson'),
+            'hrms employees create route' => str_contains($html, 'hrms/employees/create') || str_contains($html, 'hrms\/employees\/create'),
+            'is_salesperson=1' => str_contains($html, 'is_salesperson=1'),
+            'no Create New Salesperson modal' => ! str_contains($html, 'Create New Salesperson'),
+        ];
+        $failed = array_keys(array_filter($checks, fn ($ok) => ! $ok));
+        $this->assertSame([], $failed, 'Unexpected invoice salesperson create markup: '.implode(', ', $failed));
+    }
+
+    public function test_hrms_salesperson_employee_appears_in_tax_invoice_salesperson_list(): void
+    {
+        $payload = [
+            'name' => 'Neha Kapoor',
+            'employee_code' => 'EMP-SALES-55',
+            'email' => 'neha.sales@example.com',
+            'phone' => '9876500555',
+            'is_salesperson' => '1',
+            'status' => 'active',
+            'department_id' => $this->department->id,
+            'designation_id' => $this->designation->id,
+        ];
+
+        $this->actingAs($this->user)->post(route('hrms.employees.store'), $payload)->assertRedirect();
+
+        $employee = Employee::where('employee_code', 'EMP-SALES-55')->first();
+        $this->assertNotNull($employee);
+        $this->assertTrue($employee->is_salesperson);
+        $this->assertNotNull($employee->user_id);
+
+        $response = $this->actingAs($this->user)->get(route('invoices.create'));
+        $response->assertStatus(200);
+        $response->assertSee('Neha Kapoor');
+        $response->assertSee('value="'.$employee->user_id.'"', false);
     }
 
     public function test_quick_add_salesperson_creates_employee_and_user_and_returns_json(): void

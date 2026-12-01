@@ -110,7 +110,7 @@
 
         <x-ui.table-toolbar
             :search="$search ?? request('search')"
-            search-placeholder="Search by name or part number (starts with)..."
+            search-placeholder="Search name, SKU, brand, category, model..."
             :reset-url="route('masters.products.index')"
         >
             <x-slot name="filters">
@@ -1152,6 +1152,10 @@ function productIndex() {
                         currentTableWrapper.insertAdjacentElement('afterend', newPagination);
                     } else if (currentPagination && !newPagination) {
                         currentPagination.remove();
+                    }
+
+                    if (window.Alpine && typeof window.Alpine.initTree === 'function') {
+                        try { window.Alpine.initTree(currentContainer); } catch (e) {}
                     }
                 } else {
                     window.location.reload();

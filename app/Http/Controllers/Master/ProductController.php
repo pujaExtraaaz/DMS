@@ -174,11 +174,16 @@ class ProductController extends Controller
             }
         }
 
-        // Prefix search only (S → starts with S, So → starts with So).
-        // Match name / part number / serial — not mid-string or unrelated model fragments.
-        $this->applySearch($query, $request->input('search'), ['name', 'sku', 'serial_no'], [
+        // Contains search across product + related brand/category/model fields.
+        $this->applySearch($query, $request->input('search'), [
+            'name', 'sku', 'serial_no', 'model', 'series', 'hsn_code', 'description',
+        ], [
             'serials' => ['serial_number'],
-        ]);
+            'brand' => ['name', 'code'],
+            'category' => ['name', 'code'],
+            'subCategory' => ['name', 'code'],
+            'productType' => ['name', 'code'],
+        ], 'contains');
 
         if ($export = $this->exportProducts($request, $query)) {
             return $export;

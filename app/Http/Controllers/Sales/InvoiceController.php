@@ -103,10 +103,24 @@ class InvoiceController extends Controller
      */
     public static function getSalespersons(): \Illuminate\Database\Eloquent\Collection
     {
+        // Keep HRCRM salesperson employees mirrored as selectable Users on invoices.
+        \App\Http\Controllers\Hrms\EmployeeController::syncMissingSalespersonUsers();
+
+        $employeeSalespersonIds = \App\Domains\Hrms\Models\Employee::query()
+            ->where('is_salesperson', true)
+            ->whereIn('status', ['active', 'on_leave'])
+            ->whereNotNull('user_id')
+            ->pluck('user_id')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
         $salespeople = User::query()
-            ->where(function ($q) {
+            ->where(function ($q) use ($employeeSalespersonIds) {
                 $q->whereHas('roles', fn ($r) => $r->whereIn('name', ['salesperson', 'sales_person', 'sales-executive', 'sales-manager']))
-                  ->orWhereHas('employee', fn ($e) => $e->where('is_salesperson', true))
+                  ->orWhereHas('employee', fn ($e) => $e->where('is_salesperson', true)->whereIn('status', ['active', 'on_leave']))
+                  ->when($employeeSalespersonIds !== [], fn ($inner) => $inner->orWhereIn('id', $employeeSalespersonIds))
                   ->orWhereHas('salesTargets')
                   ->orWhereHas('salesInvoices')
                   ->orWhere('email', 'like', '%@tally-import.local')
@@ -789,8 +803,15 @@ class InvoiceController extends Controller
         // Enforce FY period lock — refuse to post into a closed/unmapped period.
         $this->financialYearService->assertOpen($validated['invoice_date']);
 
+        $invoice = null;
+        $numberAttempts = 0;
+        $maxNumberAttempts = 3;
+
         try {
-            $invoice = DB::transaction(function () use ($validated, $request) {
+            while ($numberAttempts < $maxNumberAttempts) {
+                $numberAttempts++;
+                try {
+                    $invoice = DB::transaction(function () use ($validated, $request) {
                 $customer = Customer::findOrFail($validated['customer_id']);
 
                 $estimatedTotal = collect($validated['items'] ?? [])->sum(function ($item) {
@@ -1041,9 +1062,14 @@ class InvoiceController extends Controller
 
                     $initialEwayStatus = $ewayBillNo ? 'generated' : (($isOverEway || $ewayReq === 'yes') ? 'pending' : 'not_applicable');
 
+                    $companyId = $customer->company_id ?? \App\Domains\Organization\Models\Company::resolveCurrent()?->id;
+                    $invoiceDate = ! empty($validated['invoice_date'])
+                        ? \Illuminate\Support\Carbon::parse($validated['invoice_date'])
+                        : now();
+
                     $invoice = Invoice::create([
-                        'company_id' => $customer->company_id ?? \App\Domains\Organization\Models\Company::resolveCurrent()?->id,
-                        'invoice_no' => $this->invoiceNumberGenerator->generate(),
+                        'company_id' => $companyId,
+                        'invoice_no' => $this->invoiceNumberGenerator->generate('INV', $invoiceDate, $companyId ? (int) $companyId : null),
                         'customer_id' => $validated['customer_id'],
                         'order_id' => $linkedOrder?->id,
                         'scheme_id' => $scheme?->id,
@@ -1259,9 +1285,20 @@ class InvoiceController extends Controller
                 }
 
                 return $invoice;
-            });
+                    });
+                    break;
+                } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+                    if ($numberAttempts >= $maxNumberAttempts) {
+                        return $this->flashError('Could not allocate a unique invoice number. Please try saving again.');
+                    }
+                }
+            }
         } catch (\InvalidArgumentException $e) {
             return $this->flashError($e->getMessage());
+        }
+
+        if (! $invoice) {
+            return $this->flashError('Could not create the tax invoice. Please try again.');
         }
 
         return $this->flashSuccess('Invoice created successfully.', 'invoices.show', ['invoice' => $invoice]);
