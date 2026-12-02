@@ -9,6 +9,7 @@ use App\Domains\Inventory\Services\StockMovementService;
 use App\Domains\Master\Models\Customer;
 use App\Domains\Master\Models\Product;
 use App\Domains\Master\Models\Uom;
+use App\Domains\Master\Services\GstTaxCalculationService;
 use App\Domains\Organization\Models\Company;
 use App\Domains\Organization\Models\CompanyDeliveryAddress;
 use App\Domains\Organization\Models\Warehouse;
@@ -66,9 +67,7 @@ class PurchaseOrderService
 
             $freight = $this->freightCharges($data, $subtotal);
             $totalBeforeRound = round($subtotal + $taxAmount + $freight['freight_total'], 2);
-            $roundOff = isset($data['round_off']) && $data['round_off'] !== null && $data['round_off'] !== ''
-                ? round((float) $data['round_off'], 2)
-                : \App\Domains\Master\Services\GstTaxCalculationService::computeRoundOff($totalBeforeRound);
+            $roundOff = $this->resolvePurchaseOrderRoundOff($data, $totalBeforeRound);
             $grandTotal = round(max(0, $totalBeforeRound + $roundOff), 2);
 
             $creditDaysOverride = (isset($data['credit_days']) && $data['credit_days'] !== '' && $data['credit_days'] !== null)
@@ -236,9 +235,7 @@ class PurchaseOrderService
 
             $freight = $this->freightCharges($data, $subtotal);
             $totalBeforeRound = round($subtotal + $taxAmount + $freight['freight_total'], 2);
-            $roundOff = isset($data['round_off']) && $data['round_off'] !== null && $data['round_off'] !== ''
-                ? round((float) $data['round_off'], 2)
-                : \App\Domains\Master\Services\GstTaxCalculationService::computeRoundOff($totalBeforeRound);
+            $roundOff = $this->resolvePurchaseOrderRoundOff($data, $totalBeforeRound);
             $grandTotal = round(max(0, $totalBeforeRound + $roundOff), 2);
 
             $creditDaysOverride = (isset($data['credit_days']) && $data['credit_days'] !== '' && $data['credit_days'] !== null)
@@ -1655,6 +1652,66 @@ class PurchaseOrderService
      * @param  array<string, mixed>  $data
      * @return array{is_freight_applicable: bool, freight_mode: string, freight_percent: float|null, freight_amount: float, freight_tax_rate: float, freight_tax_amount: float, freight_total: float, freight_notes: string|null}
      */
+    /**
+     * Resolve round-off for PO totals.
+     * Form fields default to 0, which previously skipped auto nearest-rupee rounding
+     * and left grand_total with paise on view after an edit that looked rounded in the UI.
+     */
+    protected function resolvePurchaseOrderRoundOff(array $data, float $totalBeforeRound): float
+    {
+        $auto = GstTaxCalculationService::computeRoundOff($totalBeforeRound);
+        $hasProvided = array_key_exists('round_off', $data)
+            && $data['round_off'] !== null
+            && $data['round_off'] !== '';
+
+        if (! $hasProvided) {
+            return $auto;
+        }
+
+        $provided = round((float) $data['round_off'], 2);
+
+        // Treat explicit 0 as "use auto" whenever the total still has paise.
+        if (abs($provided) < 0.00001 && abs($auto) >= 0.005) {
+            return $auto;
+        }
+
+        return $provided;
+    }
+
+    /**
+     * Heal POs saved with round_off=0 while grand_total still has paise.
+     * Does not override a non-zero stored round_off (manual adjustment).
+     */
+    public function healMissingRoundOff(PurchaseOrder $order): PurchaseOrder
+    {
+        $before = round(
+            (float) $order->subtotal + (float) $order->tax_amount + (float) ($order->freight_total ?? 0),
+            2
+        );
+        $auto = GstTaxCalculationService::computeRoundOff($before);
+        $currentRound = round((float) ($order->round_off ?? 0), 2);
+        $expectedGrand = round(max(0, $before + $auto), 2);
+
+        if (abs($auto) < 0.005) {
+            return $order;
+        }
+
+        if (abs($currentRound) >= 0.005) {
+            return $order;
+        }
+
+        if (abs((float) $order->grand_total - $expectedGrand) < 0.005 && abs($currentRound - $auto) < 0.005) {
+            return $order;
+        }
+
+        $order->forceFill([
+            'round_off' => $auto,
+            'grand_total' => $expectedGrand,
+        ])->save();
+
+        return $order->fresh(array_keys($order->getRelations())) ?? $order;
+    }
+
     protected function freightCharges(array $data, float $subtotal): array
     {
         $applicable = ! empty($data['is_freight_applicable']);

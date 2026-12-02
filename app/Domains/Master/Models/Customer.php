@@ -63,6 +63,12 @@ class Customer extends Model
         'opening_balance_date',
         'opening_balance_remarks',
         'is_active',
+        'last_visit_date',
+        'last_visit_contact_person',
+        'last_visit_remarks',
+        'next_follow_up_date',
+        'last_visited_by_employee_id',
+        'last_visited_by_employee_name',
     ];
 
     public const PARTY_TYPE_SUNDRY_DEBTORS = 'sundry_debtors';
@@ -257,6 +263,8 @@ class Customer extends Model
             'opening_balance' => 'decimal:2',
             'opening_balance_date' => 'date',
             'is_active' => 'boolean',
+            'last_visit_date' => 'date',
+            'next_follow_up_date' => 'date',
             'gem_registered' => 'boolean',
             'gem_valid_until' => 'date',
         ];
@@ -294,6 +302,11 @@ class Customer extends Model
     {
         return $this->belongsToMany(CustomerType::class, 'customer_customer_type')
             ->withTimestamps();
+    }
+
+    public function visitHistories(): HasMany
+    {
+        return $this->hasMany(CustomerVisitHistory::class)->orderByDesc('visit_date')->orderByDesc('id');
     }
 
     public function businessGroup(): BelongsTo

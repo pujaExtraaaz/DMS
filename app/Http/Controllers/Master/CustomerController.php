@@ -1612,6 +1612,7 @@ class CustomerController extends Controller
             'bankAccounts' => fn ($q) => $q->orderBy('is_primary', 'desc'),
             'gemAuthorizations.brand',
             'gemAuthorizations.documents',
+            'visitHistories' => fn ($q) => $q->latest('visit_date')->latest('id')->limit(50),
         ]);
 
         if ($request->wantsJson() || $request->ajax()) {

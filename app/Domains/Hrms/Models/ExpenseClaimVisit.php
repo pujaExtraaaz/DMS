@@ -19,9 +19,17 @@ class ExpenseClaimVisit extends Model
         'visit_out_time',
         'visit_purpose',
         'remarks',
+        'next_follow_up_date',
         'photo_path',
         'sort_order',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'next_follow_up_date' => 'date',
+        ];
+    }
 
     public function expenseClaim(): BelongsTo
     {

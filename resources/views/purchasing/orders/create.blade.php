@@ -2101,6 +2101,9 @@ document.addEventListener('DOMContentLoaded', function () {
     const poForm = document.querySelector('form[action="{{ route('purchasing.orders.store') }}"]');
     if (poForm) {
         poForm.addEventListener('submit', function (e) {
+            // Keep posted round_off in sync with Auto / summary before save.
+            recalculatePoTotals();
+
             let firstInvalid = null;
             let missingType = null;
             document.querySelectorAll('#po-lines tr').forEach(row => {

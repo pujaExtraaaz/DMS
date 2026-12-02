@@ -7,6 +7,7 @@ use App\Domains\Hrms\Models\ExpenseClaim;
 use App\Domains\Hrms\Models\ExpenseClaimVisit;
 use App\Domains\Master\Models\Customer;
 use App\Domains\Master\Models\CustomerType;
+use App\Domains\Master\Services\CustomerVisitHistoryService;
 use App\Http\Controllers\Controller;
 use App\Support\AuditLogService;
 use App\Support\Traits\SortableAndSearchable;
@@ -117,6 +118,7 @@ class ExpenseClaimController extends Controller
             'visits.*.visit_out_time' => ['nullable', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
             'visits.*.visit_purpose' => 'nullable|string|max:500',
             'visits.*.remarks' => 'nullable|string|max:2000',
+            'visits.*.next_follow_up_date' => 'nullable|date',
             'visits.*.photo' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:5120',
         ]);
 
@@ -147,12 +149,29 @@ class ExpenseClaimController extends Controller
         return $this->flashSuccess('Expense claim submitted.', 'hrms.expense-claims.index');
     }
 
+    public function show(ExpenseClaim $expense_claim): View
+    {
+        $expense_claim->load([
+            'employee',
+            'approver',
+            'settler',
+            'visits.customer',
+        ]);
+
+        return view('hrms.expense-claims.show', [
+            'item' => $expense_claim,
+        ]);
+    }
+
     protected function storeVisits(Request $request, ExpenseClaim $claim): void
     {
         $visits = $request->input('visits', []);
         if (! is_array($visits) || $visits === []) {
             return;
         }
+
+        $claim->loadMissing('employee');
+        $historyService = app(CustomerVisitHistoryService::class);
 
         $sort = 0;
         foreach ($visits as $index => $visit) {
@@ -168,6 +187,7 @@ class ExpenseClaimController extends Controller
                 || filled($visit['mobile'] ?? null)
                 || filled($visit['visit_purpose'] ?? null)
                 || filled($visit['remarks'] ?? null)
+                || filled($visit['next_follow_up_date'] ?? null)
                 || $request->hasFile("visits.$index.photo");
 
             if (! $hasContent) {
@@ -184,7 +204,7 @@ class ExpenseClaimController extends Controller
                     ->store('expense_claim_visits/'.$claim->id, 'local');
             }
 
-            ExpenseClaimVisit::create([
+            $savedVisit = ExpenseClaimVisit::create([
                 'expense_claim_id' => $claim->id,
                 'customer_id' => $customerId,
                 'outlet_name' => $outlet !== '' ? $outlet : null,
@@ -195,9 +215,12 @@ class ExpenseClaimController extends Controller
                 'visit_out_time' => filled($visit['visit_out_time'] ?? null) ? $visit['visit_out_time'] : null,
                 'visit_purpose' => filled($visit['visit_purpose'] ?? null) ? trim((string) $visit['visit_purpose']) : null,
                 'remarks' => filled($visit['remarks'] ?? null) ? trim((string) $visit['remarks']) : null,
+                'next_follow_up_date' => filled($visit['next_follow_up_date'] ?? null) ? $visit['next_follow_up_date'] : null,
                 'photo_path' => $photoPath,
                 'sort_order' => $sort++,
             ]);
+
+            $historyService->recordFromExpenseVisit($claim, $savedVisit);
         }
     }
 
@@ -279,5 +302,27 @@ class ExpenseClaimController extends Controller
         $fileName = 'receipt_claim_' . $expense_claim->id . '.' . $extension;
 
         return Storage::disk('local')->download($expense_claim->receipt_path, $fileName);
+    }
+
+    public function downloadVisitPhoto(ExpenseClaim $expense_claim, ExpenseClaimVisit $visit): StreamedResponse|RedirectResponse
+    {
+        abort_unless((int) $visit->expense_claim_id === (int) $expense_claim->id, 404);
+
+        $user = auth()->user();
+        $isOwner = $user && $expense_claim->employee?->user_id === $user->id;
+        $hasPermission = $user && ($user->hasRole('super-admin') || $user->can('hrms.view') || $user->can('hrms.manage'));
+
+        if (! $isOwner && ! $hasPermission) {
+            abort(403, 'Unauthorized access to visit photo.');
+        }
+
+        if (! $visit->photo_path || ! Storage::disk('local')->exists($visit->photo_path)) {
+            return $this->flashError('Visit photo not found.');
+        }
+
+        $extension = pathinfo($visit->photo_path, PATHINFO_EXTENSION);
+        $fileName = 'visit_photo_claim_'.$expense_claim->id.'_'.$visit->id.'.'.$extension;
+
+        return Storage::disk('local')->download($visit->photo_path, $fileName);
     }
 }

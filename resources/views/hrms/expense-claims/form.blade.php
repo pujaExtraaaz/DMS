@@ -286,6 +286,14 @@
                             </div>
 
                             <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Next Follow-up Date</label>
+                                <input type="date"
+                                       :name="`visits[${index}][next_follow_up_date]`"
+                                       x-model="visit.next_follow_up_date"
+                                       class="block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                            </div>
+
+                            <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Visit Photo <span class="text-slate-400 font-normal">(optional)</span></label>
                                 <input type="file"
                                        :name="`visits[${index}][photo]`"
@@ -334,6 +342,7 @@ function expenseClaimForm({ isTravel, customers, customerTypes, oldVisits }) {
         visit_out_time: '',
         visit_purpose: '',
         remarks: '',
+        next_follow_up_date: '',
         open: false,
     });
 
@@ -348,6 +357,7 @@ function expenseClaimForm({ isTravel, customers, customerTypes, oldVisits }) {
         visit_out_time: v.visit_out_time || '',
         visit_purpose: v.visit_purpose || '',
         remarks: v.remarks || '',
+        next_follow_up_date: v.next_follow_up_date || '',
     }));
 
     return {

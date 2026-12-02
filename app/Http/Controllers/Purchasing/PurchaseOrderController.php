@@ -240,6 +240,7 @@ class PurchaseOrderController extends Controller
     public function show(PurchaseOrder $order): View
     {
         $order->load(['items.product', 'items.uom', 'supplier', 'warehouse', 'creator', 'approver', 'inwards']);
+        $order = $this->purchaseOrderService->healMissingRoundOff($order);
 
         return view('purchasing.orders.show', compact('order'));
     }
@@ -488,6 +489,7 @@ class PurchaseOrderController extends Controller
             'creator',
             'approver',
         ]);
+        $order = $this->purchaseOrderService->healMissingRoundOff($order);
         $company = $order->company ?? \App\Domains\Organization\Models\Company::resolveCurrent() ?? \App\Domains\Organization\Models\Company::query()->first();
 
         $consignee = $order->resolveConsigneeDetails($company);

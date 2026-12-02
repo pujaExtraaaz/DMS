@@ -140,8 +140,10 @@ Route::prefix('hrms')->name('hrms.')->middleware('role_or_permission:super-admin
     Route::get('expense-claims', [ExpenseClaimController::class, 'index'])->name('expense-claims.index');
     Route::get('expense-claims/create', [ExpenseClaimController::class, 'create'])->name('expense-claims.create');
     Route::post('expense-claims', [ExpenseClaimController::class, 'store'])->name('expense-claims.store');
+    Route::get('expense-claims/{expense_claim}', [ExpenseClaimController::class, 'show'])->name('expense-claims.show');
     Route::post('expense-claims/{expense_claim}/approve', [ExpenseClaimController::class, 'approve'])->name('expense-claims.approve');
     Route::post('expense-claims/{expense_claim}/reject', [ExpenseClaimController::class, 'reject'])->name('expense-claims.reject');
     Route::post('expense-claims/{expense_claim}/settle', [ExpenseClaimController::class, 'settle'])->name('expense-claims.settle');
     Route::get('expense-claims/{expense_claim}/receipt', [ExpenseClaimController::class, 'downloadReceipt'])->name('expense-claims.receipt');
+    Route::get('expense-claims/{expense_claim}/visits/{visit}/photo', [ExpenseClaimController::class, 'downloadVisitPhoto'])->name('expense-claims.visit-photo');
 });

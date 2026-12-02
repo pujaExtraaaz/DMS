@@ -33,15 +33,15 @@
 
         <div class="overflow-x-auto">
             <table class="min-w-full divide-y divide-slate-200 text-sm">
-                <thead class="bg-slate-50">
+                <thead class="bg-gray-100 border-b border-gray-200">
                     <tr>
                         <x-ui.sortable-th column="claim_date" label="Date" :currentSort="$sort" :currentDirection="$direction" />
                         <x-ui.sortable-th column="employee" label="Employee" :currentSort="$sort" :currentDirection="$direction" />
                         <x-ui.sortable-th column="claim_type" label="Type" :currentSort="$sort" :currentDirection="$direction" />
                         <x-ui.sortable-th column="claim_amount" label="Claim Amount" align="right" :currentSort="$sort" :currentDirection="$direction" />
-                        <th class="px-3 py-2 text-center text-xs font-semibold text-slate-500">Receipt</th>
+                        <th class="px-3 py-2 text-center text-xs font-semibold text-gray-600">Receipt</th>
                         <x-ui.sortable-th column="status" label="Status" align="center" :currentSort="$sort" :currentDirection="$direction" />
-                        <th class="px-3 py-2 text-right text-xs font-semibold text-slate-500">Actions / Settlement</th>
+                        <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Actions / Settlement</th>
                     </tr>
                 </thead>
             <tbody class="divide-y divide-slate-100">
@@ -97,14 +97,22 @@
                             @endif
                         </td>
                         <td class="px-3 py-2 text-right whitespace-nowrap space-x-1">
+                            <a href="{{ route('hrms.expense-claims.show', $item) }}"
+                               class="inline-flex items-center rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-700 shadow-sm">
+                                View
+                            </a>
                             @if($item->status === 'pending')
                                 <form method="POST" action="{{ route('hrms.expense-claims.approve', $item) }}" class="inline">
                                     @csrf
-                                    <x-ui.button type="submit" size="sm" variant="primary">Approve</x-ui.button>
+                                    <button type="submit" class="inline-flex items-center rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700 shadow-sm">
+                                        Approve
+                                    </button>
                                 </form>
                                 <form method="POST" action="{{ route('hrms.expense-claims.reject', $item) }}" class="inline">
                                     @csrf
-                                    <x-ui.button type="submit" size="sm" variant="secondary">Reject</x-ui.button>
+                                    <button type="submit" class="inline-flex items-center rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-rose-700 shadow-sm">
+                                        Reject
+                                    </button>
                                 </form>
                             @elseif($item->status === 'approved')
                                 <details class="inline-block text-left">
