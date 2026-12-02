@@ -59,7 +59,7 @@
                     class="px-3 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-lg text-xs font-semibold shadow-sm transition inline-flex items-center gap-1.5"
                 >
                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
-                    Return Material (Delivery Challan)
+                    Supplier Material Return
                 </a>
             @endif
 
@@ -190,7 +190,7 @@
                                     <div class="text-[11px] text-slate-400">SKU: {{ $item->product?->sku ?? '—' }}</div>
                                     @if($item->batch_no)
                                         <div class="text-[11px] text-indigo-700 mt-0.5">
-                                            Batch: <span class="font-mono font-semibold">{{ $item->batch_no }}</span>
+                                            Ref No: <span class="font-mono font-semibold">{{ $item->batch_no }}</span>
                                             @if($item->expiry_date)
                                                 (Exp: {{ $item->expiry_date->format('d/m/Y') }})
                                             @endif
@@ -255,12 +255,37 @@
         </div>
     </x-ui.card>
 
-    {{-- Returns Section (Delivery Challan) if any --}}
+    <x-ui.card class="mt-4" title="Linked Documents">
+        <ul class="space-y-2 text-sm p-4">
+            @if($receiptNote->referenceDeliveryChallan)
+                <li>
+                    Source Delivery Challan:
+                    <a class="text-indigo-600 font-semibold" href="{{ route('delivery-challans.show', $receiptNote->referenceDeliveryChallan) }}">
+                        {{ $receiptNote->referenceDeliveryChallan->challan_no }}
+                    </a>
+                </li>
+            @endif
+            @forelse($receiptNote->linkedDeliveryChallans as $dc)
+                <li>
+                    Linked Delivery Challan:
+                    <a class="text-indigo-600 font-semibold" href="{{ route('delivery-challans.show', $dc) }}">{{ $dc->challan_no }}</a>
+                    <span class="text-slate-500">({{ $dc->status_label ?? $dc->status }} · {{ str_replace('_', ' ', $dc->challan_type ?? '') }})</span>
+                </li>
+            @empty
+                @unless($receiptNote->referenceDeliveryChallan)
+                    <li class="text-slate-500">No linked delivery challans.</li>
+                @endunless
+            @endforelse
+            <li class="text-slate-600">Receipt type: <span class="font-semibold">{{ str_replace('_', ' ', ucfirst($receiptNote->receipt_type ?? 'purchase')) }}</span></li>
+        </ul>
+    </x-ui.card>
+
+    {{-- Returns Section if any --}}
     @if($receiptNote->returns->isNotEmpty())
         <x-ui.card>
             <div class="p-6 space-y-4">
                 <h3 class="text-xs font-bold text-orange-800 uppercase tracking-wider border-b border-orange-100 pb-2">
-                    Material Returns History (Delivery Challans Issued)
+                    Supplier Material Returns History
                 </h3>
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs text-slate-600">

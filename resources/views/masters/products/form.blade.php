@@ -25,6 +25,12 @@
     } elseif (in_array($effectiveReturnTo, ['purchasing.invoices.create', 'purchase_invoice', 'purchases.invoices.create'], true)) {
         $returnRoute = route('purchasing.invoices.create', ['returned_from' => 'product_create']);
         $returnLabel = 'Back to Purchase Invoice';
+    } elseif ($effectiveReturnTo === 'purchasing.orders.create') {
+        $returnRoute = route('purchasing.orders.create', ['returned_from' => 'product_create']);
+        $returnLabel = 'Back to Purchase Order';
+    } elseif ($effectiveReturnTo === 'purchasing.orders.edit' && $effectiveOrderId) {
+        $returnRoute = route('purchasing.orders.edit', ['order' => $effectiveOrderId, 'returned_from' => 'product_create']);
+        $returnLabel = 'Back to Purchase Order';
     } elseif ($effectiveReturnUrl) {
         $returnRoute = $effectiveReturnUrl;
         $returnLabel = str_contains($effectiveReturnUrl, 'masters/products') ? 'Back to Products' : 'Back';

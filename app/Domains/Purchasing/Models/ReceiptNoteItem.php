@@ -5,6 +5,7 @@ namespace App\Domains\Purchasing\Models;
 use App\Domains\Inventory\Models\ProductSerial;
 use App\Domains\Master\Models\Product;
 use App\Domains\Master\Models\Uom;
+use App\Domains\Sales\Models\DeliveryChallanItem;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -15,6 +16,7 @@ class ReceiptNoteItem extends Model
     protected $fillable = [
         'receipt_note_id',
         'purchase_order_item_id',
+        'delivery_challan_item_id',
         'product_id',
         'uom_id',
         'ordered_qty',
@@ -26,6 +28,9 @@ class ReceiptNoteItem extends Model
         'batch_no',
         'expiry_date',
         'remarks',
+        'condition',
+        'line_remarks',
+        'serial_numbers',
     ];
 
     protected function casts(): array
@@ -38,6 +43,7 @@ class ReceiptNoteItem extends Model
             'returned_qty' => 'decimal:4',
             'unit_cost' => 'decimal:4',
             'expiry_date' => 'date',
+            'serial_numbers' => 'array',
         ];
     }
 
@@ -49,6 +55,11 @@ class ReceiptNoteItem extends Model
     public function purchaseOrderItem(): BelongsTo
     {
         return $this->belongsTo(PurchaseOrderItem::class);
+    }
+
+    public function deliveryChallanItem(): BelongsTo
+    {
+        return $this->belongsTo(DeliveryChallanItem::class);
     }
 
     public function product(): BelongsTo

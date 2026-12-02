@@ -120,62 +120,64 @@ trait SortableAndSearchable
     }
 
     /**
-     * Apply case-insensitive multi-column prefix search with whitespace trimming.
-     * Typing "S" matches values starting with S; "So" matches starting with So; and so on.
+     * Apply case-insensitive multi-column search with whitespace trimming.
      *
      * @param  Builder  $query
      * @param  string|null  $term
      * @param  array  $columns  Direct columns on the main model
      * @param  array  $relationColumns  Relations mapped to their columns, e.g. ['customer' => ['name', 'phone']]
+     * @param  string  $match  'contains' (%term%) or 'prefix' (term%)
      */
     protected function applySearch(
         Builder $query,
         ?string $term,
         array $columns,
-        array $relationColumns = []
+        array $relationColumns = [],
+        string $match = 'contains'
     ): void {
         $clean = trim((string) $term);
         if ($clean === '') {
             return;
         }
 
-        // Escape LIKE wildcards so user input is treated literally as a prefix.
-        $prefix = str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], $clean).'%';
+        // Escape LIKE wildcards so user input is treated literally.
+        $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], $clean);
+        $like = $match === 'prefix' ? $escaped.'%' : '%'.$escaped.'%';
 
-        $query->where(function (Builder $q) use ($prefix, $columns, $relationColumns) {
+        $query->where(function (Builder $q) use ($like, $columns, $relationColumns) {
             $first = true;
             foreach ($columns as $column) {
                 if ($first) {
-                    $q->where($column, 'like', $prefix);
+                    $q->where($column, 'like', $like);
                     $first = false;
                 } else {
-                    $q->orWhere($column, 'like', $prefix);
+                    $q->orWhere($column, 'like', $like);
                 }
             }
 
             foreach ($relationColumns as $relation => $relCols) {
                 $cols = (array) $relCols;
                 if ($first) {
-                    $q->whereHas($relation, function (Builder $rq) use ($prefix, $cols) {
-                        $rq->where(function (Builder $subQ) use ($prefix, $cols) {
+                    $q->whereHas($relation, function (Builder $rq) use ($like, $cols) {
+                        $rq->where(function (Builder $subQ) use ($like, $cols) {
                             foreach ($cols as $idx => $c) {
                                 if ($idx === 0) {
-                                    $subQ->where($c, 'like', $prefix);
+                                    $subQ->where($c, 'like', $like);
                                 } else {
-                                    $subQ->orWhere($c, 'like', $prefix);
+                                    $subQ->orWhere($c, 'like', $like);
                                 }
                             }
                         });
                     });
                     $first = false;
                 } else {
-                    $q->orWhereHas($relation, function (Builder $rq) use ($prefix, $cols) {
-                        $rq->where(function (Builder $subQ) use ($prefix, $cols) {
+                    $q->orWhereHas($relation, function (Builder $rq) use ($like, $cols) {
+                        $rq->where(function (Builder $subQ) use ($like, $cols) {
                             foreach ($cols as $idx => $c) {
                                 if ($idx === 0) {
-                                    $subQ->where($c, 'like', $prefix);
+                                    $subQ->where($c, 'like', $like);
                                 } else {
-                                    $subQ->orWhere($c, 'like', $prefix);
+                                    $subQ->orWhere($c, 'like', $like);
                                 }
                             }
                         });

@@ -247,11 +247,11 @@
                     <label for="salesperson_id" class="block text-xs font-semibold text-slate-700 tracking-wider">
                         Salesperson
                     </label>
-                    <button type="button"
-                            @click="openSalespersonModal()"
-                            class="text-xs text-indigo-600 hover:text-indigo-800 font-semibold inline-flex items-center gap-1 cursor-pointer">
+                    <a :href="salespersonCreateUrl"
+                       @click="saveDraftAndRedirectToSalesperson($event)"
+                       class="text-xs text-indigo-600 hover:text-indigo-800 font-semibold inline-flex items-center gap-1 cursor-pointer">
                         + Create Salesperson
-                    </button>
+                    </a>
                 </div>
                 <select name="salesperson_id"
                         id="salesperson_id"
@@ -835,7 +835,7 @@
                         <th class="p-3 min-w-[85px] w-24 text-center">Unit</th>
                         <th class="p-3 min-w-[110px] w-28 text-right">Qty *</th>
                         <th class="p-3 min-w-[140px] w-36 text-right" x-text="priceType === 'inclusive' ? 'Unit Price (Inc GST) *' : 'Unit Price (₹) *'">Unit Price (₹) *</th>
-                        <th class="p-3 min-w-[190px] w-48 text-left">Discount</th>
+                        <th class="p-3 min-w-[170px] w-44 text-left">Discount</th>
                         <th class="p-3 min-w-[90px] w-24 text-right" x-show="isIntraState()">CGST %</th>
                         <th class="p-3 min-w-[90px] w-24 text-right" x-show="isIntraState()">SGST %</th>
                         <th class="p-3 min-w-[100px] w-28 text-center" x-text="isIntraState() ? 'Total Tax %' : 'IGST %'">Tax Rate / IGST</th>
@@ -973,16 +973,20 @@
                             </td>
 
                             {{-- Line Discount Column --}}
-                            <td class="p-3 align-top min-w-[190px] w-48">
-                                <div class="flex items-center rounded-md shadow-sm border border-gray-300 focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500 bg-white">
-                                    <select :name="`items[${i}][discount_type]`"
-                                            x-model="row.discount_type"
-                                            @change="recalc()"
-                                            aria-label="Discount Type"
-                                            class="h-[38px] rounded-l-md border-0 bg-slate-50 px-2 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 focus:ring-0 border-r border-gray-200 w-14 shrink-0">
-                                        <option value="percent">%</option>
-                                        <option value="flat">₹</option>
-                                    </select>
+                            <td class="p-3 align-top min-w-[170px] w-44">
+                                <div class="flex items-stretch rounded-md shadow-sm border border-gray-300 focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500 bg-white overflow-hidden">
+                                    <div class="shrink-0 border-r border-gray-200 bg-slate-50" style="width:1.15rem;flex:0 0 1.15rem;max-width:1.15rem;">
+                                        <select :name="`items[${i}][discount_type]`"
+                                                x-model="row.discount_type"
+                                                @change="recalc()"
+                                                aria-label="Discount Type"
+                                                style="width:1.15rem;max-width:1.15rem;min-width:0;margin:0;border:0;box-shadow:none;border-radius:0;background-color:transparent;padding:0;height:38px;text-align:center;appearance:none;-webkit-appearance:none;-moz-appearance:none;"
+                                                class="text-xs font-semibold text-slate-700 focus:ring-0 focus:outline-none"
+                                                title="Discount type">
+                                            <option value="percent">%</option>
+                                            <option value="flat">₹</option>
+                                        </select>
+                                    </div>
                                     <input type="number"
                                            step="0.01"
                                            min="0"
@@ -991,7 +995,8 @@
                                            @input="recalc()"
                                            placeholder="0"
                                            aria-label="Discount Value"
-                                           class="block w-full min-w-0 h-[38px] border-0 px-2.5 py-2 text-xs font-mono text-right text-slate-900 rounded-r-md focus:ring-0">
+                                           style="width:auto;flex:1 1 auto;min-width:0;margin:0;border:0;box-shadow:none;border-radius:0;height:38px;"
+                                           class="px-2.5 py-2 text-xs font-mono text-right text-slate-900 focus:ring-0 focus:outline-none">
                                 </div>
                                 <template x-if="lineDiscount(row) > 0">
                                     <p class="mt-1 text-[10px] text-slate-500 text-right font-mono" x-text="`- ${formatCurrency(lineDiscount(row))}`"></p>
@@ -1781,6 +1786,80 @@
                     + Add E-Way Bill &amp; Vehicle Transport Details (Optional)
                 </button>
             </div>
+
+            {{-- Packing Slip --}}
+            <div class="rounded-xl border border-slate-200 bg-white p-4 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-slate-200">
+                    <div>
+                        <h5 class="text-xs font-bold uppercase tracking-wider text-slate-800">Packing Slip</h5>
+                        <p class="text-[11px] text-slate-500 mt-0.5">Split invoice products into boxes for printable box labels.</p>
+                    </div>
+                    <div class="flex items-center gap-4 text-xs">
+                        <input type="hidden" name="packing_slip_enabled" :value="packingSlipEnabled === 'yes' ? 'yes' : 'no'">
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer font-medium text-slate-700">
+                            <input type="radio" value="yes" x-model="packingSlipEnabled" @change="syncPackingSlipBoxes()" class="text-indigo-600 focus:ring-indigo-500">
+                            <span>Yes</span>
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer font-medium text-slate-700">
+                            <input type="radio" value="no" x-model="packingSlipEnabled" class="text-indigo-600 focus:ring-indigo-500">
+                            <span>No</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div x-show="packingSlipEnabled === 'yes'" class="space-y-4" x-cloak>
+                    <div class="max-w-xs">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Number of Boxes</label>
+                        <input type="number"
+                               min="1"
+                               max="50"
+                               name="packing_slip_box_count"
+                               x-model="packingSlipBoxCount"
+                               @input="syncPackingSlipBoxes()"
+                               @blur="normalizePackingSlipBoxCount()"
+                               class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <template x-for="(box, boxIndex) in packingSlipBoxes" :key="'pack-box-' + boxIndex">
+                            <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-3 space-y-2">
+                                <div class="flex items-center justify-between">
+                                    <h6 class="text-xs font-bold text-slate-800" x-text="'Box ' + (boxIndex + 1)"></h6>
+                                    <span class="text-[10px] text-slate-500" x-text="(box.selectedKeys?.length || 0) + ' selected'"></span>
+                                </div>
+                                <div class="space-y-1.5 max-h-56 overflow-y-auto">
+                                    <template x-if="packingSlipSelectableLines.length === 0">
+                                        <p class="text-[11px] text-slate-500 italic">Add invoice products first.</p>
+                                    </template>
+                                    <template x-for="line in packingSlipSelectableLines" :key="'pack-line-' + boxIndex + '-' + line.key">
+                                        <label class="flex items-start gap-2 rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs"
+                                               :class="isPackingLineLocked(boxIndex, line.key) ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:border-indigo-300'">
+                                            <input type="checkbox"
+                                                   class="mt-0.5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                                   :checked="box.selectedKeys.includes(line.key)"
+                                                   :disabled="isPackingLineLocked(boxIndex, line.key)"
+                                                   @change="togglePackingSlipLine(boxIndex, line.key)">
+                                            <span class="min-w-0">
+                                                <span class="block font-medium text-slate-800 truncate" x-text="line.label"></span>
+                                                <span class="block text-[10px] text-slate-500" x-text="'Qty: ' + line.quantity"></span>
+                                                <span class="block text-[10px] text-amber-700" x-show="isPackingLineLocked(boxIndex, line.key)" x-cloak x-text="'Already in Box ' + packingSlipLockedBoxNo(boxIndex, line.key)"></span>
+                                            </span>
+                                        </label>
+                                    </template>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+
+                    <template x-for="(box, boxIndex) in packingSlipBoxes" :key="'pack-hidden-' + boxIndex">
+                        <template x-for="key in box.selectedKeys" :key="'pack-hidden-key-' + boxIndex + '-' + key">
+                            <input type="hidden"
+                                   :name="'packing_slip[boxes][' + boxIndex + '][line_indexes][]'"
+                                   :value="packingSlipLineIndex(key)">
+                        </template>
+                    </template>
+                </div>
+            </div>
         </div>
     </x-ui.card>
 
@@ -1906,113 +1985,7 @@
         </div>
     </div>
 
-    {{-- Create Salesperson Modal --}}
-    <div x-show="salespersonModal.open"
-         x-cloak
-         class="fixed inset-0 z-50 overflow-y-auto"
-         aria-labelledby="salesperson-modal-title" role="dialog" aria-modal="true"
-         @keydown.escape.window="closeSalespersonModal()">
-        <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
-            <div x-show="salespersonModal.open"
-                 x-transition:enter="ease-out duration-300"
-                 x-transition:enter-start="opacity-0"
-                 x-transition:enter-end="opacity-100"
-                 x-transition:leave="ease-in duration-200"
-                 x-transition:leave-start="opacity-100"
-                 x-transition:leave-end="opacity-0"
-                 @click="closeSalespersonModal()"
-                 class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity"></div>
-
-            <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
-
-            <div x-show="salespersonModal.open"
-                 x-transition:enter="ease-out duration-300"
-                 x-transition:enter-start="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-                 x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
-                 x-transition:leave="ease-in duration-200"
-                 x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
-                 x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-                 class="inline-block align-bottom bg-white rounded-xl text-left overflow-hidden shadow-2xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
-
-                <div class="bg-indigo-600 px-5 py-3.5 flex items-center justify-between text-white">
-                    <h3 class="text-sm font-bold flex items-center gap-2" id="salesperson-modal-title">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
-                        <span>Create New Salesperson</span>
-                    </h3>
-                    <button type="button" @click="closeSalespersonModal()" class="text-indigo-100 hover:text-white text-lg font-bold">✕</button>
-                </div>
-
-                <div class="p-5 space-y-4 text-xs">
-                    <div x-show="salespersonModal.error" class="p-2.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-xs" x-text="salespersonModal.error" x-cloak></div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div class="sm:col-span-2">
-                            <label class="block font-semibold text-slate-700 mb-1">Salesperson / Employee Name <span class="text-rose-500">*</span></label>
-                            <input type="text" x-model="salespersonModal.name" placeholder="Full name of salesperson" class="w-full rounded-lg border-gray-300 text-xs focus:ring-indigo-500 focus:border-indigo-500">
-                        </div>
-
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">Employee Code</label>
-                            <input type="text" x-model="salespersonModal.employee_code" placeholder="Auto-generated if blank" class="w-full rounded-lg border-gray-300 text-xs focus:ring-indigo-500 focus:border-indigo-500">
-                        </div>
-
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">Mobile Number</label>
-                            <input type="text" x-model="salespersonModal.phone" placeholder="E.g. 9876543210" class="w-full rounded-lg border-gray-300 text-xs focus:ring-indigo-500 focus:border-indigo-500">
-                        </div>
-
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">Email</label>
-                            <input type="email" x-model="salespersonModal.email" placeholder="salesperson@example.com" class="w-full rounded-lg border-gray-300 text-xs focus:ring-indigo-500 focus:border-indigo-500">
-                        </div>
-
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">Status</label>
-                            <select x-model="salespersonModal.status" class="w-full rounded-lg border-gray-300 text-xs focus:ring-indigo-500 focus:border-indigo-500">
-                                <option value="active">Active</option>
-                                <option value="inactive">Inactive</option>
-                            </select>
-                        </div>
-
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">Department</label>
-                            <select x-model="salespersonModal.department_id" class="w-full rounded-lg border-gray-300 text-xs focus:ring-indigo-500 focus:border-indigo-500">
-                                <option value="">— Select Department (Optional) —</option>
-                                @foreach($departments as $dept)
-                                    <option value="{{ $dept->id }}">{{ $dept->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">Designation</label>
-                            <select x-model="salespersonModal.designation_id" class="w-full rounded-lg border-gray-300 text-xs focus:ring-indigo-500 focus:border-indigo-500">
-                                <option value="">— Select Designation (Optional) —</option>
-                                @foreach($designations as $desig)
-                                    <option value="{{ $desig->id }}">{{ $desig->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                    </div>
-
-                    <div class="pt-2 text-slate-500 text-[11px] flex items-center justify-between">
-                        <span>Creates employee profile &amp; assigns salesperson role.</span>
-                        <a :href="salespersonCreateUrl" @click="saveDraftAndRedirectToSalesperson($event)" class="text-indigo-600 hover:text-indigo-800 font-semibold underline">
-                            Full Employee Form &rarr;
-                        </a>
-                    </div>
-                </div>
-
-                <div class="bg-slate-50 px-5 py-3 border-t border-slate-100 flex items-center justify-end gap-2">
-                    <button type="button" @click="closeSalespersonModal()" class="px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200 rounded-lg transition">Cancel</button>
-                    <button type="button" @click="saveNewSalesperson()" :disabled="salespersonModal.saving" class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm transition disabled:opacity-50">
-                        <span x-show="!salespersonModal.saving">Save Salesperson</span>
-                        <span x-show="salespersonModal.saving" x-cloak>Saving...</span>
-                    </button>
-                </div>
-            </div>
-        </div>
-    </div>
+    {{-- Salesperson create uses the full HRCRM employee form (same parameters). --}}
 
     {{-- Pick Batch Modal --}}
     <div x-show="batchPicker.open" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" @keydown.escape.window="closeBatchPicker()">
@@ -2172,6 +2145,10 @@ function salesInvoiceForm(products, uoms, schemes, customers, initialOrder, init
         ewayNa: false,
         partBNa: false,
 
+        packingSlipEnabled: '{{ old('packing_slip_enabled', 'no') }}',
+        packingSlipBoxCount: {{ (int) old('packing_slip_box_count', 1) }},
+        packingSlipBoxes: [],
+
         get isRoadMode() {
             return !this.transportMode || this.transportMode === '1 - Road' || this.transportMode === '1' || this.transportMode === 'Road';
         },
@@ -2271,6 +2248,9 @@ function salesInvoiceForm(products, uoms, schemes, customers, initialOrder, init
 
         async init() {
             this.recalcDueDate();
+            this.$watch('packingSlipEnabled', (value) => {
+                if (value === 'yes') this.normalizePackingSlipBoxCount();
+            });
 
             const urlParams = new URLSearchParams(window.location.search);
             const returnedNewProductId = (newProduct && newProduct.id ? String(newProduct.id) : '') || urlParams.get('new_product_id');
@@ -2523,6 +2503,7 @@ function salesInvoiceForm(products, uoms, schemes, customers, initialOrder, init
             }
 
             this.recalc();
+            this.syncPackingSlipBoxes();
 
             // Clear sessionStorage draft
             try {
@@ -2746,91 +2727,13 @@ function salesInvoiceForm(products, uoms, schemes, customers, initialOrder, init
         },
 
         openSalespersonModal() {
-            this.salespersonModal.open = true;
-            this.salespersonModal.saving = false;
-            this.salespersonModal.error = '';
-            this.salespersonModal.name = '';
-            this.salespersonModal.employee_code = '';
-            this.salespersonModal.phone = '';
-            this.salespersonModal.email = '';
-            this.salespersonModal.department_id = '';
-            this.salespersonModal.designation_id = '';
-            this.salespersonModal.status = 'active';
+            this.saveDraftAndRedirectToSalesperson();
         },
 
-        closeSalespersonModal() {
-            this.salespersonModal.open = false;
-            this.salespersonModal.saving = false;
-            this.salespersonModal.error = '';
-        },
+        closeSalespersonModal() {},
 
         async saveNewSalesperson() {
-            if (!this.salespersonModal.name || !this.salespersonModal.name.trim()) {
-                this.salespersonModal.error = 'Salesperson / Employee Name is required.';
-                return;
-            }
-
-            this.salespersonModal.saving = true;
-            this.salespersonModal.error = '';
-
-            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ||
-                              document.querySelector('input[name="_token"]')?.value;
-
-            try {
-                const res = await fetch(@json(route('invoices.salespersons.quick-add')), {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': csrfToken
-                    },
-                    body: JSON.stringify({
-                        name: this.salespersonModal.name.trim(),
-                        employee_code: this.salespersonModal.employee_code.trim(),
-                        phone: this.salespersonModal.phone.trim(),
-                        email: this.salespersonModal.email.trim(),
-                        department_id: this.salespersonModal.department_id || null,
-                        designation_id: this.salespersonModal.designation_id || null,
-                        status: this.salespersonModal.status || 'active',
-                    })
-                });
-
-                const data = await res.json();
-
-                if (!res.ok || !data.success) {
-                    this.salespersonModal.error = data.message || (data.errors ? Object.values(data.errors).flat().join(', ') : 'Failed to save salesperson.');
-                    return;
-                }
-
-                const newSp = data.salesperson;
-                const spIdStr = String(newSp.id);
-
-                // Add to select options if not present
-                const sel = document.querySelector('select[name="salesperson_id"]');
-                if (sel) {
-                    let opt = sel.querySelector(`option[value="${spIdStr}"]`);
-                    if (!opt) {
-                        opt = document.createElement('option');
-                        opt.value = spIdStr;
-                        opt.textContent = newSp.name;
-                        sel.appendChild(opt);
-                    }
-                    opt.selected = true;
-                    sel.value = spIdStr;
-                    sel.dispatchEvent(new Event('change', { bubbles: true }));
-                }
-
-                // Update Alpine state
-                this.salespersonId = spIdStr;
-
-                // Close modal
-                this.closeSalespersonModal();
-            } catch (err) {
-                console.error('Failed to create salesperson:', err);
-                this.salespersonModal.error = 'Network or server error while saving salesperson.';
-            } finally {
-                this.salespersonModal.saving = false;
-            }
+            this.saveDraftAndRedirectToSalesperson();
         },
 
         productEditUrl(productId, targetRowIndex = null) {
@@ -3448,6 +3351,83 @@ function salesInvoiceForm(products, uoms, schemes, customers, initialOrder, init
             return this.ewayBillRequired === 'yes';
         },
 
+        get packingSlipSelectableLines() {
+            return (this.lines || []).map((line, idx) => {
+                let label = 'Product';
+                if (line.is_general) {
+                    label = (line.description || '').trim() || 'General entry';
+                } else {
+                    const product = (this.products || []).find(p => String(p.id) === String(line.product_id));
+                    label = product?.name || 'Select product';
+                }
+                const hasProduct = line.is_general
+                    ? !!(line.description || '').trim()
+                    : !!line.product_id;
+                return {
+                    key: line._key,
+                    idx,
+                    label,
+                    quantity: line.quantity || 0,
+                    hasProduct,
+                };
+            }).filter(l => l.hasProduct);
+        },
+
+        syncPackingSlipBoxes() {
+            let n = Number(this.packingSlipBoxCount);
+            // Allow empty/partial input while typing; clamp on blur via normalizePackingSlipBoxCount()
+            if (!Number.isFinite(n) || n < 1) return;
+            if (n > 50) {
+                n = 50;
+                this.packingSlipBoxCount = n;
+            }
+            const next = [];
+            for (let i = 0; i < n; i++) {
+                const prev = this.packingSlipBoxes[i];
+                next.push({
+                    selectedKeys: Array.isArray(prev?.selectedKeys) ? [...prev.selectedKeys] : [],
+                });
+            }
+            const validKeys = new Set(this.packingSlipSelectableLines.map(l => l.key));
+            next.forEach(box => {
+                box.selectedKeys = box.selectedKeys.filter(k => validKeys.has(k));
+            });
+            this.packingSlipBoxes = next;
+        },
+
+        normalizePackingSlipBoxCount() {
+            let n = Number(this.packingSlipBoxCount);
+            if (!Number.isFinite(n) || n < 1) n = 1;
+            if (n > 50) n = 50;
+            this.packingSlipBoxCount = n;
+            this.syncPackingSlipBoxes();
+        },
+
+        packingSlipLineIndex(key) {
+            return (this.lines || []).findIndex(l => l._key === key);
+        },
+
+        packingSlipLockedBoxNo(boxIndex, key) {
+            const idx = (this.packingSlipBoxes || []).findIndex((box, i) =>
+                i !== boxIndex && Array.isArray(box.selectedKeys) && box.selectedKeys.includes(key)
+            );
+            return idx >= 0 ? idx + 1 : null;
+        },
+
+        isPackingLineLocked(boxIndex, key) {
+            return this.packingSlipLockedBoxNo(boxIndex, key) !== null;
+        },
+
+        togglePackingSlipLine(boxIndex, key) {
+            if (this.isPackingLineLocked(boxIndex, key)) return;
+            const box = this.packingSlipBoxes[boxIndex];
+            if (!box) return;
+            if (!Array.isArray(box.selectedKeys)) box.selectedKeys = [];
+            const pos = box.selectedKeys.indexOf(key);
+            if (pos >= 0) box.selectedKeys.splice(pos, 1);
+            else box.selectedKeys.push(key);
+        },
+
         get isComplianceSectionApplicable() {
             return this.isEInvoiceApplicable || this.isEWayBillApplicable;
         },
@@ -3517,6 +3497,7 @@ function salesInvoiceForm(products, uoms, schemes, customers, initialOrder, init
         addItem() {
             this.lines.push(this.createBlankItem());
             this.recalc();
+            this.syncPackingSlipBoxes();
         },
 
         addGeneralEntry() {
@@ -3531,12 +3512,14 @@ function salesInvoiceForm(products, uoms, schemes, customers, initialOrder, init
                 allow_unit_change: false,
             }));
             this.recalc();
+            this.syncPackingSlipBoxes();
         },
 
         removeItem(index) {
             if (this.lines.length > 1) {
                 this.lines.splice(index, 1);
                 this.recalc();
+                this.syncPackingSlipBoxes();
             }
         },
 

@@ -2,7 +2,11 @@
 
 namespace App\Http\Controllers\Purchasing;
 
+use App\Domains\Catalog\Models\Brand;
+use App\Domains\Catalog\Models\Category;
+use App\Domains\Catalog\Models\SubCategory;
 use App\Domains\Master\Models\Customer;
+use App\Domains\Master\Models\PartyType;
 use App\Domains\Master\Models\Product;
 use App\Domains\Organization\Models\Company;
 use App\Domains\Organization\Models\Warehouse;
@@ -10,15 +14,19 @@ use App\Domains\Purchasing\Models\PurchaseOrder;
 use App\Domains\Purchasing\Models\PurchaseOrderItem;
 use App\Domains\Purchasing\Models\ReceiptNote;
 use App\Domains\Purchasing\Models\ReceiptNoteItem;
+use App\Domains\Purchasing\Models\ReceiptType;
 use App\Domains\Purchasing\Services\ReceiptNoteService;
+use App\Domains\Sales\Models\DeliveryChallan;
 use App\Http\Controllers\Controller;
 use App\Support\DocumentExporter;
+use App\Support\NameCase;
 use App\Support\ReportExporter;
 use App\Support\Traits\SortableAndSearchable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
@@ -44,8 +52,16 @@ class ReceiptNoteController extends Controller
             $query->where('status', $request->input('status'));
         }
 
+        if ($request->filled('receipt_type')) {
+            $query->where('receipt_type', $request->input('receipt_type'));
+        }
+
         if ($request->filled('supplier_id')) {
             $query->where('supplier_id', $request->input('supplier_id'));
+        }
+
+        if ($request->filled('customer_id')) {
+            $query->where('customer_id', $request->input('customer_id'));
         }
 
         if ($request->filled('warehouse_id')) {
@@ -133,26 +149,116 @@ class ReceiptNoteController extends Controller
             ->orderBy('name')
             ->get();
 
+        $customers = Customer::query()->debtors()->where('is_active', true)->orderBy('name')->get();
+        $deliveryChallans = DeliveryChallan::query()
+            ->with('customer')
+            ->whereIn('status', ['dispatched', 'delivered', 'partially_returned'])
+            ->latest('challan_date')
+            ->limit(200)
+            ->get();
+
         return view('purchasing.receipt-notes.create', [
             'preselectedPo' => $preselectedPo,
+            'customers' => $customers,
+            'deliveryChallans' => $deliveryChallans,
             'suppliers' => $suppliers,
             'warehouses' => $warehouses,
             'purchaseOrders' => $purchaseOrders,
             'products' => $products,
+            'brands' => Brand::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'categories' => Category::where('is_active', true)->orderBy('name')->get(['id', 'brand_id', 'name']),
+            'subCategories' => SubCategory::where('is_active', true)->orderBy('name')->get(['id', 'category_id', 'name']),
+            'receiptTypes' => ReceiptType::optionsForSelect(),
+            'receiptTypeStoreUrl' => route('purchasing.receipt-notes.types.quick-store'),
+            'partyTypes' => PartyType::optionsForSelect(['supplier', 'distributor', 'other']),
+            'partyTypeStoreUrl' => route('purchasing.receipt-notes.party-types.quick-store'),
         ]);
+    }
+
+    public function quickStorePartyType(Request $request): JsonResponse
+    {
+        $result = PartyType::quickCreate((string) $request->input('name', ''));
+
+        return response()->json([
+            'success' => $result['success'],
+            'message' => $result['message'],
+            'item' => $result['item'] ?? null,
+            'errors' => $result['errors'] ?? null,
+        ], $result['status']);
+    }
+
+    public function quickStoreType(Request $request): JsonResponse
+    {
+        $rawName = trim((string) $request->input('name', ''));
+        $name = NameCase::format($rawName) ?? '';
+
+        if ($name === '') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Receipt type name is required.',
+                'errors' => ['name' => ['Receipt type name is required.']],
+            ], 422);
+        }
+
+        if (mb_strlen($name) > 150) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Receipt type name cannot exceed 150 characters.',
+                'errors' => ['name' => ['Receipt type name cannot exceed 150 characters.']],
+            ], 422);
+        }
+
+        $existing = ReceiptType::query()
+            ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($name)])
+            ->first();
+
+        if ($existing) {
+            if (! $existing->is_active) {
+                $existing->is_active = true;
+                $existing->save();
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Receipt type already exists.',
+                'item' => ['code' => $existing->code, 'name' => $existing->name],
+            ]);
+        }
+
+        $type = ReceiptType::create([
+            'code' => ReceiptType::makeCodeFromName($name),
+            'name' => $name,
+            'is_system' => false,
+            'is_active' => true,
+            'sort_order' => 100,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Receipt type created.',
+            'item' => ['code' => $type->code, 'name' => $type->name],
+        ], 201);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'supplier_id' => 'required|exists:customers,id',
+            'receipt_type' => ['nullable', 'string', 'max:60', Rule::in(ReceiptType::allowedCodes())],
+            'party_type' => ['nullable', 'string', 'max:60', Rule::in(PartyType::allowedCodes())],
+            'purpose' => 'nullable|string|max:2000',
+            'supplier_id' => 'nullable|exists:customers,id',
+            'customer_id' => 'nullable|exists:customers,id',
             'warehouse_id' => 'required|exists:warehouses,id',
             'receipt_note_no' => 'nullable|string|max:60',
             'receipt_date' => 'required|date',
             'purchase_order_id' => 'nullable|exists:purchase_orders,id',
+            'reference_delivery_challan_id' => 'nullable|exists:delivery_challans,id',
             'supplier_challan_no' => 'nullable|string|max:100',
             'supplier_challan_date' => 'nullable|date',
             'received_by' => 'nullable|string|max:100',
+            'contact_person' => 'nullable|string|max:150',
+            'contact_mobile' => 'nullable|string|max:40',
+            'party_address' => 'nullable|string',
             'reference_no' => 'nullable|string|max:100',
             'remarks' => 'nullable|string',
             'confirm_immediately' => 'nullable|boolean',
@@ -161,6 +267,7 @@ class ReceiptNoteController extends Controller
             'items.*.product_id' => 'required|exists:products,id',
             'items.*.uom_id' => 'nullable|exists:uoms,id',
             'items.*.purchase_order_item_id' => 'nullable|exists:purchase_order_items,id',
+            'items.*.delivery_challan_item_id' => 'nullable|exists:delivery_challan_items,id',
             'items.*.ordered_qty' => 'nullable|numeric|min:0',
             'items.*.challan_qty' => 'nullable|numeric|min:0',
             'items.*.received_qty' => 'required|numeric|min:0.0001',
@@ -169,6 +276,8 @@ class ReceiptNoteController extends Controller
             'items.*.expiry_date' => 'nullable|date',
             'items.*.serials' => 'nullable',
             'items.*.remarks' => 'nullable|string|max:255',
+            'items.*.condition' => 'nullable|in:good,damaged,incomplete',
+            'items.*.line_remarks' => 'nullable|string|max:255',
         ]);
 
         $status = $request->boolean('confirm_immediately', true)
@@ -197,8 +306,11 @@ class ReceiptNoteController extends Controller
     {
         $receiptNote->load([
             'supplier',
+            'customer',
             'warehouse',
             'purchaseOrder',
+            'referenceDeliveryChallan',
+            'linkedDeliveryChallans',
             'items.product.baseUom',
             'items.uom',
             'items.serials',
@@ -208,6 +320,7 @@ class ReceiptNoteController extends Controller
             'creator',
             'confirmer',
             'canceller',
+            'inventoryMovements',
         ]);
 
         return view('purchasing.receipt-notes.show', [
@@ -390,10 +503,15 @@ class ReceiptNoteController extends Controller
 
         $items = $order->items->map(function (PurchaseOrderItem $item) {
             $remaining = max(0, (float) $item->quantity - (float) $item->received_qty);
+            $product = $item->product;
+
             return [
                 'purchase_order_item_id' => $item->id,
-                'product_id' => $item->product_id,
-                'product_name' => $item->product?->name ?? 'Product',
+                'product_id' => $item->product_id ? (string) $item->product_id : '',
+                'product_name' => $product?->name ?? 'Product',
+                'brand_id' => $product?->brand_id ? (string) $product->brand_id : '',
+                'category_id' => $product?->category_id ? (string) $product->category_id : '',
+                'sub_category_id' => $product?->sub_category_id ? (string) $product->sub_category_id : '',
                 'uom_id' => $item->uom_id,
                 'uom_name' => $item->uom?->name ?? $item->product?->unit ?? 'PCS',
                 'ordered_qty' => (float) $item->quantity,
@@ -401,6 +519,7 @@ class ReceiptNoteController extends Controller
                 'remaining_qty' => $remaining,
                 'unit_cost' => (float) $item->unit_cost,
                 'batch_no' => $item->batch_no ?? '',
+                'is_serial_tracked' => (bool) ($product?->isSerialTracked() ?? false),
             ];
         })->filter(fn ($it) => $it['remaining_qty'] > 0)->values();
 

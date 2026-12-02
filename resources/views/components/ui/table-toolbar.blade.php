@@ -36,6 +36,7 @@
                         x-ref="searchInput"
                         type="text"
                         name="{{ $searchName }}"
+                        value="{{ $searchTerm }}"
                         x-model="query"
                         data-dynamic-search
                         placeholder="{{ \App\Support\TitleCase::format($searchPlaceholder) }}"

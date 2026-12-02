@@ -26,6 +26,7 @@ use App\Models\User;
 use App\Support\ReportExporter;
 use App\Support\Traits\SortableAndSearchable;
 use Carbon\Carbon;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -55,10 +56,31 @@ class ReportController extends Controller
             'salesperson' => ['name'],
         ]);
 
-        $quotations = $quotationQuery
-            ->orderByDesc('quotation_date')
-            ->orderByDesc('id')
-            ->get();
+        $sortData = $this->applySorting(
+            $quotationQuery,
+            $request,
+            [
+                'quotation_date' => 'quotation_date',
+                'quotation_no' => 'quotation_no',
+                'customer' => function ($q, $dir) {
+                    $q->leftJoin('customers', 'quotations.customer_id', '=', 'customers.id')
+                        ->orderByRaw('LOWER(TRIM(customers.name)) '.$dir)
+                        ->select('quotations.*');
+                },
+                'salesperson' => function ($q, $dir) {
+                    $q->leftJoin('users as qt_salespeople', 'quotations.salesperson_id', '=', 'qt_salespeople.id')
+                        ->orderByRaw('LOWER(TRIM(qt_salespeople.name)) '.$dir)
+                        ->select('quotations.*');
+                },
+                'status' => 'status',
+                'grand_total' => 'grand_total',
+                'total' => 'grand_total',
+            ],
+            defaultSort: 'quotation_date',
+            defaultDirection: 'desc'
+        );
+
+        $quotations = $quotationQuery->get();
 
         $summary = [
             'count' => $quotations->count(),
@@ -94,65 +116,19 @@ class ReportController extends Controller
             'summary' => $summary,
             'dateFrom' => $dateFrom,
             'dateTo' => $dateTo,
+            'sort' => $sortData['sort'],
+            'direction' => $sortData['direction'],
             'integrity' => $this->reportIntegrityHints(),
         ], $this->filterOptions()));
     }
 
-    public function purchaseOrders(Request $request): View|Response
+    public function purchaseOrders(Request $request): RedirectResponse
     {
-        [$dateFrom, $dateTo] = $this->resolveDateRange($request);
-
-        $orderQuery = PurchaseOrder::query()
-            ->with(['supplier', 'warehouse', 'branch'])
-            ->whereDate('po_date', '>=', $dateFrom)
-            ->whereDate('po_date', '<=', $dateTo)
-            ->when($request->filled('supplier_id'), fn ($q) => $q->where('supplier_id', $request->supplier_id))
-            ->when($request->filled('warehouse_id'), fn ($q) => $q->where('warehouse_id', $request->warehouse_id))
-            ->when($request->filled('branch_id'), fn ($q) => $q->where('branch_id', $request->branch_id))
-            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status));
-
-        $this->applySearch($orderQuery, $request->input('search'), ['po_no', 'status'], [
-            'supplier' => ['name', 'code'],
-            'warehouse' => ['name'],
-        ]);
-
-        $orders = $orderQuery->orderByDesc('po_date')->orderByDesc('id')->get();
-
-        $summary = [
-            'count' => $orders->count(),
-            'total' => (float) $orders->sum('grand_total'),
-            'open' => $orders->whereIn('status', ['draft', 'submitted', 'approved', 'partial'])->count(),
-        ];
-
-        $export = strtolower((string) $request->input('export'));
-        if (in_array($export, ['csv', 'pdf'], true)) {
-            $headers = ['Date', 'PO No', 'Supplier', 'Warehouse', 'Status', 'Subtotal', 'Tax', 'Grand Total', 'Expected'];
-            $rows = $orders->map(fn (PurchaseOrder $o) => [
-                optional($o->po_date)->format('Y-m-d'),
-                $o->po_no,
-                $o->supplier?->name,
-                $o->warehouse?->name,
-                $o->status,
-                number_format((float) $o->subtotal, 2, '.', ''),
-                number_format((float) $o->tax_amount, 2, '.', ''),
-                number_format((float) $o->grand_total, 2, '.', ''),
-                optional($o->expected_date)->format('Y-m-d'),
-            ])->all();
-            $filename = 'purchase-orders-'.$dateFrom.'-to-'.$dateTo.'.'.$export;
-            $meta = ['Period' => "{$dateFrom} → {$dateTo}", 'Orders' => $summary['count'], 'Grand Total' => '₹ '.number_format($summary['total'], 2)];
-
-            return $export === 'csv'
-                ? ReportExporter::csv($filename, $headers, $rows)
-                : ReportExporter::pdf($filename, 'Purchase Order Register', $headers, $rows, $meta);
-        }
-
-        return view('reporting.purchase-orders', array_merge([
-            'orders' => $orders,
-            'summary' => $summary,
-            'dateFrom' => $dateFrom,
-            'dateTo' => $dateTo,
-            'integrity' => $this->reportIntegrityHints(),
-        ], $this->filterOptions()));
+        // Purchase Order Register is merged into Purchase Register.
+        return redirect()->route('reports.purchase-register', array_merge(
+            $request->query(),
+            ['doc_type' => $request->input('doc_type', 'purchase_order')]
+        ));
     }
 
     public function sales(Request $request)
@@ -186,7 +162,34 @@ class ReportController extends Controller
             'salesperson' => ['name'],
         ]);
 
-        $invoices = $invoiceQuery->orderByDesc('invoice_date')->get();
+        $sortData = $this->applySorting(
+            $invoiceQuery,
+            $request,
+            [
+                'invoice_no' => 'invoice_no',
+                'invoice_date' => 'invoice_date',
+                'customer' => function ($q, $dir) {
+                    $q->leftJoin('customers', 'invoices.customer_id', '=', 'customers.id')
+                        ->orderByRaw('LOWER(TRIM(customers.name)) '.$dir)
+                        ->select('invoices.*');
+                },
+                'salesperson' => function ($q, $dir) {
+                    $q->leftJoin('users as sales_salespeople', 'invoices.salesperson_id', '=', 'sales_salespeople.id')
+                        ->orderByRaw('LOWER(TRIM(sales_salespeople.name)) '.$dir)
+                        ->select('invoices.*');
+                },
+                'status' => 'status',
+                'grand_total' => 'grand_total',
+                'total' => 'grand_total',
+                'subtotal' => 'subtotal',
+                'tax_amount' => 'tax_amount',
+                'paid_amount' => 'paid_amount',
+            ],
+            defaultSort: 'invoice_date',
+            defaultDirection: 'desc'
+        );
+
+        $invoices = $invoiceQuery->get();
 
         $totalSubtotal = $invoices->sum('subtotal');
         $totalTax = $invoices->sum('tax_amount');
@@ -242,6 +245,8 @@ class ReportController extends Controller
             'byCustomer' => $byCustomer,
             'dateFrom' => $dateFrom,
             'dateTo' => $dateTo,
+            'sort' => $sortData['sort'],
+            'direction' => $sortData['direction'],
             'integrity' => $this->reportIntegrityHints(),
         ], $this->filterOptions()));
     }
@@ -947,77 +952,155 @@ class ReportController extends Controller
     public function purchaseRegister(Request $request): View|Response
     {
         [$dateFrom, $dateTo] = $this->resolveDateRange($request);
-
-        $query = PurchaseInvoice::query()
-            ->with(['items.product', 'supplier', 'warehouse'])
-            ->whereBetween('invoice_date', [$dateFrom, $dateTo])
-            ->where('status', '!=', 'cancelled')
-            ->when($request->filled('supplier_id'), fn ($q) => $q->where('supplier_id', $request->supplier_id))
-            ->when($request->filled('warehouse_id'), fn ($q) => $q->where('warehouse_id', $request->warehouse_id))
-            ->when($request->filled('product_id') || $request->filled('brand_id') || $request->filled('category_id'), function ($q) use ($request) {
-                $q->whereHas('items.product', function ($p) use ($request) {
-                    $p->when($request->filled('product_id'), fn ($x) => $x->where('id', $request->product_id))
-                        ->when($request->filled('brand_id'), fn ($x) => $x->where('brand_id', $request->brand_id))
-                        ->when($request->filled('category_id'), fn ($x) => $x->where('category_id', $request->category_id));
-                });
-            });
-
-        $this->applySearch($query, $request->input('search'), [
-            'invoice_no',
-            'supplier_invoice_no',
-            'status',
-            'notes',
-        ], [
-            'supplier' => ['name', 'phone'],
-        ]);
-
-        $legacy = Purchase::query()
-            ->with(['items.product', 'supplierParty', 'warehouse'])
-            ->whereBetween('purchase_date', [$dateFrom, $dateTo])
-            ->when($request->filled('supplier_id'), fn ($q) => $q->where('supplier_party_id', $request->supplier_id))
-            ->when($request->filled('warehouse_id'), fn ($q) => $q->where('warehouse_id', $request->warehouse_id))
-            ->when($request->filled('product_id') || $request->filled('brand_id') || $request->filled('category_id'), function ($q) use ($request) {
-                $q->whereHas('items.product', function ($p) use ($request) {
-                    $p->when($request->filled('product_id'), fn ($x) => $x->where('id', $request->product_id))
-                        ->when($request->filled('brand_id'), fn ($x) => $x->where('brand_id', $request->brand_id))
-                        ->when($request->filled('category_id'), fn ($x) => $x->where('category_id', $request->category_id));
-                });
-            });
-
-        $this->applySearch($legacy, $request->input('search'), [
-            'purchase_no',
-            'supplier_name',
-            'status',
-            'notes',
-        ], [
-            'supplierParty' => ['name', 'phone'],
-        ]);
+        $docType = strtolower((string) $request->input('doc_type', 'all'));
+        if (! in_array($docType, ['all', 'purchase_invoice', 'purchase_order'], true)) {
+            $docType = 'all';
+        }
 
         $sort = $request->input('sort', 'invoice_date');
         $direction = $request->input('direction', 'desc') === 'asc' ? 'asc' : 'desc';
-        $rows = $query->get()->map(fn (PurchaseInvoice $invoice) => (object) [
-            'invoice_no' => $invoice->invoice_no,
-            'invoice_date' => $invoice->invoice_date,
-            'supplier' => (object) ['name' => $invoice->supplier?->name],
-            'grand_total' => $invoice->grand_total,
-            'status' => $invoice->status,
-        ])->concat($legacy->get()->map(fn (Purchase $purchase) => (object) [
-            'invoice_no' => $purchase->purchase_no,
-            'invoice_date' => $purchase->purchase_date,
-            'supplier' => (object) ['name' => $purchase->supplierParty?->name ?? $purchase->supplier_name],
-            'grand_total' => $purchase->grand_total,
-            'status' => $purchase->status,
-        ]));
+        $allowedSorts = ['invoice_no', 'invoice_date', 'supplier', 'grand_total', 'total', 'status', 'doc_type', 'type'];
+        if (! in_array($sort, $allowedSorts, true)) {
+            $sort = 'invoice_date';
+        }
 
-        $rows = ($direction === 'asc' ? $rows->sortBy(fn ($row) => $this->purchaseRegisterSortValue($row, $sort)) : $rows->sortByDesc(fn ($row) => $this->purchaseRegisterSortValue($row, $sort)))->values();
+        $rows = collect();
+
+        if (in_array($docType, ['all', 'purchase_invoice'], true)) {
+            $query = PurchaseInvoice::query()
+                ->with(['items.product', 'supplier', 'warehouse'])
+                ->whereBetween('invoice_date', [$dateFrom, $dateTo])
+                ->where('status', '!=', 'cancelled')
+                ->when($request->filled('supplier_id'), fn ($q) => $q->where('supplier_id', $request->supplier_id))
+                ->when($request->filled('warehouse_id'), fn ($q) => $q->where('warehouse_id', $request->warehouse_id))
+                ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
+                ->when($request->filled('product_id') || $request->filled('brand_id') || $request->filled('category_id'), function ($q) use ($request) {
+                    $q->whereHas('items.product', function ($p) use ($request) {
+                        $p->when($request->filled('product_id'), fn ($x) => $x->where('id', $request->product_id))
+                            ->when($request->filled('brand_id'), fn ($x) => $x->where('brand_id', $request->brand_id))
+                            ->when($request->filled('category_id'), fn ($x) => $x->where('category_id', $request->category_id));
+                    });
+                });
+
+            $this->applySearch($query, $request->input('search'), [
+                'invoice_no',
+                'supplier_invoice_no',
+                'status',
+                'notes',
+            ], [
+                'supplier' => ['name', 'phone'],
+            ]);
+
+            $legacy = Purchase::query()
+                ->with(['items.product', 'supplierParty', 'warehouse'])
+                ->whereBetween('purchase_date', [$dateFrom, $dateTo])
+                ->when($request->filled('supplier_id'), fn ($q) => $q->where('supplier_party_id', $request->supplier_id))
+                ->when($request->filled('warehouse_id'), fn ($q) => $q->where('warehouse_id', $request->warehouse_id))
+                ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
+                ->when($request->filled('product_id') || $request->filled('brand_id') || $request->filled('category_id'), function ($q) use ($request) {
+                    $q->whereHas('items.product', function ($p) use ($request) {
+                        $p->when($request->filled('product_id'), fn ($x) => $x->where('id', $request->product_id))
+                            ->when($request->filled('brand_id'), fn ($x) => $x->where('brand_id', $request->brand_id))
+                            ->when($request->filled('category_id'), fn ($x) => $x->where('category_id', $request->category_id));
+                    });
+                });
+
+            $this->applySearch($legacy, $request->input('search'), [
+                'purchase_no',
+                'supplier_name',
+                'status',
+                'notes',
+            ], [
+                'supplierParty' => ['name', 'phone'],
+            ]);
+
+            $rows = $rows
+                ->concat($query->get()->map(fn (PurchaseInvoice $invoice) => (object) [
+                    'doc_type' => 'purchase_invoice',
+                    'doc_type_label' => 'Purchase Invoice',
+                    'invoice_no' => $invoice->invoice_no,
+                    'invoice_date' => $invoice->invoice_date,
+                    'supplier_id' => $invoice->supplier_id,
+                    'supplier' => (object) [
+                        'id' => $invoice->supplier_id,
+                        'name' => $invoice->supplier?->name,
+                    ],
+                    'warehouse' => $invoice->warehouse?->name,
+                    'grand_total' => $invoice->grand_total,
+                    'status' => $invoice->status,
+                    'url' => route('purchasing.invoices.show', $invoice),
+                ]))
+                ->concat($legacy->get()->map(fn (Purchase $purchase) => (object) [
+                    'doc_type' => 'purchase_invoice',
+                    'doc_type_label' => 'Purchase',
+                    'invoice_no' => $purchase->purchase_no,
+                    'invoice_date' => $purchase->purchase_date,
+                    'supplier_id' => $purchase->supplier_party_id,
+                    'supplier' => (object) [
+                        'id' => $purchase->supplier_party_id,
+                        'name' => $purchase->supplierParty?->name ?? $purchase->supplier_name,
+                    ],
+                    'warehouse' => $purchase->warehouse?->name,
+                    'grand_total' => $purchase->grand_total,
+                    'status' => $purchase->status,
+                    'url' => null,
+                ]));
+        }
+
+        if (in_array($docType, ['all', 'purchase_order'], true)) {
+            $orderQuery = PurchaseOrder::query()
+                ->with(['supplier', 'warehouse', 'branch'])
+                ->whereDate('po_date', '>=', $dateFrom)
+                ->whereDate('po_date', '<=', $dateTo)
+                ->when($request->filled('supplier_id'), fn ($q) => $q->where('supplier_id', $request->supplier_id))
+                ->when($request->filled('warehouse_id'), fn ($q) => $q->where('warehouse_id', $request->warehouse_id))
+                ->when($request->filled('branch_id'), fn ($q) => $q->where('branch_id', $request->branch_id))
+                ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status));
+
+            $this->applySearch($orderQuery, $request->input('search'), ['po_no', 'status'], [
+                'supplier' => ['name', 'code', 'phone'],
+                'warehouse' => ['name'],
+            ]);
+
+            $rows = $rows->concat($orderQuery->get()->map(fn (PurchaseOrder $order) => (object) [
+                'doc_type' => 'purchase_order',
+                'doc_type_label' => 'Purchase Order',
+                'invoice_no' => $order->po_no,
+                'invoice_date' => $order->po_date,
+                'supplier_id' => $order->supplier_id,
+                'supplier' => (object) [
+                    'id' => $order->supplier_id,
+                    'name' => $order->supplier?->name,
+                ],
+                'warehouse' => $order->warehouse?->name,
+                'grand_total' => $order->grand_total,
+                'status' => $order->status,
+                'url' => route('purchasing.orders.show', $order),
+            ]));
+        }
+
+        $rows = $rows->sort(function ($a, $b) use ($sort, $direction) {
+            $left = $this->purchaseRegisterSortValue($a, $sort);
+            $right = $this->purchaseRegisterSortValue($b, $sort);
+
+            if ($left == $right) {
+                return 0;
+            }
+
+            $cmp = $left <=> $right;
+
+            return $direction === 'asc' ? $cmp : -$cmp;
+        })->values();
 
         $export = strtolower((string) $request->input('export'));
         if (in_array($export, ['csv', 'pdf'], true)) {
-            $headers = ['Date', 'Invoice No', 'Supplier', 'Grand Total', 'Status'];
+            $headers = ['Type', 'Date', 'Doc No', 'Supplier', 'Warehouse', 'Grand Total', 'Status'];
             $exportRows = $rows->map(fn ($row) => [
+                $row->doc_type_label ?? '',
                 optional($row->invoice_date)->format('Y-m-d'),
                 $row->invoice_no,
                 $row->supplier->name ?? '',
+                $row->warehouse ?? '',
                 number_format((float) $row->grand_total, 2, '.', ''),
                 $row->status,
             ])->all();
@@ -1041,8 +1124,7 @@ class ReportController extends Controller
         );
 
         return view('reporting.purchase-register', array_merge(
-            compact('purchases', 'dateFrom', 'dateTo', 'sort', 'direction'),
-            ['integrity' => $this->reportIntegrityHints()],
+            compact('purchases', 'dateFrom', 'dateTo', 'sort', 'direction', 'docType'),
             $this->filterOptions()
         ));
     }
@@ -1177,12 +1259,30 @@ class ReportController extends Controller
     protected function purchaseRegisterSortValue(object $row, string $sort): mixed
     {
         return match ($sort) {
-            'invoice_no', 'purchase_no' => $row->invoice_no,
-            'supplier' => $row->supplier->name ?? '',
-            'grand_total', 'total' => (float) $row->grand_total,
-            'status' => $row->status,
-            default => optional($row->invoice_date)->format('Y-m-d'),
+            'invoice_no', 'purchase_no' => mb_strtolower((string) ($row->invoice_no ?? '')),
+            'supplier' => mb_strtolower((string) ($row->supplier->name ?? '')),
+            'grand_total', 'total' => (float) ($row->grand_total ?? 0),
+            'status' => mb_strtolower((string) ($row->status ?? '')),
+            'doc_type', 'type' => mb_strtolower((string) ($row->doc_type_label ?? $row->doc_type ?? '')),
+            default => $this->purchaseRegisterDateSortKey($row->invoice_date ?? null),
         };
+    }
+
+    protected function purchaseRegisterDateSortKey(mixed $date): int
+    {
+        if ($date instanceof \Carbon\CarbonInterface) {
+            return $date->getTimestamp();
+        }
+
+        if (is_string($date) && $date !== '') {
+            try {
+                return \Carbon\Carbon::parse($date)->getTimestamp();
+            } catch (\Throwable) {
+                return 0;
+            }
+        }
+
+        return 0;
     }
 
     /**
@@ -1253,16 +1353,25 @@ class ReportController extends Controller
         $hints = [];
 
         try {
-            $issued = Invoice::query()
-                ->whereNotIn('status', ['draft', 'cancelled'])
-                ->count();
-            $withLedger = OutstandingLedger::query()
-                ->where('reference_type', Invoice::class)
-                ->distinct('reference_id')
-                ->count('reference_id');
-            $missingOd = max(0, $issued - $withLedger);
-            if ($missingOd > 0) {
-                $hints[] = "{$missingOd} issued invoice(s) have no Outstanding Ledger row — Party Ledger / Outstanding may understate balances.";
+            // Only warn on receivable reports — this is unrelated to Purchase Register.
+            if (request()->routeIs([
+                'reports.outstanding',
+                'reports.party-statement',
+                'reports.salesman-outstanding',
+                'reports.aging',
+            ])) {
+                $issuedIds = Invoice::query()
+                    ->whereNotIn('status', ['draft', 'cancelled'])
+                    ->pluck('id');
+                $withLedgerIds = OutstandingLedger::query()
+                    ->where('reference_type', Invoice::class)
+                    ->whereIn('reference_id', $issuedIds)
+                    ->distinct()
+                    ->pluck('reference_id');
+                $missingOd = max(0, $issuedIds->count() - $withLedgerIds->count());
+                if ($missingOd > 0) {
+                    $hints[] = "{$missingOd} issued invoice(s) have no Outstanding Ledger row — Party Ledger / Outstanding may understate balances.";
+                }
             }
         } catch (\Throwable) {
             // ignore schema differences

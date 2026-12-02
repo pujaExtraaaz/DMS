@@ -96,16 +96,16 @@
         <table class="min-w-full border-collapse text-sm" data-report-table>
             <thead class="bg-slate-50 border-b border-slate-200">
                 <tr>
-                    <th class="px-4 py-3 text-left font-semibold text-slate-600">Invoice</th>
-                    <th class="px-4 py-3 text-left font-semibold text-slate-600">Customer</th>
-                    <th class="px-4 py-3 text-left font-semibold text-slate-600">Salesperson</th>
-                    <th class="px-4 py-3 text-center font-semibold text-slate-600">Status</th>
-                    <th class="px-4 py-3 text-right font-semibold text-slate-600">Date</th>
+                    <x-ui.sortable-th column="invoice_no" :current-sort="$sort ?? 'invoice_date'" :current-direction="$direction ?? 'desc'">Invoice</x-ui.sortable-th>
+                    <x-ui.sortable-th column="customer" :current-sort="$sort ?? 'invoice_date'" :current-direction="$direction ?? 'desc'">Customer</x-ui.sortable-th>
+                    <x-ui.sortable-th column="salesperson" :current-sort="$sort ?? 'invoice_date'" :current-direction="$direction ?? 'desc'">Salesperson</x-ui.sortable-th>
+                    <x-ui.sortable-th column="status" :current-sort="$sort ?? 'invoice_date'" :current-direction="$direction ?? 'desc'" align="center">Status</x-ui.sortable-th>
+                    <x-ui.sortable-th column="invoice_date" :current-sort="$sort ?? 'invoice_date'" :current-direction="$direction ?? 'desc'" default-direction="desc" align="right">Date</x-ui.sortable-th>
                     <th class="px-4 py-3 text-right font-semibold text-slate-600">Items</th>
-                    <th class="px-4 py-3 text-right font-semibold text-slate-600">Subtotal</th>
-                    <th class="px-4 py-3 text-right font-semibold text-slate-600">Tax</th>
-                    <th class="px-4 py-3 text-right font-semibold text-slate-600">Total</th>
-                    <th class="px-4 py-3 text-right font-semibold text-slate-600">Collected</th>
+                    <x-ui.sortable-th column="subtotal" :current-sort="$sort ?? 'invoice_date'" :current-direction="$direction ?? 'desc'" default-direction="asc" align="right">Subtotal</x-ui.sortable-th>
+                    <x-ui.sortable-th column="tax_amount" :current-sort="$sort ?? 'invoice_date'" :current-direction="$direction ?? 'desc'" default-direction="asc" align="right">Tax</x-ui.sortable-th>
+                    <x-ui.sortable-th column="grand_total" :current-sort="$sort ?? 'invoice_date'" :current-direction="$direction ?? 'desc'" default-direction="asc" align="right">Total</x-ui.sortable-th>
+                    <x-ui.sortable-th column="paid_amount" :current-sort="$sort ?? 'invoice_date'" :current-direction="$direction ?? 'desc'" default-direction="asc" align="right">Collected</x-ui.sortable-th>
                     <th class="px-4 py-3 text-right font-semibold text-slate-600">Outstanding</th>
                 </tr>
             </thead>

@@ -174,11 +174,16 @@ class ProductController extends Controller
             }
         }
 
-        // Prefix search only (S → starts with S, So → starts with So).
-        // Match name / part number / serial — not mid-string or unrelated model fragments.
-        $this->applySearch($query, $request->input('search'), ['name', 'sku', 'serial_no'], [
+        // Contains search across product + related brand/category/model fields.
+        $this->applySearch($query, $request->input('search'), [
+            'name', 'sku', 'serial_no', 'model', 'series', 'hsn_code', 'description',
+        ], [
             'serials' => ['serial_number'],
-        ]);
+            'brand' => ['name', 'code'],
+            'category' => ['name', 'code'],
+            'subCategory' => ['name', 'code'],
+            'productType' => ['name', 'code'],
+        ], 'contains');
 
         if ($export = $this->exportProducts($request, $query)) {
             return $export;
@@ -404,13 +409,24 @@ class ProductController extends Controller
 
     public function create(Request $request): View
     {
+        $product = new Product;
+        if ($request->filled('brand_id')) {
+            $product->brand_id = $request->integer('brand_id');
+        }
+        if ($request->filled('category_id')) {
+            $product->category_id = $request->integer('category_id');
+        }
+        if ($request->filled('sub_category_id')) {
+            $product->sub_category_id = $request->integer('sub_category_id');
+        }
+
         return view('masters.products.form', [
             'returnTo' => $request->query('return_to', old('return_to')),
             'returnUrl' => $this->safeInternalReturnUrl($request->query('return_url', old('return_url'))),
             'targetRow' => $request->query('target_row', old('target_row')),
             'orderId' => $request->query('order_id', old('order_id')),
             'invoiceId' => $request->query('invoice_id', old('invoice_id')),
-            ...$this->formData(new Product),
+            ...$this->formData($product),
         ]);
     }
 
@@ -490,6 +506,32 @@ class ProductController extends Controller
                         $msg = "Product '{$product->name}' created successfully. You can now add it to your purchase invoice.";
 
                         return redirect()->route('purchasing.invoices.create', $params)
+                            ->with('status', $msg)
+                            ->with('success', $msg);
+                    }
+
+                    if ($returnTo === 'purchasing.orders.create') {
+                        $params = ['new_product_id' => $product->id];
+                        if ($targetRow !== null && $targetRow !== '') {
+                            $params['target_row'] = $targetRow;
+                        }
+
+                        $msg = "Product '{$product->name}' created successfully. You can continue preparing your purchase order.";
+
+                        return redirect()->route('purchasing.orders.create', $params)
+                            ->with('status', $msg)
+                            ->with('success', $msg);
+                    }
+
+                    if ($returnTo === 'purchasing.orders.edit' && $orderId) {
+                        $params = ['order' => $orderId, 'new_product_id' => $product->id];
+                        if ($targetRow !== null && $targetRow !== '') {
+                            $params['target_row'] = $targetRow;
+                        }
+
+                        $msg = "Product '{$product->name}' created successfully. You can continue editing your purchase order.";
+
+                        return redirect()->route('purchasing.orders.edit', $params)
                             ->with('status', $msg)
                             ->with('success', $msg);
                     }

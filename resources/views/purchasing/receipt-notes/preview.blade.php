@@ -340,7 +340,7 @@
                 @endif
                 <th style="width: 75px;" class="text-right">Challan Qty</th>
                 <th style="width: 80px;" class="text-right">Received Qty</th>
-                <th style="width: 100px;">Batch / Expiry</th>
+                <th style="width: 100px;">Ref No / Expiry</th>
                 <th style="width: 120px;">Remarks</th>
             </tr>
         </thead>

@@ -134,6 +134,12 @@
                     <span class="font-mono">₹{{ number_format((float) $order->freight_total, 2) }}</span>
                 </div>
             @endif
+            @if($order->round_off !== null && (float) $order->round_off != 0)
+                <div class="flex justify-between text-slate-600">
+                    <span>Round Off:</span>
+                    <span class="font-mono font-medium">{{ (float) $order->round_off > 0 ? '+' : '' }}₹{{ number_format((float) $order->round_off, 2) }}</span>
+                </div>
+            @endif
             <div class="pt-2 border-t border-slate-200 flex justify-between text-base font-bold text-slate-900">
                 <span>Grand Total:</span>
                 <span class="font-mono text-indigo-600">₹{{ number_format($order->grand_total, 2) }}</span>

@@ -21,6 +21,7 @@ Route::prefix('invoices')->name('invoices.')->middleware('role_or_permission:sup
     Route::get('/{invoice}/e-invoice', [InvoiceController::class, 'eInvoiceDocument'])->name('e-invoice.document');
     Route::get('/{invoice}/eway', [InvoiceController::class, 'eWayBillDocument'])->name('eway.document');
     Route::get('/{invoice}/e-way-bill', [InvoiceController::class, 'eWayBillDocument'])->name('e-way-bill');
+    Route::get('/{invoice}/packing-slip', [InvoiceController::class, 'packingSlip'])->name('packing-slip');
     Route::post('/{invoice}/e-invoice', [InvoiceController::class, 'generateEInvoice'])->name('e-invoice');
     Route::post('/{invoice}/e-invoice/generate', [InvoiceController::class, 'generateEInvoice'])->name('e-invoice.generate');
     Route::post('/{invoice}/e-invoice/cancel', [InvoiceController::class, 'cancelEInvoice'])->name('e-invoice.cancel');
@@ -61,6 +62,8 @@ Route::prefix('delivery-challans')->name('delivery-challans.')->middleware('role
     Route::get('/', [DeliveryChallanController::class, 'index'])->name('index');
     Route::get('/create', [DeliveryChallanController::class, 'create'])->name('create');
     Route::post('/', [DeliveryChallanController::class, 'store'])->name('store');
+    Route::post('/types/quick-store', [DeliveryChallanController::class, 'quickStoreType'])->name('types.quick-store');
+    Route::post('/party-types/quick-store', [DeliveryChallanController::class, 'quickStorePartyType'])->name('party-types.quick-store');
     Route::get('/{deliveryChallan}', [DeliveryChallanController::class, 'show'])->name('show');
     Route::post('/{deliveryChallan}/dispatch', [DeliveryChallanController::class, 'dispatchChallan'])->name('dispatch');
     Route::post('/{deliveryChallan}/deliver', [DeliveryChallanController::class, 'deliver'])->name('deliver');

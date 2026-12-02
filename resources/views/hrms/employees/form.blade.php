@@ -4,6 +4,7 @@
 @php
     $effectiveReturnUrl = old('return_url', $returnUrl ?? request('return_url'));
     $effectiveReturnTo = $returnTo ?? request('return_to', old('return_to'));
+    $effectiveInvoiceId = old('invoice_id', $invoiceId ?? request('invoice_id'));
     $bloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 @endphp
 
@@ -47,15 +48,18 @@
 @if(! $item->exists && filled($effectiveReturnUrl))
     <input type="hidden" name="return_url" value="{{ $effectiveReturnUrl }}">
 @endif
-@if($effectiveReturnTo === 'invoices.create' || $effectiveReturnTo === 'sales.invoices.create')
+@if(in_array($effectiveReturnTo, ['invoices.create', 'sales.invoices.create', 'invoices.edit', 'sales.invoices.edit'], true))
     <input type="hidden" name="return_to" value="{{ $effectiveReturnTo }}">
+@endif
+@if(filled($effectiveInvoiceId))
+    <input type="hidden" name="invoice_id" value="{{ $effectiveInvoiceId }}">
 @endif
 
 @if(! $item->exists && filled($effectiveReturnUrl))
     <div class="bg-indigo-50/90 border border-indigo-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-indigo-900 shadow-2xs">
         <div>
             <span class="font-bold">Adding Salesperson for Tax Invoice</span>
-            <p class="text-indigo-700 text-[11px]">Save this employee, then you will be returned to the Tax Invoice with the salesperson selected.</p>
+            <p class="text-indigo-700 text-[11px]">Fill the same employee fields used in HRCRM. On save you return to the Tax Invoice with this salesperson selected.</p>
         </div>
         <a href="{{ $effectiveReturnUrl }}" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-white text-indigo-700 border border-indigo-200 font-semibold rounded-xl hover:bg-indigo-100 transition shrink-0">&larr; Cancel &amp; Go Back</a>
     </div>
@@ -139,7 +143,15 @@
         <x-ui.input name="joining_date" label="Joining Date" type="date" :value="old('joining_date', optional($item->joining_date)->format('Y-m-d'))" />
         <x-ui.select name="status" label="Status">@foreach(['active','on_leave','resigned','terminated','inactive'] as $s)<option value="{{ $s }}" @selected(old('status', $item->status)==$s)>{{ ucfirst(str_replace('_',' ',$s)) }}</option>@endforeach</x-ui.select>
     </div>
-    <label class="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" name="is_salesperson" value="1" @checked(old('is_salesperson', $item->is_salesperson)) class="rounded border-gray-300 text-indigo-600"> Salesperson</label>
+    <div class="mt-4 rounded-xl border border-indigo-100 bg-indigo-50/60 px-4 py-3">
+        <label class="flex items-start gap-3 text-sm cursor-pointer">
+            <input type="checkbox" name="is_salesperson" value="1" @checked(old('is_salesperson', $item->is_salesperson)) class="mt-0.5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
+            <span>
+                <span class="font-semibold text-slate-800">Salesperson</span>
+                <span class="block text-xs text-slate-600 mt-0.5">When checked, this employee is linked as a user and appears in Tax Invoice salesperson lists.</span>
+            </span>
+        </label>
+    </div>
 </x-ui.card>
 
 {{-- Personal --}}

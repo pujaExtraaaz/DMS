@@ -51,6 +51,11 @@ class GoodsReceiptSync
 
     public function pushReceiptNote(ReceiptNote $note): void
     {
+        // Demo/sample/temporary/customer-return notes are inventory-only — no Books GRN/GRNI twin.
+        if (method_exists($note, 'isPurchaseType') && ! $note->isPurchaseType()) {
+            return;
+        }
+
         $note->loadMissing(['supplier', 'warehouse', 'items.product', 'purchaseOrder']);
         $organizationId = (int) ($note->company_id ?: $note->supplier?->company_id ?: $note->warehouse?->company_id);
         if (! $organizationId || ! $note->supplier || ! $note->warehouse) {

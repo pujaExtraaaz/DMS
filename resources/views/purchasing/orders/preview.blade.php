@@ -990,6 +990,12 @@
                     </tr>
                     @endif
                     @endif
+                    @if($order->round_off !== null && (float) $order->round_off != 0)
+                    <tr class="summary-row">
+                        <td style="border: none; border-bottom: 1px solid #e2e8f0; color: #334155;">Round Off:</td>
+                        <td style="border: none; border-bottom: 1px solid #e2e8f0;" class="text-right">{{ (float) $order->round_off > 0 ? '+' : '' }}&#8377; {{ number_format((float) $order->round_off, 2) }}</td>
+                    </tr>
+                    @endif
                     <tr class="summary-row grand-total-box">
                         <td style="border: none; padding: 5px 6px;">Grand Total:</td>
                         <td style="border: none; padding: 5px 6px;" class="text-right">&#8377; {{ number_format($order->grand_total, 2) }}</td>

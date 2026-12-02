@@ -90,6 +90,9 @@
                 <x-ui.button type="button" variant="secondary" @click="generateEwayModal = true">Generate E-Way Bill</x-ui.button>
             @endif
             <x-ui.button variant="secondary" :href="route('delivery-challans.create', ['customer_id' => $invoice->customer_id, 'invoice_id' => $invoice->id, 'order_id' => $invoice->order_id])">Delivery Challan</x-ui.button>
+            @if($invoice->packingSlip)
+                <x-ui.button variant="secondary" :href="route('invoices.packing-slip', ['invoice' => $invoice, 'auto_print' => 1])" target="_blank">Packing Slip</x-ui.button>
+            @endif
             <x-ui.button variant="primary" :href="route('payments.create', ['invoice_id' => $invoice->id])">Record Payment</x-ui.button>
         @endif
     </x-slot>

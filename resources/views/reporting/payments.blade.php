@@ -38,11 +38,27 @@
         </x-slot>
         @forelse($payments as $payment)
             <tr data-search="{{ trim(($payment->customer?->name ?? '').' '.($payment->invoice?->invoice_no ?? '').' '.($payment->method ?? '').' '.($payment->payment_no ?? '')) }}">
-                <td class="px-6 py-4 text-sm">{{ optional($payment->paid_at)->format('d M Y') }}</td>
-                <td class="px-6 py-4 text-sm">{{ $payment->customer?->name }}</td>
-                <td class="px-6 py-4 text-sm">{{ $payment->invoice?->invoice_no ?: '—' }}</td>
+                <td class="px-6 py-4 text-sm">
+                    <a href="{{ route('payments.show', $payment) }}" class="text-indigo-600 hover:underline">{{ optional($payment->paid_at)->format('d M Y') }}</a>
+                </td>
+                <td class="px-6 py-4 text-sm">
+                    @if($payment->customer)
+                        <a href="{{ route('payments.show', $payment) }}" class="text-indigo-600 hover:underline">{{ $payment->customer->name }}</a>
+                    @else
+                        <a href="{{ route('payments.show', $payment) }}" class="text-indigo-600 hover:underline">View payment</a>
+                    @endif
+                </td>
+                <td class="px-6 py-4 text-sm">
+                    @if($payment->invoice)
+                        <a href="{{ route('invoices.show', $payment->invoice) }}" class="text-indigo-600 hover:underline">{{ $payment->invoice->invoice_no }}</a>
+                    @else
+                        —
+                    @endif
+                </td>
                 <td class="px-6 py-4 text-sm">{{ strtoupper($payment->method) }}</td>
-                <td class="px-6 py-4 text-sm text-right">₹{{ number_format($payment->amount, 2) }}</td>
+                <td class="px-6 py-4 text-sm text-right">
+                    <a href="{{ route('payments.show', $payment) }}" class="font-medium text-slate-900 hover:text-indigo-600">₹{{ number_format($payment->amount, 2) }}</a>
+                </td>
             </tr>
         @empty
             <tr><td colspan="5" class="px-6 py-8 text-center text-slate-500" data-report-empty>No payments in this period.</td></tr>
