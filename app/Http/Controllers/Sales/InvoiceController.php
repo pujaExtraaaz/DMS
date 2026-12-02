@@ -104,7 +104,12 @@ class InvoiceController extends Controller
     public static function getSalespersons(): \Illuminate\Database\Eloquent\Collection
     {
         // Keep HRCRM salesperson employees mirrored as selectable Users on invoices.
-        \App\Http\Controllers\Hrms\EmployeeController::syncMissingSalespersonUsers();
+        // Must never break report/invoice pages if one employee email already exists.
+        try {
+            \App\Http\Controllers\Hrms\EmployeeController::syncMissingSalespersonUsers();
+        } catch (\Throwable $e) {
+            report($e);
+        }
 
         $employeeSalespersonIds = \App\Domains\Hrms\Models\Employee::query()
             ->where('is_salesperson', true)

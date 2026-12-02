@@ -224,14 +224,16 @@ class EmployeeController extends Controller
         $branchId = $data['branch_id'] ?? auth()->user()?->branch_id;
         $name = (string) ($data['name'] ?? 'Salesperson');
         $phone = $data['phone'] ?? null;
+        $created = false;
 
         $user = $this->findUserByEmailIncludingTrashed($email);
 
         if (! $user) {
             $generatedEmail = $email
                 ?: \Illuminate\Support\Str::slug($name).'.'.uniqid('', false).'@salesperson.local';
+            $generatedEmail = strtolower(trim($generatedEmail));
 
-            // Final guard before insert — unique index still covers soft-deleted rows.
+            // Unique index still covers soft-deleted rows — always re-check before insert.
             $user = $this->findUserByEmailIncludingTrashed($generatedEmail);
 
             if (! $user) {
@@ -244,11 +246,13 @@ class EmployeeController extends Controller
                         'branch_id' => $branchId,
                         'phone' => $phone,
                     ]);
+                    $created = true;
                 } catch (\Throwable $e) {
                     if (! $this->isDuplicateEmailException($e)) {
                         throw $e;
                     }
 
+                    // Race / soft-deleted row: reuse the existing account instead of 500.
                     $user = $this->findUserByEmailIncludingTrashed($generatedEmail);
                     if (! $user) {
                         throw $e;
@@ -262,7 +266,9 @@ class EmployeeController extends Controller
         }
 
         $updates = [];
-        if (filled($name) && $user->name !== $name) {
+        // Only overwrite profile when we just created the login — shared emails
+        // (e.g. sales@…) must keep the existing user name/identity.
+        if ($created && filled($name) && $user->name !== $name) {
             $updates['name'] = $name;
         }
         if ($phone !== null && $phone !== '' && blank($user->phone)) {
@@ -293,11 +299,24 @@ class EmployeeController extends Controller
 
         $normalized = strtolower(trim($email));
 
-        return User::withTrashed()
-            ->whereRaw('LOWER(email) = ?', [$normalized])
+        $user = User::withTrashed()
+            ->whereRaw('LOWER(TRIM(email)) = ?', [$normalized])
             ->orderByRaw('CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END')
             ->orderBy('id')
             ->first();
+
+        if ($user) {
+            return $user;
+        }
+
+        // Bypass Eloquent scopes / collation edge cases for the unique index lookup.
+        $id = \Illuminate\Support\Facades\DB::table('users')
+            ->whereRaw('LOWER(TRIM(email)) = ?', [$normalized])
+            ->orderByRaw('CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END')
+            ->orderBy('id')
+            ->value('id');
+
+        return $id ? User::withTrashed()->find($id) : null;
     }
 
     protected function isDuplicateEmailException(\Throwable $e): bool
@@ -311,10 +330,14 @@ class EmployeeController extends Controller
 
             return str_contains($message, 'users_email_unique')
                 || str_contains($message, 'Duplicate entry')
-                || (string) $e->getCode() === '23000';
+                || (string) $e->getCode() === '23000'
+                || (int) ($e->errorInfo[1] ?? 0) === 1062;
         }
 
-        return false;
+        $message = $e->getMessage();
+
+        return str_contains($message, 'users_email_unique')
+            || str_contains($message, 'Duplicate entry');
     }
 
     /**
@@ -322,28 +345,32 @@ class EmployeeController extends Controller
      */
     public static function syncMissingSalespersonUsers(): void
     {
-        $controller = app(self::class);
+        try {
+            $controller = app(self::class);
 
-        Employee::query()
-            ->where('is_salesperson', true)
-            ->whereNull('user_id')
-            ->whereIn('status', ['active', 'on_leave'])
-            ->orderBy('id')
-            ->each(function (Employee $employee) use ($controller) {
-                try {
-                    $user = $controller->findOrCreateSalespersonUser([
-                        'name' => $employee->name,
-                        'email' => $employee->email,
-                        'phone' => $employee->phone,
-                        'company_id' => $employee->company_id,
-                        'branch_id' => $employee->branch_id,
-                    ]);
-                    $employee->forceFill(['user_id' => $user->id])->save();
-                } catch (\Throwable $e) {
-                    // Never break Tax Invoice listing because one employee email is conflicted.
-                    report($e);
-                }
-            });
+            Employee::query()
+                ->where('is_salesperson', true)
+                ->whereNull('user_id')
+                ->whereIn('status', ['active', 'on_leave'])
+                ->orderBy('id')
+                ->each(function (Employee $employee) use ($controller) {
+                    try {
+                        $user = $controller->findOrCreateSalespersonUser([
+                            'name' => $employee->name,
+                            'email' => $employee->email,
+                            'phone' => $employee->phone,
+                            'company_id' => $employee->company_id,
+                            'branch_id' => $employee->branch_id,
+                        ]);
+                        $employee->forceFill(['user_id' => $user->id])->saveQuietly();
+                    } catch (\Throwable $e) {
+                        // Never break reports / tax invoice screens on one conflicted employee email.
+                        report($e);
+                    }
+                });
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     protected function safeInternalReturnUrl(mixed $url): ?string
