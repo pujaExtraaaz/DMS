@@ -40,6 +40,7 @@ Route::prefix('masters')->name('masters.')->middleware('role_or_permission:super
     Route::delete('routes/{route}/quick-destroy', [RouteController::class, 'quickDestroy'])->name('routes.quick-destroy');
     Route::resource('routes', RouteController::class);
     Route::post('uoms/quick-store', [UomController::class, 'quickStore'])->name('uoms.quick-store');
+    Route::get('uoms/{uom}/quick-dependencies', [UomController::class, 'quickDependencies'])->name('uoms.quick-dependencies');
     Route::delete('uoms/{uom}/quick-destroy', [UomController::class, 'quickDestroy'])->name('uoms.quick-destroy');
     Route::resource('uoms', UomController::class);
     Route::resource('vehicles', VehicleController::class);

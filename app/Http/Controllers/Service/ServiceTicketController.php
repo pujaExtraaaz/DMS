@@ -6,6 +6,7 @@ use App\Domains\Catalog\Models\Brand;
 use App\Domains\Catalog\Models\Category;
 use App\Domains\Hrms\Models\Employee;
 use App\Domains\Master\Models\Customer;
+use App\Domains\Master\Models\PartyType;
 use App\Domains\Master\Models\Product;
 use App\Domains\Service\Models\ServiceOemCentre;
 use App\Domains\Service\Models\ServiceTicket;
@@ -17,6 +18,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use InvalidArgumentException;
 
@@ -425,7 +427,15 @@ class ServiceTicketController extends Controller
     {
         $rules = [
             'request_type' => ($updating ? 'sometimes|' : '').'required|string|max:40',
-            'party_type' => 'required|in:dealer,end_user,company',
+            'party_type' => [
+                'required',
+                'string',
+                'max:60',
+                Rule::in(array_values(array_unique(array_merge(
+                    ['dealer', 'end_user', 'company'],
+                    PartyType::allowedCodes()
+                )))),
+            ],
             'customer_id' => 'nullable|exists:customers,id',
             'customer_name' => 'required|string|max:255',
             'contact_person' => 'nullable|string|max:255',
@@ -603,6 +613,37 @@ class ServiceTicketController extends Controller
         ]);
     }
 
+    public function quickStorePartyType(Request $request): JsonResponse
+    {
+        $result = PartyType::quickCreate((string) $request->input('name', ''));
+
+        return response()->json([
+            'success' => $result['success'],
+            'message' => $result['message'],
+            'item' => $result['item'] ?? null,
+            'errors' => $result['errors'] ?? null,
+        ], $result['status']);
+    }
+
+    protected function ensureTicketPartyTypes(): void
+    {
+        foreach ([
+            ['code' => 'dealer', 'name' => 'Dealer', 'sort_order' => 10],
+            ['code' => 'end_user', 'name' => 'End user', 'sort_order' => 20],
+            ['code' => 'company', 'name' => 'Company', 'sort_order' => 30],
+        ] as $row) {
+            PartyType::query()->firstOrCreate(
+                ['code' => $row['code']],
+                [
+                    'name' => $row['name'],
+                    'is_system' => true,
+                    'is_active' => true,
+                    'sort_order' => $row['sort_order'],
+                ]
+            );
+        }
+    }
+
     protected function formData(ServiceTicket $ticket, string $title): array
     {
         $products = Product::query()
@@ -612,15 +653,28 @@ class ServiceTicketController extends Controller
             ->limit(800)
             ->get(['id', 'name', 'brand_id', 'category_id', 'model']);
 
+        $this->ensureTicketPartyTypes();
+
         return [
             'ticket' => $ticket,
             'title' => $title,
-            'customers' => Customer::query()->where('is_active', true)->orderBy('name')->limit(500)->get(),
+            // Deduplicate by normalized name so searchable select does not list the same party repeatedly.
+            'customers' => Customer::query()
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->orderBy('id')
+                ->limit(800)
+                ->get(['id', 'name', 'code', 'phone'])
+                ->unique(fn (Customer $c) => mb_strtolower(trim((string) $c->name)))
+                ->values()
+                ->take(500),
             'products' => $products,
             'brands' => Brand::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'categories' => Category::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'brand_id']),
             'employees' => Employee::query()->orderBy('name')->limit(300)->get(),
             'oemCentres' => ServiceOemCentre::query()->where('is_active', true)->orderBy('name')->get(),
+            'partyTypes' => PartyType::optionsForSelect(['dealer', 'end_user', 'company']),
+            'partyTypeStoreUrl' => route('service.party-types.quick-store'),
         ];
     }
 }

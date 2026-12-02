@@ -69,6 +69,23 @@ class BooksAsideNavigationTest extends TestCase
         $this->assertStringNotContainsString('class="books-aside', $response->getContent());
     }
 
+    public function test_moved_modules_clear_books_workspace(): void
+    {
+        $user = $this->actingSuperAdmin();
+
+        $this->actingAs($user)->get(route('books.tally.dashboard'))->assertStatus(200);
+        $this->assertTrue(session(BooksWorkspace::SESSION_KEY));
+
+        $this->actingAs($user)->get(route('books.tally.payment-requests.index'))->assertStatus(200);
+        $this->assertFalse((bool) session(BooksWorkspace::SESSION_KEY));
+
+        $this->actingAs($user)->get(route('books.tally.dashboard'))->assertStatus(200);
+        $this->assertTrue(session(BooksWorkspace::SESSION_KEY));
+
+        $this->actingAs($user)->get(route('inventory.transfers.index'))->assertStatus(200);
+        $this->assertFalse((bool) session(BooksWorkspace::SESSION_KEY));
+    }
+
     public function test_books_sidebar_config_routes_all_exist(): void
     {
         $config = config('books_sidebar');

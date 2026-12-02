@@ -96,18 +96,24 @@ final class BooksCompany
                     })
                     ->first();
 
+                $branchPayload = [
+                    'is_active' => (bool) $branch->is_active,
+                ];
+                if (\Illuminate\Support\Facades\Schema::hasColumn('acct_branches', 'is_default')) {
+                    $branchPayload['is_default'] = (bool) $branch->is_default;
+                }
+
                 if ($existingBranch) {
-                    $existingBranch->update([
+                    $existingBranch->update(array_merge([
                         'name' => $branch->name ?: $existingBranch->name,
                         'address' => $branch->address ?: $existingBranch->address,
                         'state' => $branch->state ?: $existingBranch->state,
                         'pincode' => $branch->pincode ?: $existingBranch->pincode,
                         'phone' => $branch->phone ?: $existingBranch->phone,
-                        'is_active' => (bool) $branch->is_active,
-                    ]);
+                    ], $branchPayload));
                     $created = $existingBranch;
                 } else {
-                    $created = Branch::query()->create([
+                    $created = Branch::query()->create(array_merge([
                         'company_id' => $books->id,
                         'name' => $branch->name,
                         'code' => $code,
@@ -116,8 +122,7 @@ final class BooksCompany
                         'country' => 'India',
                         'pincode' => $branch->pincode,
                         'phone' => $branch->phone,
-                        'is_active' => (bool) $branch->is_active,
-                    ]);
+                    ], $branchPayload));
                 }
                 $branchMap[(string) $branch->id] = $created->id;
                 $acctBranch ??= $created;

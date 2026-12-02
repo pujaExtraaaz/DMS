@@ -61,6 +61,64 @@
         </div>
     </x-ui.card>
 
+    {{-- Visit History Snapshot --}}
+    <x-ui.card title="Visit History">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 text-sm mb-4">
+            <div>
+                <p class="text-xs font-semibold text-slate-500 tracking-wider">Last Visit Date</p>
+                <p class="mt-0.5 font-medium text-slate-900">{{ optional($customer->last_visit_date)->format('d M Y') ?: '—' }}</p>
+            </div>
+            <div>
+                <p class="text-xs font-semibold text-slate-500 tracking-wider">Last Contact Person</p>
+                <p class="mt-0.5 font-medium text-slate-900">{{ $customer->last_visit_contact_person ?: '—' }}</p>
+            </div>
+            <div>
+                <p class="text-xs font-semibold text-slate-500 tracking-wider">Latest Meeting Remarks</p>
+                <p class="mt-0.5 font-medium text-slate-900">{{ $customer->last_visit_remarks ?: '—' }}</p>
+            </div>
+            <div>
+                <p class="text-xs font-semibold text-slate-500 tracking-wider">Next Follow-up Date</p>
+                <p class="mt-0.5 font-medium text-slate-900">{{ optional($customer->next_follow_up_date)->format('d M Y') ?: '—' }}</p>
+            </div>
+            <div>
+                <p class="text-xs font-semibold text-slate-500 tracking-wider">Visited By (Employee)</p>
+                <p class="mt-0.5 font-medium text-slate-900">{{ $customer->last_visited_by_employee_name ?: '—' }}</p>
+            </div>
+        </div>
+
+        @php $visitHistory = $customer->visitHistories ?? collect(); @endphp
+        @if($visitHistory->isNotEmpty())
+            <div class="overflow-x-auto border border-slate-200 rounded-lg">
+                <table class="min-w-full text-xs">
+                    <thead class="bg-gray-100 text-slate-600">
+                        <tr>
+                            <th class="px-3 py-2 text-left font-semibold">Visit Date</th>
+                            <th class="px-3 py-2 text-left font-semibold">Contact Person</th>
+                            <th class="px-3 py-2 text-left font-semibold">Remarks</th>
+                            <th class="px-3 py-2 text-left font-semibold">Next Follow-up</th>
+                            <th class="px-3 py-2 text-left font-semibold">Employee</th>
+                            <th class="px-3 py-2 text-left font-semibold">Purpose</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 bg-white">
+                        @foreach($visitHistory->take(20) as $history)
+                            <tr>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ optional($history->visit_date)->format('d M Y') ?: '—' }}</td>
+                                <td class="px-3 py-2">{{ $history->contact_person ?: '—' }}</td>
+                                <td class="px-3 py-2 max-w-xs truncate" title="{{ $history->meeting_remarks }}">{{ $history->meeting_remarks ?: '—' }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ optional($history->next_follow_up_date)->format('d M Y') ?: '—' }}</td>
+                                <td class="px-3 py-2">{{ $history->employee_name ?: '—' }}</td>
+                                <td class="px-3 py-2">{{ $history->visit_purpose ?: '—' }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @else
+            <p class="text-xs text-slate-500">No visit history recorded yet. Visits saved from travel expense claims will appear here.</p>
+        @endif
+    </x-ui.card>
+
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {{-- 1. Basic & Identity Details --}}
         <x-ui.card title="Basic Details">

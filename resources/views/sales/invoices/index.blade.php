@@ -176,7 +176,7 @@
                         @endif
                     </td>
                     <td class="px-6 py-4 text-sm font-medium text-slate-900">{{ $invoice->customer?->name }}</td>
-                    <td class="px-6 py-4 text-sm text-slate-600">{{ $invoice->salesperson?->name ?? '—' }}</td>
+                    <td class="px-6 py-4 text-sm text-slate-600">{{ $invoice->salespersonNames() !== '' ? $invoice->salespersonNames() : '—' }}</td>
                     <td class="px-6 py-4 text-sm text-slate-600">{{ $invoice->invoice_date?->format('d M Y') }}</td>
                     <td class="px-6 py-4 text-sm">
                         <x-ui.badge variant="info">{{ ucfirst($invoice->status) }}</x-ui.badge>

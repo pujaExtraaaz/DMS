@@ -4,6 +4,7 @@ use App\Http\Controllers\Sales\DeliveryChallanController;
 use App\Http\Controllers\Sales\InvoiceController;
 use App\Http\Controllers\Sales\QuotationController;
 use App\Http\Controllers\Sales\RegionBrandPolicyController;
+use App\Http\Controllers\Sales\WarrantyStatusController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('invoices')->name('invoices.')->middleware('role_or_permission:super-admin|invoices.view|invoices.create|invoices.edit|sales.view|sales.create|sales.edit|sales.manage')->group(function () {
@@ -68,4 +69,8 @@ Route::prefix('delivery-challans')->name('delivery-challans.')->middleware('role
     Route::post('/{deliveryChallan}/dispatch', [DeliveryChallanController::class, 'dispatchChallan'])->name('dispatch');
     Route::post('/{deliveryChallan}/deliver', [DeliveryChallanController::class, 'deliver'])->name('deliver');
     Route::post('/{deliveryChallan}/cancel', [DeliveryChallanController::class, 'cancel'])->name('cancel');
+});
+
+Route::prefix('sales')->name('sales.')->middleware('role_or_permission:super-admin|warranty_status.view|warranty_status.search|warranty_status.manage|sales.view|invoices.view')->group(function () {
+    Route::get('warranty-status', [WarrantyStatusController::class, 'index'])->name('warranty-status.index');
 });

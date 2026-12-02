@@ -30,6 +30,7 @@ class Branch extends AccountingModel
         'phone',
         'email',
         'is_active',
+        'is_default',
     ];
 
     /**
@@ -39,6 +40,7 @@ class Branch extends AccountingModel
     {
         return [
             'is_active' => 'boolean',
+            'is_default' => 'boolean',
         ];
     }
 

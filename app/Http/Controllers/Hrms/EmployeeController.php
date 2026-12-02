@@ -130,6 +130,15 @@ class EmployeeController extends Controller
         $this->auditLogService->record($employee, 'created');
 
         $returnTo = $request->input('return_to');
+        if (in_array($returnTo, ['expense-claims.create', 'hrms.expense-claims.create'], true)) {
+            return redirect()->route('hrms.expense-claims.create', [
+                'employee_id' => $employee->id,
+                'returned_from' => 'employee_create',
+            ])
+                ->with('status', "Employee '{$employee->name}' created. Continue with the expense claim.")
+                ->with('success', "Employee '{$employee->name}' created. Continue with the expense claim.");
+        }
+
         if (in_array($returnTo, ['invoices.create', 'sales.invoices.create', 'invoices.edit', 'sales.invoices.edit'], true)) {
             $salespersonUserId = $employee->user_id;
             $invoiceId = $request->input('invoice_id');
@@ -156,8 +165,23 @@ class EmployeeController extends Controller
         $returnUrl = $this->safeInternalReturnUrl($request->input('return_url'));
         if ($returnUrl) {
             $separator = str_contains($returnUrl, '?') ? '&' : '?';
-            $salespersonUserId = $employee->user_id;
             $queryParams = [];
+
+            if (str_contains($returnUrl, 'expense-claims')) {
+                if (! str_contains($returnUrl, 'employee_id=')) {
+                    $queryParams[] = 'employee_id='.$employee->id;
+                }
+                if (! str_contains($returnUrl, 'returned_from=')) {
+                    $queryParams[] = 'returned_from=employee_create';
+                }
+                $target = ! empty($queryParams) ? $returnUrl.$separator.implode('&', $queryParams) : $returnUrl;
+
+                return redirect()->to($target)
+                    ->with('status', "Employee '{$employee->name}' created. Continue with the expense claim.")
+                    ->with('success', "Employee '{$employee->name}' created. Continue with the expense claim.");
+            }
+
+            $salespersonUserId = $employee->user_id;
             if (! str_contains($returnUrl, 'salesperson_id=')) {
                 $queryParams[] = 'salesperson_id='.$salespersonUserId;
             }
@@ -168,6 +192,7 @@ class EmployeeController extends Controller
                 $queryParams[] = 'returned_from=salesperson_create';
             }
             $target = ! empty($queryParams) ? $returnUrl.$separator.implode('&', $queryParams) : $returnUrl;
+
             return redirect()->to($target)
                 ->with('status', "Salesperson '{$employee->name}' created successfully. Continue with the tax invoice.")
                 ->with('success', "Salesperson '{$employee->name}' created successfully.");
@@ -219,32 +244,125 @@ class EmployeeController extends Controller
     {
         \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'salesperson', 'guard_name' => 'web']);
 
-        $email = ! empty($data['email']) ? trim((string) $data['email']) : null;
-        $user = null;
-        if ($email) {
-            $user = User::where('email', $email)->first();
-        }
+        $email = ! empty($data['email']) ? strtolower(trim((string) $data['email'])) : null;
+        $companyId = $data['company_id'] ?? auth()->user()?->company_id ?? Company::defaultCompanyId() ?? 1;
+        $branchId = $data['branch_id'] ?? auth()->user()?->branch_id;
+        $name = (string) ($data['name'] ?? 'Salesperson');
+        $phone = $data['phone'] ?? null;
+        $created = false;
+
+        $user = $this->findUserByEmailIncludingTrashed($email);
 
         if (! $user) {
-            $companyId = $data['company_id'] ?? auth()->user()?->company_id ?? Company::defaultCompanyId() ?? 1;
-            $branchId = $data['branch_id'] ?? auth()->user()?->branch_id;
-            $generatedEmail = $email ?: \Illuminate\Support\Str::slug((string) ($data['name'] ?? 'salesperson')).'.'.time().'@salesperson.local';
+            $generatedEmail = $email
+                ?: \Illuminate\Support\Str::slug($name).'.'.uniqid('', false).'@salesperson.local';
+            $generatedEmail = strtolower(trim($generatedEmail));
 
-            $user = User::create([
-                'name' => $data['name'] ?? 'Salesperson',
-                'email' => $generatedEmail,
-                'password' => bcrypt(\Illuminate\Support\Str::random(16)),
-                'company_id' => $companyId,
-                'branch_id' => $branchId,
-                'phone' => $data['phone'] ?? null,
-            ]);
+            // Unique index still covers soft-deleted rows — always re-check before insert.
+            $user = $this->findUserByEmailIncludingTrashed($generatedEmail);
+
+            if (! $user) {
+                try {
+                    $user = User::create([
+                        'name' => $name,
+                        'email' => $generatedEmail,
+                        'password' => bcrypt(\Illuminate\Support\Str::random(16)),
+                        'company_id' => $companyId,
+                        'branch_id' => $branchId,
+                        'phone' => $phone,
+                    ]);
+                    $created = true;
+                } catch (\Throwable $e) {
+                    if (! $this->isDuplicateEmailException($e)) {
+                        throw $e;
+                    }
+
+                    // Race / soft-deleted row: reuse the existing account instead of 500.
+                    $user = $this->findUserByEmailIncludingTrashed($generatedEmail);
+                    if (! $user) {
+                        throw $e;
+                    }
+                }
+            }
+        }
+
+        if (method_exists($user, 'trashed') && $user->trashed()) {
+            $user->restore();
+        }
+
+        $updates = [];
+        // Only overwrite profile when we just created the login — shared emails
+        // (e.g. sales@…) must keep the existing user name/identity.
+        if ($created && filled($name) && $user->name !== $name) {
+            $updates['name'] = $name;
+        }
+        if ($phone !== null && $phone !== '' && blank($user->phone)) {
+            $updates['phone'] = $phone;
+        }
+        if ($companyId && blank($user->company_id)) {
+            $updates['company_id'] = $companyId;
+        }
+        if ($branchId && blank($user->branch_id)) {
+            $updates['branch_id'] = $branchId;
+        }
+        if ($updates !== []) {
+            $user->fill($updates)->save();
         }
 
         if (! $user->hasRole('salesperson')) {
             $user->assignRole('salesperson');
         }
 
-        return $user;
+        return $user->fresh() ?? $user;
+    }
+
+    protected function findUserByEmailIncludingTrashed(?string $email): ?User
+    {
+        if (! filled($email)) {
+            return null;
+        }
+
+        $normalized = strtolower(trim($email));
+
+        $user = User::withTrashed()
+            ->whereRaw('LOWER(TRIM(email)) = ?', [$normalized])
+            ->orderByRaw('CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END')
+            ->orderBy('id')
+            ->first();
+
+        if ($user) {
+            return $user;
+        }
+
+        // Bypass Eloquent scopes / collation edge cases for the unique index lookup.
+        $id = \Illuminate\Support\Facades\DB::table('users')
+            ->whereRaw('LOWER(TRIM(email)) = ?', [$normalized])
+            ->orderByRaw('CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END')
+            ->orderBy('id')
+            ->value('id');
+
+        return $id ? User::withTrashed()->find($id) : null;
+    }
+
+    protected function isDuplicateEmailException(\Throwable $e): bool
+    {
+        if ($e instanceof \Illuminate\Database\UniqueConstraintViolationException) {
+            return true;
+        }
+
+        if ($e instanceof \Illuminate\Database\QueryException) {
+            $message = $e->getMessage();
+
+            return str_contains($message, 'users_email_unique')
+                || str_contains($message, 'Duplicate entry')
+                || (string) $e->getCode() === '23000'
+                || (int) ($e->errorInfo[1] ?? 0) === 1062;
+        }
+
+        $message = $e->getMessage();
+
+        return str_contains($message, 'users_email_unique')
+            || str_contains($message, 'Duplicate entry');
     }
 
     /**
@@ -252,23 +370,32 @@ class EmployeeController extends Controller
      */
     public static function syncMissingSalespersonUsers(): void
     {
-        $controller = app(self::class);
+        try {
+            $controller = app(self::class);
 
-        Employee::query()
-            ->where('is_salesperson', true)
-            ->whereNull('user_id')
-            ->whereIn('status', ['active', 'on_leave'])
-            ->orderBy('id')
-            ->each(function (Employee $employee) use ($controller) {
-                $user = $controller->findOrCreateSalespersonUser([
-                    'name' => $employee->name,
-                    'email' => $employee->email,
-                    'phone' => $employee->phone,
-                    'company_id' => $employee->company_id,
-                    'branch_id' => $employee->branch_id,
-                ]);
-                $employee->forceFill(['user_id' => $user->id])->save();
-            });
+            Employee::query()
+                ->where('is_salesperson', true)
+                ->whereNull('user_id')
+                ->whereIn('status', ['active', 'on_leave'])
+                ->orderBy('id')
+                ->each(function (Employee $employee) use ($controller) {
+                    try {
+                        $user = $controller->findOrCreateSalespersonUser([
+                            'name' => $employee->name,
+                            'email' => $employee->email,
+                            'phone' => $employee->phone,
+                            'company_id' => $employee->company_id,
+                            'branch_id' => $employee->branch_id,
+                        ]);
+                        $employee->forceFill(['user_id' => $user->id])->saveQuietly();
+                    } catch (\Throwable $e) {
+                        // Never break reports / tax invoice screens on one conflicted employee email.
+                        report($e);
+                    }
+                });
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     protected function safeInternalReturnUrl(mixed $url): ?string

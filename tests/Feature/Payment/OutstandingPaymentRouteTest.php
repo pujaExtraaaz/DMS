@@ -62,14 +62,14 @@ class OutstandingPaymentRouteTest extends TestCase
             'customer_type_id' => $type->id,
             'name' => 'Acme Trading Co',
             'code' => 'CUST-001',
+            'party_type' => Customer::PARTY_TYPE_SUNDRY_DEBTORS,
             'is_active' => true,
         ]);
 
         OutstandingLedger::create([
-            'company_id' => $user->company_id,
             'customer_id' => $customer->id,
             'type' => 'invoice',
-            'description' => 'Test Invoice Entry',
+            'notes' => 'Test Invoice Entry',
             'debit' => 1500.00,
             'credit' => 0.00,
             'balance' => 1500.00,
@@ -78,13 +78,49 @@ class OutstandingPaymentRouteTest extends TestCase
         $response = $this->actingAs($user)->get(route('outstanding.index'));
 
         $response->assertOk();
-        $response->assertSee('Outstanding Ledger');
+        $response->assertSee('Outstanding Balances');
+        $response->assertSee('Receivables');
+        $response->assertSee('Payables');
+        $response->assertSee('Not Due');
+        $response->assertSee('1–30 days');
+        $response->assertSee('90+ days');
+    }
+
+    public function test_outstanding_ledger_tab_renders_entries(): void
+    {
+        $user = $this->makeUser(['payments.view']);
+
+        $type = \App\Domains\Master\Models\CustomerType::firstOrCreate(
+            ['code' => 'GEN'],
+            ['name' => 'General', 'is_active' => true]
+        );
+
+        $customer = Customer::create([
+            'company_id' => $user->company_id,
+            'customer_type_id' => $type->id,
+            'name' => 'Acme Trading Co',
+            'code' => 'CUST-001',
+            'party_type' => Customer::PARTY_TYPE_SUNDRY_DEBTORS,
+            'is_active' => true,
+        ]);
+
+        OutstandingLedger::create([
+            'customer_id' => $customer->id,
+            'type' => 'invoice',
+            'notes' => 'Test Invoice Entry',
+            'debit' => 1500.00,
+            'credit' => 0.00,
+            'balance' => 1500.00,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('outstanding.index', ['tab' => 'ledger']));
+
+        $response->assertOk();
+        $response->assertSee('Outstanding Balances');
         $response->assertSee('Acme Trading Co');
-        $response->assertSee('INVOICE');
+        $response->assertSee('Invoice');
         $response->assertSee('Customer Balances');
         $response->assertSee('Ledger Entries');
-        // Ensure reset URL is present and matches the route
-        $response->assertSee(route('outstanding.index'), false);
     }
 
     public function test_payments_outstanding_alias_route_renders_successfully(): void
@@ -94,7 +130,19 @@ class OutstandingPaymentRouteTest extends TestCase
         $response = $this->actingAs($user)->get(route('payments.outstanding'));
 
         $response->assertOk();
-        $response->assertSee('Outstanding Ledger');
+        $response->assertSee('Outstanding Balances');
+    }
+
+    public function test_payables_view_renders_successfully(): void
+    {
+        $user = $this->makeUser(['payments.view']);
+
+        $response = $this->actingAs($user)->get(route('outstanding.index', ['tab' => 'payables']));
+
+        $response->assertOk();
+        $response->assertSee('Payables Outstanding');
+        $response->assertSee('All Collection Status');
+        $response->assertSee('Total Outstanding');
     }
 
     public function test_unauthenticated_user_cannot_access_outstanding_page(): void

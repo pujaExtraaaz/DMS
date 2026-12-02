@@ -1,4 +1,4 @@
-@if($can('organization.view', 'organization.manage'))
+@if($can('organization.view', 'organization.manage', 'document_vault.view', 'document_vault.manage', 'document_vault.upload'))
     @php
         $sNum = $num();
         $sectionActive = $is('organization.*');
@@ -67,13 +67,18 @@
 
         {{-- Submenu (Expanded Only) --}}
         <div x-show="open && !$root.sidebarCollapsed" x-cloak class="space-y-0.5">
-            <a href="{{ route('organization.company-profile') }}" class="{{ $itemClass }} {{ $linkClass(['organization.company-profile*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Company Profile</span></a>
-            <a href="{{ route('organization.companies.index') }}" class="{{ $itemClass }} {{ $linkClass(['organization.companies.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Companies</span></a>
-            <a href="{{ route('organization.branches.index') }}" class="{{ $itemClass }} {{ $linkClass(['organization.branches.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Branches</span></a>
-            <a href="{{ route('organization.warehouses.index') }}" class="{{ $itemClass }} {{ $linkClass(['organization.warehouses.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Warehouses</span></a>
-            <a href="{{ route('organization.financial-years.index') }}" class="{{ $itemClass }} {{ $linkClass(['organization.financial-years.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Financial Years</span></a>
-            <a href="{{ route('organization.document-number-series.index') }}" class="{{ $itemClass }} {{ $linkClass(['organization.document-number-series.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Voucher Numbering</span></a>
-            <a href="{{ route('organization.sister-concerns.dashboard') }}" class="{{ $itemClass }} {{ $linkClass(['organization.sister-concerns.*', 'organization.business-groups.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Sister Concerns</span></a>
+            @if($can('organization.view', 'organization.manage'))
+                <a href="{{ route('organization.company-profile') }}" class="{{ $itemClass }} {{ $linkClass(['organization.company-profile*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Company Profile</span></a>
+                <a href="{{ route('organization.companies.index') }}" class="{{ $itemClass }} {{ $linkClass(['organization.companies.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Companies</span></a>
+                <a href="{{ route('organization.branches.index') }}" class="{{ $itemClass }} {{ $linkClass(['organization.branches.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Branches</span></a>
+                <a href="{{ route('organization.warehouses.index') }}" class="{{ $itemClass }} {{ $linkClass(['organization.warehouses.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Warehouses</span></a>
+                <a href="{{ route('organization.financial-years.index') }}" class="{{ $itemClass }} {{ $linkClass(['organization.financial-years.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Financial Years</span></a>
+                <a href="{{ route('organization.document-number-series.index') }}" class="{{ $itemClass }} {{ $linkClass(['organization.document-number-series.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Voucher Numbering</span></a>
+                <a href="{{ route('organization.sister-concerns.dashboard') }}" class="{{ $itemClass }} {{ $linkClass(['organization.sister-concerns.*', 'organization.business-groups.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Sister Concerns</span></a>
+            @endif
+            @if($can('document_vault.view', 'document_vault.manage', 'document_vault.upload', 'organization.view', 'organization.manage'))
+                <a href="{{ route('organization.document-vault.index') }}" class="{{ $itemClass }} {{ $linkClass(['organization.document-vault.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Document Vault</span></a>
+            @endif
         </div>
     </div>
 @endif

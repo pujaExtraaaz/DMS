@@ -6,6 +6,8 @@ use App\Domains\Master\Models\CustomCity;
 use App\Domains\Organization\Models\Branch;
 use App\Domains\Organization\Models\BranchType;
 use App\Domains\Organization\Models\Company;
+use App\Domains\Sync\Handlers\BranchSync;
+use App\Domains\Sync\Support\SyncLinks;
 use App\Http\Controllers\Controller;
 use App\Support\IndianCities;
 use App\Support\IndianStates;
@@ -49,6 +51,20 @@ class BranchController extends Controller
             defaultSort: 'name',
             defaultDirection: 'asc'
         );
+
+        // Default branch always appears first in the listing.
+        if (Schema::hasColumn('branches', 'is_default')) {
+            $orders = $query->getQuery()->orders ?? [];
+            $query->getQuery()->orders = [];
+            $query->orderByDesc('is_default');
+            foreach ($orders as $order) {
+                if (isset($order['type']) && $order['type'] === 'Raw') {
+                    $query->orderByRaw($order['sql']);
+                } elseif (isset($order['column'])) {
+                    $query->orderBy($order['column'], $order['direction'] ?? 'asc');
+                }
+            }
+        }
 
         if ($export = $this->exportIfRequested(
             $request,
@@ -426,6 +442,19 @@ class BranchController extends Controller
         return $data;
     }
 
+    public function setDefault(Branch $branch): RedirectResponse
+    {
+        if (! Schema::hasColumn('branches', 'is_default')) {
+            return back()->with('error', 'Default branch is not available.');
+        }
+
+        $branch->is_default = true;
+        $branch->save();
+        $this->syncDefaultFlag($branch);
+
+        return back()->with('success', $branch->name.' set as default branch.');
+    }
+
     protected function syncDefaultFlag(?Branch $branch): void
     {
         if (! $branch || ! Schema::hasColumn('branches', 'is_default')) {
@@ -437,6 +466,53 @@ class BranchController extends Controller
                 ->where('company_id', $branch->company_id)
                 ->whereKeyNot($branch->id)
                 ->update(['is_default' => false]);
+
+            $this->syncBooksDefaultBranch($branch);
         }
+    }
+
+    protected function syncBooksDefaultBranch(Branch $branch): void
+    {
+        if (! Schema::hasTable('acct_branches') || ! Schema::hasColumn('acct_branches', 'is_default')) {
+            return;
+        }
+
+        $acctBranchId = SyncLinks::acctId(BranchSync::KEY, $branch);
+
+        if (! $acctBranchId && Schema::hasTable('accounting_company_links')) {
+            $acctCompanyId = DB::table('accounting_company_links')
+                ->where('organization_company_id', $branch->company_id)
+                ->value('acct_company_id');
+
+            if ($acctCompanyId) {
+                $code = $branch->code ?: ('B'.$branch->id);
+                $acctBranchId = DB::table('acct_branches')
+                    ->where('company_id', $acctCompanyId)
+                    ->where(function ($q) use ($branch, $code) {
+                        $q->where('code', $code)->orWhere('name', $branch->name);
+                    })
+                    ->orderBy('id')
+                    ->value('id');
+            }
+        }
+
+        if (! $acctBranchId) {
+            return;
+        }
+
+        $acct = DB::table('acct_branches')->where('id', $acctBranchId)->first();
+        if (! $acct) {
+            return;
+        }
+
+        DB::table('acct_branches')
+            ->where('company_id', $acct->company_id)
+            ->update(['is_default' => false]);
+
+        DB::table('acct_branches')
+            ->where('id', $acct->id)
+            ->update(['is_default' => true]);
+
+        session(['workspace.branch_id' => $acct->id]);
     }
 }

@@ -129,6 +129,7 @@
           brandQuickUrl: @js(route('masters.brands.quick-store')),
           uomQuickUrl: @js(route('masters.uoms.quick-store')),
           uomDestroyUrlTemplate: @js(url('masters/uoms/__ID__/quick-destroy')),
+          uomDependenciesUrlTemplate: @js(url('masters/uoms/__ID__/quick-dependencies')),
           companies: @js($companies->map(fn ($c) => ['id' => (string) $c->id, 'name' => $c->name])->values()),
       })"
       @keydown.escape.window="closeTopCreate()"
@@ -1800,23 +1801,62 @@
     <div x-show="uomDeleteOpen" x-cloak class="fixed inset-0 z-[70] overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="uom-delete-title">
         <div class="fixed inset-0 bg-slate-900/60" @click="uomDeleteOpen = false"></div>
         <div class="relative flex min-h-full items-center justify-center p-4">
-            <div class="relative w-full max-w-md rounded-xl border border-slate-200 bg-white shadow-2xl" @click.stop>
+            <div class="relative w-full max-w-lg rounded-xl border border-slate-200 bg-white shadow-2xl" @click.stop>
                 <div class="flex items-center justify-between border-b border-slate-100 px-6 py-4">
                     <h3 id="uom-delete-title" class="text-base font-semibold text-slate-900">Delete UOM</h3>
                     <button type="button" @click="uomDeleteOpen = false" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600" title="Close">
                         <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                     </button>
                 </div>
-                <div class="space-y-3 px-6 py-5">
+                <div class="space-y-3 px-6 py-5 max-h-[70vh] overflow-y-auto">
                     <p class="text-sm text-slate-700">
                         Delete <span class="font-semibold" x-text="selectedBaseUomLabel()"></span>?
-                        It will also disappear from Alternative UOM. UOMs already used on products or price lists cannot be deleted.
+                        It will also disappear from Alternative UOM.
                     </p>
-                    <p class="text-xs text-red-600" x-show="uomDeleteError" x-text="uomDeleteError"></p>
+
+                    <div x-show="uomDeleteSteps.length > 0" x-cloak class="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-3">
+                        <p class="text-xs font-semibold text-amber-950">
+                            Clear these dependencies first (in this order), then click Try again:
+                        </p>
+                        <div class="space-y-3">
+                            <template x-for="step in uomDeleteSteps" :key="'uom-step-' + step.step">
+                                <div class="rounded-md border border-amber-100 bg-white/80 p-2.5">
+                                    <div class="flex items-start gap-2">
+                                        <span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[11px] font-bold text-white" x-text="step.step"></span>
+                                        <div class="min-w-0 flex-1 space-y-1">
+                                            <p class="text-xs font-semibold text-slate-900" x-text="step.title"></p>
+                                            <p class="text-[11px] text-slate-600" x-text="step.why"></p>
+                                            <p class="text-[11px] font-medium text-slate-800" x-text="'What to do: ' + step.how"></p>
+                                            <div class="pt-1 space-y-1" x-show="step.items && step.items.length">
+                                                <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Depends on</p>
+                                                <template x-for="(item, idx) in step.items" :key="'uom-item-' + step.step + '-' + idx">
+                                                    <div class="text-[11px] text-slate-700">
+                                                        <a x-show="item.url" :href="item.url" target="_blank" rel="noopener"
+                                                           class="text-indigo-600 hover:text-indigo-800 hover:underline" x-text="(idx + 1) + '. ' + item.label"></a>
+                                                        <span x-show="!item.url" x-text="(idx + 1) + '. ' + item.label"></span>
+                                                    </div>
+                                                </template>
+                                            </div>
+                                            <a x-show="step.link" :href="step.link" target="_blank" rel="noopener"
+                                               class="inline-flex items-center gap-1 pt-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-800"
+                                               x-text="step.link_label || 'Open list'"></a>
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <p class="text-xs text-rose-600" x-show="uomDeleteError && uomDeleteSteps.length === 0" x-text="uomDeleteError"></p>
+                    <p class="text-xs text-slate-500" x-show="!uomDeleteSteps.length && !uomDeleteError">
+                        If nothing else uses this UOM, it will be removed from the master list.
+                    </p>
                 </div>
                 <div class="flex items-center justify-end gap-3 border-t border-slate-100 px-6 py-4">
                     <button type="button" @click="uomDeleteOpen = false" :disabled="uomDeleteSaving" class="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
-                    <button type="button" @click="deleteUom()" :disabled="uomDeleteSaving" class="rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50" x-text="uomDeleteSaving ? 'Deleting...' : 'Delete'"></button>
+                    <button type="button" @click="deleteUom()" :disabled="uomDeleteSaving"
+                            class="rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                            x-text="uomDeleteSaving ? 'Deleting...' : (uomDeleteSteps.length ? 'Try again' : 'Delete')"></button>
                 </div>
             </div>
         </div>
@@ -2025,6 +2065,7 @@ function productCatalogManager(config) {
         uomCreateSaving: false,
         uomDeleteOpen: false,
         uomDeleteError: '',
+        uomDeleteSteps: [],
         uomDeleteSaving: false,
         brandCreateOpen: false,
         brandCreateContext: 'product',
@@ -2511,6 +2552,36 @@ function productCatalogManager(config) {
             this.uomIsOpen = false;
             this.uomDeleteOpen = true;
             this.uomDeleteError = '';
+            this.uomDeleteSteps = [];
+            this.loadUomDependencies();
+        },
+        normalizeUomSteps(steps) {
+            return (Array.isArray(steps) ? steps : []).map((step, i) => ({
+                step: step.step ?? (i + 1),
+                title: step.title || ('Step ' + (i + 1)),
+                why: step.why || '',
+                how: step.how || '',
+                items: Array.isArray(step.items) ? step.items : [],
+                link: step.link || '',
+                link_label: step.link_label || 'Open',
+            }));
+        },
+        async loadUomDependencies() {
+            if (!this.selectedBaseUomId || !this.uomDependenciesUrlTemplate) return;
+            const url = this.uomDependenciesUrlTemplate.replace('__ID__', this.selectedBaseUomId);
+            try {
+                const response = await fetch(url, {
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                });
+                const data = await response.json().catch(() => ({}));
+                this.uomDeleteSteps = this.normalizeUomSteps(data.steps);
+                this.uomDeleteError = data.message || '';
+            } catch (e) {
+                this.uomDeleteSteps = [];
+            }
         },
         async saveUom() {
             const name = (this.uomCreateName || '').trim();
@@ -2550,6 +2621,7 @@ function productCatalogManager(config) {
             if (!this.selectedBaseUomId || !this.uomDestroyUrlTemplate) return;
             this.uomDeleteSaving = true;
             this.uomDeleteError = '';
+            this.uomDeleteSteps = [];
             const url = this.uomDestroyUrlTemplate.replace('__ID__', this.selectedBaseUomId);
             const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
             const response = await fetch(url, {
@@ -2560,10 +2632,19 @@ function productCatalogManager(config) {
                     'X-Requested-With': 'XMLHttpRequest',
                 },
             });
-            const data = await response.json().catch(() => ({}));
+            let data = {};
+            try {
+                data = await response.json();
+            } catch (e) {
+                data = {};
+            }
             this.uomDeleteSaving = false;
             if (!response.ok || !data.success) {
-                this.uomDeleteError = data.message || 'Could not delete the UOM.';
+                this.uomDeleteSteps = this.normalizeUomSteps(data.steps);
+                this.uomDeleteError = data.message
+                    || (this.uomDeleteSteps.length
+                        ? 'Clear these dependencies first (in order), then try Delete again.'
+                        : 'Could not delete the UOM.');
                 return;
             }
             const deletedId = String(this.selectedBaseUomId);
@@ -2572,6 +2653,8 @@ function productCatalogManager(config) {
                 this.clearAltUom();
             }
             this.clearUom();
+            this.uomDeleteSteps = [];
+            this.uomDeleteError = '';
             this.uomDeleteOpen = false;
             window.dispatchEvent(new CustomEvent('dms-uoms-updated', { detail: { uoms: this.uoms } }));
         },

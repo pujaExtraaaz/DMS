@@ -24,7 +24,18 @@ use App\Http\Controllers\Hrms\PayrollRunController;
 use App\Http\Controllers\Hrms\PunchConflictController;
 use App\Http\Controllers\Hrms\SalaryStructureController;
 use App\Http\Controllers\Hrms\ShiftController;
+use App\Http\Controllers\Hrms\VisitorRegisterController;
 use Illuminate\Support\Facades\Route;
+
+Route::prefix('hrms')->name('hrms.')->middleware('role_or_permission:super-admin|hrms.view|hrms.create|hrms.edit|hrms.manage|visitor_register.view|visitor_register.create|visitor_register.edit|visitor_register.delete|visitor_register.manage')->group(function () {
+    Route::get('visitor-register', [VisitorRegisterController::class, 'index'])->name('visitor-register.index');
+    Route::get('visitor-register/create', [VisitorRegisterController::class, 'create'])->name('visitor-register.create');
+    Route::post('visitor-register', [VisitorRegisterController::class, 'store'])->name('visitor-register.store');
+    Route::get('visitor-register/{visitor_register}', [VisitorRegisterController::class, 'show'])->name('visitor-register.show');
+    Route::get('visitor-register/{visitor_register}/edit', [VisitorRegisterController::class, 'edit'])->name('visitor-register.edit');
+    Route::put('visitor-register/{visitor_register}', [VisitorRegisterController::class, 'update'])->name('visitor-register.update');
+    Route::delete('visitor-register/{visitor_register}', [VisitorRegisterController::class, 'destroy'])->name('visitor-register.destroy');
+});
 
 Route::prefix('hrms')->name('hrms.')->middleware('role_or_permission:super-admin|hrms.view|hrms.create|hrms.edit|hrms.manage')->group(function () {
     Route::get('dashboard', [HrmsDashboardController::class, 'index'])->name('dashboard');
@@ -34,6 +45,7 @@ Route::prefix('hrms')->name('hrms.')->middleware('role_or_permission:super-admin
 
     Route::match(['get', 'post'], 'employees/ifsc-lookup', [EmployeeController::class, 'ifscLookup'])->name('employees.ifsc-lookup');
     Route::resource('employees', EmployeeController::class);
+
     Route::get('employees/{employee}/photo', [EmployeeController::class, 'downloadPhoto'])->name('employees.photo');
     Route::get('employees/{employee}/cancelled-cheque', [EmployeeController::class, 'downloadCancelledCheque'])->name('employees.cancelled-cheque');
     Route::post('employees/{employee}/documents', [EmployeeDocumentController::class, 'store'])->name('employees.documents.store');
@@ -128,8 +140,10 @@ Route::prefix('hrms')->name('hrms.')->middleware('role_or_permission:super-admin
     Route::get('expense-claims', [ExpenseClaimController::class, 'index'])->name('expense-claims.index');
     Route::get('expense-claims/create', [ExpenseClaimController::class, 'create'])->name('expense-claims.create');
     Route::post('expense-claims', [ExpenseClaimController::class, 'store'])->name('expense-claims.store');
+    Route::get('expense-claims/{expense_claim}', [ExpenseClaimController::class, 'show'])->name('expense-claims.show');
     Route::post('expense-claims/{expense_claim}/approve', [ExpenseClaimController::class, 'approve'])->name('expense-claims.approve');
     Route::post('expense-claims/{expense_claim}/reject', [ExpenseClaimController::class, 'reject'])->name('expense-claims.reject');
     Route::post('expense-claims/{expense_claim}/settle', [ExpenseClaimController::class, 'settle'])->name('expense-claims.settle');
     Route::get('expense-claims/{expense_claim}/receipt', [ExpenseClaimController::class, 'downloadReceipt'])->name('expense-claims.receipt');
+    Route::get('expense-claims/{expense_claim}/visits/{visit}/photo', [ExpenseClaimController::class, 'downloadVisitPhoto'])->name('expense-claims.visit-photo');
 });

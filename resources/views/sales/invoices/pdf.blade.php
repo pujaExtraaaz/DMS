@@ -105,7 +105,7 @@
                 </td>
                 <td style="width: 25%; text-align: right; vertical-align: bottom; font-size: 8.5px;">
                     <div>Date: {{ $invoice->invoice_date->format('d/m/Y') }}</div>
-                    @if($invoice->salesperson)<div>Salesperson: {{ $invoice->salesperson->name }}</div>@endif
+                    @if($invoice->salespersonNames() !== '')<div>Salesperson: {{ $invoice->salespersonNames() }}</div>@endif
                     @if($invoice->order_no || $invoice->order?->order_no)<div>Order No: {{ $invoice->order_no ?: $invoice->order?->order_no }}</div>@endif
                     @if($invoice->reference_no || $invoice->other_references)<div>Ref: {{ $invoice->other_references ?: $invoice->reference_no }}</div>@endif
                     @if($invoice->delivery_note_na)<div>Delivery Note: N/A</div>

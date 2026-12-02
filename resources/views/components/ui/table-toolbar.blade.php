@@ -45,7 +45,7 @@
                         @focus="onFocus()"
                         @click="onClick()"
                         @keydown="onKeyDown($event)"
-                        class="block w-full rounded-lg border-slate-300 pl-3 pr-9 text-sm placeholder:text-slate-400 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm transition"
+                        class="block w-full rounded-full border-slate-300 pl-4 pr-9 text-sm placeholder:text-slate-400 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm transition"
                         role="combobox"
                         :aria-expanded="open"
                         aria-autocomplete="list"

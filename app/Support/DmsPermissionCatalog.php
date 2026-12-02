@@ -52,6 +52,9 @@ class DmsPermissionCatalog
             'crm',
             'service-support',
             'phone_directory',
+            'document_vault',
+            'visitor_register',
+            'warranty_status',
             'tally',
             'reports',
         ];
@@ -98,6 +101,9 @@ class DmsPermissionCatalog
             'crm',
             'service-support',
             'phone_directory',
+            'document_vault',
+            'visitor_register',
+            'warranty_status',
         ];
     }
 
@@ -126,6 +132,10 @@ class DmsPermissionCatalog
             'phone_directory.import',
             'phone_directory.export',
             'phone_directory.manage_departments',
+            'document_vault.upload',
+            'document_vault.download',
+            'visitor_register.export',
+            'warranty_status.search',
             'receipt-notes.confirm',
             'receipt-notes.cancel',
             'receipt-notes.return',
@@ -199,6 +209,9 @@ class DmsPermissionCatalog
             'CRM' => 'crm',
             'Service & Support' => 'service-support',
             'Phone Directory' => 'phone_directory',
+            'Document Vault' => 'document_vault',
+            'Visitor Register' => 'visitor_register',
+            'Warranty Status' => 'warranty_status',
             'Accounting / Tally' => 'tally',
             'Reports' => 'reports',
         ];
