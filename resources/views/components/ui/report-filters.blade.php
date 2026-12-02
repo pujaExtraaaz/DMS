@@ -91,17 +91,22 @@
         $dateLabel = 'Date range';
     }
 
-    $chipClass = 'inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 whitespace-nowrap';
+    $chipClass = 'inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 whitespace-nowrap shrink-0';
 @endphp
 
 <div
     {{ $attributes->merge(['class' => 'report-filters mb-5']) }}
     x-data="dmsReportFilters({ search: @js($searchValue) })"
 >
-    <form method="GET" class="flex flex-wrap items-center gap-2">
-        {{-- Date range (left) --}}
+    <form method="GET" class="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1">
+        @foreach(['sort', 'direction'] as $preserve)
+            @if(request()->filled($preserve))
+                <input type="hidden" name="{{ $preserve }}" value="{{ request($preserve) }}">
+            @endif
+        @endforeach
+        {{-- Date range + filter chips (single scrollable row) --}}
         @if($showAsOf)
-            <div class="relative" x-data="{ open: false }" @click.outside="open = false">
+            <div class="relative shrink-0" x-data="{ open: false }" @click.outside="open = false">
                 <button type="button" @click="open = !open" class="{{ $chipClass }}">
                     <svg class="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" /></svg>
                     <span>{{ $dateLabel }}</span>
@@ -113,7 +118,7 @@
                 </div>
             </div>
         @elseif($showDates)
-            <div class="relative" x-data="{ open: false }" @click.outside="open = false">
+            <div class="relative shrink-0" x-data="{ open: false }" @click.outside="open = false">
                 <button type="button" @click="open = !open" class="{{ $chipClass }}">
                     <svg class="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" /></svg>
                     <span>{{ $dateLabel }}</span>
@@ -197,9 +202,9 @@
         {{ $slot }}
 
         {{-- Search (right) --}}
-        <div class="ml-auto flex items-center gap-2 min-w-[200px] flex-1 sm:flex-none sm:w-64">
-            <div class="relative w-full">
-                <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+        <div class="ml-auto flex items-center gap-1.5 shrink-0 min-w-[14rem] w-56">
+            <div class="relative w-full min-w-0">
+                <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5 text-slate-400">
                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" /></svg>
                 </span>
                 <input
@@ -210,13 +215,13 @@
                     @keydown.enter="$el.form.requestSubmit()"
                     placeholder="{{ \App\Support\TitleCase::format($searchPlaceholder) }}"
                     autocomplete="off"
-                    class="block w-full rounded-lg border-slate-200 bg-white py-2 pl-9 pr-8 text-sm shadow-sm placeholder:text-slate-400 focus:border-indigo-500 focus:ring-indigo-500"
+                    class="block w-full rounded-lg border-slate-200 bg-white py-1.5 pl-8 pr-7 text-xs shadow-sm placeholder:text-slate-400 focus:border-indigo-500 focus:ring-indigo-500"
                 />
-                <button type="button" x-show="search.length" x-cloak @click="clearSearch()" class="absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400 hover:text-slate-600" title="Clear">
+                <button type="button" x-show="search.length" x-cloak @click="clearSearch()" class="absolute inset-y-0 right-0 flex items-center pr-2 text-slate-400 hover:text-slate-600" title="Clear">
                     <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
                 </button>
             </div>
-            <a href="{{ $resetUrl }}" class="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600 hover:bg-slate-50" title="Reset">Reset</a>
+            <a href="{{ $resetUrl }}" class="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-600 hover:bg-slate-50" title="Reset">Reset</a>
         </div>
     </form>
 </div>

@@ -41,12 +41,12 @@
         <table class="min-w-full divide-y divide-slate-200 text-sm" data-report-table>
             <thead class="bg-slate-50">
                 <tr>
-                    <th class="px-3 py-2 text-left text-xs font-semibold text-slate-500">Date</th>
-                    <th class="px-3 py-2 text-left text-xs font-semibold text-slate-500">Quotation</th>
-                    <th class="px-3 py-2 text-left text-xs font-semibold text-slate-500">Customer</th>
-                    <th class="px-3 py-2 text-left text-xs font-semibold text-slate-500">Salesperson</th>
-                    <th class="px-3 py-2 text-left text-xs font-semibold text-slate-500">Status</th>
-                    <th class="px-3 py-2 text-right text-xs font-semibold text-slate-500">Total</th>
+                    <x-ui.sortable-th column="quotation_date" :current-sort="$sort ?? 'quotation_date'" :current-direction="$direction ?? 'desc'" default-direction="desc">Date</x-ui.sortable-th>
+                    <x-ui.sortable-th column="quotation_no" :current-sort="$sort ?? 'quotation_date'" :current-direction="$direction ?? 'desc'">Quotation</x-ui.sortable-th>
+                    <x-ui.sortable-th column="customer" :current-sort="$sort ?? 'quotation_date'" :current-direction="$direction ?? 'desc'">Customer</x-ui.sortable-th>
+                    <x-ui.sortable-th column="salesperson" :current-sort="$sort ?? 'quotation_date'" :current-direction="$direction ?? 'desc'">Salesperson</x-ui.sortable-th>
+                    <x-ui.sortable-th column="status" :current-sort="$sort ?? 'quotation_date'" :current-direction="$direction ?? 'desc'">Status</x-ui.sortable-th>
+                    <x-ui.sortable-th column="grand_total" :current-sort="$sort ?? 'quotation_date'" :current-direction="$direction ?? 'desc'" default-direction="asc" align="right">Total</x-ui.sortable-th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-slate-500">Converted</th>
                 </tr>
             </thead>

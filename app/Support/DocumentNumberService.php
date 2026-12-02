@@ -228,13 +228,18 @@ class DocumentNumberService
             return DB::transaction(function () use ($series, $date, $companyId, $collisionCheck) {
                 $fy = $series->resolveFinancialYear($date);
                 $attempts = 0;
-                $maxAttempts = 100;
+                $maxAttempts = 2000;
+                $formatted = null;
 
                 do {
                     $next = $this->bumpSeriesCounter($series, $fy, $date, $companyId);
                     $formatted = $series->formatNumber($next, $fy, $date);
                     $attempts++;
                 } while ($collisionCheck && $collisionCheck($formatted) && $attempts < $maxAttempts);
+
+                if ($collisionCheck && $formatted && $collisionCheck($formatted)) {
+                    throw new RuntimeException("Unable to allocate a unique {$series->document_type} number after {$maxAttempts} attempts.");
+                }
 
                 return $formatted;
             });

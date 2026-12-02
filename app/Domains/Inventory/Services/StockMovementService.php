@@ -146,7 +146,7 @@ class StockMovementService
             $autoOut = null;
             if ($effectiveQty > 0 && in_array($type, ['purchase', 'inward', 'purchase_invoice', 'receipt_note'], true) && $product->usesBehaviour('treat_purchases_as_consumed')) {
                 $autoOut = ['consumption', 'Automatically consumed on purchase'];
-            } elseif ($effectiveQty > 0 && in_array($type, ['return', 'rejection_in', 'receipt_note_return'], true) && $product->usesBehaviour('treat_rejections_inward_as_scrap')) {
+            } elseif ($effectiveQty > 0 && in_array($type, ['return', 'rejection_in', 'receipt_note_return', 'delivery_challan_return'], true) && $product->usesBehaviour('treat_rejections_inward_as_scrap')) {
                 $autoOut = ['scrap', 'Rejection inward treated as scrap'];
             }
 
@@ -266,6 +266,8 @@ class StockMovementService
                 $fallbackType = match ($type) {
                     'receipt_note' => 'inward',
                     'receipt_note_return' => 'return',
+                    'delivery_challan' => 'adjustment',
+                    'delivery_challan_return' => 'return',
                     default => 'adjustment',
                 };
                 $movement = StockMovement::create([

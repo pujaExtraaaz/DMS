@@ -7,6 +7,7 @@ use App\Domains\Master\Models\Customer;
 use App\Domains\Organization\Models\Branch;
 use App\Domains\Organization\Models\Company;
 use App\Domains\Organization\Models\Warehouse;
+use App\Domains\Sales\Models\DeliveryChallan;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -23,20 +24,35 @@ class ReceiptNote extends Model
     public const STATUS_FULLY_RETURNED = 'fully_returned';
     public const STATUS_CANCELLED = 'cancelled';
 
+    public const TYPE_PURCHASE = 'purchase';
+    public const TYPE_DEMO = 'demo';
+    public const TYPE_SAMPLE = 'sample';
+    public const TYPE_TEMPORARY = 'temporary';
+    public const TYPE_CUSTOMER_RETURN = 'customer_return';
+    public const TYPE_OTHER = 'other';
+
     protected $fillable = [
         'company_id',
         'branch_id',
         'receipt_note_no',
         'receipt_date',
         'supplier_id',
+        'customer_id',
         'warehouse_id',
         'purchase_order_id',
+        'reference_delivery_challan_id',
         'supplier_challan_no',
         'supplier_challan_date',
         'received_by',
+        'contact_person',
+        'contact_mobile',
+        'party_address',
         'reference_no',
         'remarks',
         'status',
+        'receipt_type',
+        'party_type',
+        'purpose',
         'attachment_path',
         'confirmed_at',
         'confirmed_by',
@@ -70,6 +86,11 @@ class ReceiptNote extends Model
         return $this->belongsTo(Customer::class, 'supplier_id');
     }
 
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class, 'customer_id');
+    }
+
     public function warehouse(): BelongsTo
     {
         return $this->belongsTo(Warehouse::class);
@@ -80,6 +101,16 @@ class ReceiptNote extends Model
         return $this->belongsTo(PurchaseOrder::class);
     }
 
+    public function referenceDeliveryChallan(): BelongsTo
+    {
+        return $this->belongsTo(DeliveryChallan::class, 'reference_delivery_challan_id');
+    }
+
+    public function linkedDeliveryChallans(): HasMany
+    {
+        return $this->hasMany(DeliveryChallan::class, 'reference_receipt_note_id');
+    }
+
     public function items(): HasMany
     {
         return $this->hasMany(ReceiptNoteItem::class);
@@ -88,6 +119,22 @@ class ReceiptNote extends Model
     public function returns(): HasMany
     {
         return $this->hasMany(ReceiptNoteReturn::class);
+    }
+
+    public function isPurchaseType(): bool
+    {
+        return ($this->receipt_type ?: self::TYPE_PURCHASE) === self::TYPE_PURCHASE;
+    }
+
+    public function isCustomerReturn(): bool
+    {
+        return $this->receipt_type === self::TYPE_CUSTOMER_RETURN;
+    }
+
+    public function isDemoStockType(): bool
+    {
+        // Any non-purchase receipt (system demo/sample/temp/return/other + custom types).
+        return ! $this->isPurchaseType();
     }
 
     public function invoices(): HasMany
@@ -143,7 +190,14 @@ class ReceiptNote extends Model
 
     public function canBeCancelled(): bool
     {
-        return $this->status === self::STATUS_DRAFT;
+        if ($this->status === self::STATUS_DRAFT) {
+            return true;
+        }
+
+        // Received notes can be cancelled only if nothing invoiced/returned (service enforces).
+        return $this->status === self::STATUS_RECEIVED
+            && (float) $this->total_invoiced_qty <= 0.0001
+            && (float) $this->total_returned_qty <= 0.0001;
     }
 
     public function canBeReturned(): bool

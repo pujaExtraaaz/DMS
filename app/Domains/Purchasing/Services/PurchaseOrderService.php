@@ -65,7 +65,11 @@ class PurchaseOrderService
             unset($item);
 
             $freight = $this->freightCharges($data, $subtotal);
-            $grandTotal = round($subtotal + $taxAmount + $freight['freight_total'], 2);
+            $totalBeforeRound = round($subtotal + $taxAmount + $freight['freight_total'], 2);
+            $roundOff = isset($data['round_off']) && $data['round_off'] !== null && $data['round_off'] !== ''
+                ? round((float) $data['round_off'], 2)
+                : \App\Domains\Master\Services\GstTaxCalculationService::computeRoundOff($totalBeforeRound);
+            $grandTotal = round(max(0, $totalBeforeRound + $roundOff), 2);
 
             $creditDaysOverride = (isset($data['credit_days']) && $data['credit_days'] !== '' && $data['credit_days'] !== null)
                 ? max(0, (int) $data['credit_days'])
@@ -101,6 +105,7 @@ class PurchaseOrderService
                 'freight_tax_amount' => $freight['freight_tax_amount'],
                 'freight_total' => $freight['freight_total'],
                 'freight_notes' => $freight['freight_notes'],
+                'round_off' => $roundOff,
                 'subtotal' => $subtotal,
                 'tax_amount' => $taxAmount,
                 'grand_total' => $grandTotal,
@@ -230,7 +235,11 @@ class PurchaseOrderService
             }
 
             $freight = $this->freightCharges($data, $subtotal);
-            $grandTotal = round($subtotal + $taxAmount + $freight['freight_total'], 2);
+            $totalBeforeRound = round($subtotal + $taxAmount + $freight['freight_total'], 2);
+            $roundOff = isset($data['round_off']) && $data['round_off'] !== null && $data['round_off'] !== ''
+                ? round((float) $data['round_off'], 2)
+                : \App\Domains\Master\Services\GstTaxCalculationService::computeRoundOff($totalBeforeRound);
+            $grandTotal = round(max(0, $totalBeforeRound + $roundOff), 2);
 
             $creditDaysOverride = (isset($data['credit_days']) && $data['credit_days'] !== '' && $data['credit_days'] !== null)
                 ? max(0, (int) $data['credit_days'])
@@ -263,6 +272,7 @@ class PurchaseOrderService
                 'freight_tax_amount' => $freight['freight_tax_amount'],
                 'freight_total' => $freight['freight_total'],
                 'freight_notes' => $freight['freight_notes'],
+                'round_off' => $roundOff,
                 'subtotal' => $subtotal,
                 'tax_amount' => $taxAmount,
                 'grand_total' => $grandTotal,

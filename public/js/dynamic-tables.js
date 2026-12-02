@@ -109,6 +109,15 @@
                     targetContainer.setAttribute(attr.name, attr.value);
                 });
 
+                // Re-init Alpine on swapped markup so search/toolbar/row actions keep working.
+                if (window.Alpine && typeof window.Alpine.initTree === 'function') {
+                    try {
+                        window.Alpine.initTree(targetContainer);
+                    } catch (e) {
+                        console.warn('Alpine re-init after dynamic table swap failed', e);
+                    }
+                }
+
                 let historyUrl = targetUrl;
                 try {
                     const historyUrlObj = new URL(targetUrl, window.location.origin);
@@ -190,8 +199,13 @@
         // Sort headers
         const sortLink = e.target.closest('[data-sort-link]');
         if (sortLink) {
-            e.preventDefault();
             const container = getContainer(sortLink);
+            // Report pages (and any view without a dynamic listing container) must
+            // do a normal navigation — otherwise preventDefault leaves sorting dead.
+            if (!container) {
+                return;
+            }
+            e.preventDefault();
             fetchAndSwap(sortLink.href, false, container);
             return;
         }

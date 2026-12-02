@@ -56,6 +56,8 @@ Route::prefix('purchasing')->name('purchasing.')->middleware('role_or_permission
     Route::get('receipt-notes', [ReceiptNoteController::class, 'index'])->name('receipt-notes.index');
     Route::get('receipt-notes/create', [ReceiptNoteController::class, 'create'])->name('receipt-notes.create');
     Route::post('receipt-notes', [ReceiptNoteController::class, 'store'])->name('receipt-notes.store');
+    Route::post('receipt-notes/types/quick-store', [ReceiptNoteController::class, 'quickStoreType'])->name('receipt-notes.types.quick-store');
+    Route::post('receipt-notes/party-types/quick-store', [ReceiptNoteController::class, 'quickStorePartyType'])->name('receipt-notes.party-types.quick-store');
     Route::get('receipt-notes/purchase-order/{order}/items', [ReceiptNoteController::class, 'purchaseOrderItems'])->name('receipt-notes.po-items');
     Route::get('receipt-notes/{receiptNote}/preview', [ReceiptNoteController::class, 'preview'])->name('receipt-notes.preview');
     Route::get('receipt-notes/{receiptNote}/export/{format}', [ReceiptNoteController::class, 'export'])->name('receipt-notes.export');

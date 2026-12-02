@@ -67,10 +67,12 @@
 
         {{-- Submenu (Expanded Only) --}}
         <div x-show="open && !$root.sidebarCollapsed" x-cloak class="space-y-0.5">
-            <a href="{{ route('reports.quotations') }}" class="{{ $itemClass }} {{ $linkClass(['reports.quotations']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Quotation Register</span></a>
+            <a href="{{ route('reports.purchase-register') }}" class="{{ $itemClass }} {{ $linkClass(['reports.purchase-register', 'reports.purchase-orders']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Purchase Register</span></a>
             <a href="{{ route('reports.sales') }}" class="{{ $itemClass }} {{ $linkClass(['reports.sales']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Sales Register</span></a>
-            <a href="{{ route('reports.purchase-orders') }}" class="{{ $itemClass }} {{ $linkClass(['reports.purchase-orders']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Purchase Order Register</span></a>
-            <a href="{{ route('reports.purchase-register') }}" class="{{ $itemClass }} {{ $linkClass(['reports.purchase-register']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Purchase Register</span></a>
+            <a href="{{ route('reports.quotations') }}" class="{{ $itemClass }} {{ $linkClass(['reports.quotations']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Quotation Register</span></a>
+            <a href="{{ route('books.tally.vouchers.index', ['voucher_type' => 'journal']) }}" class="{{ $itemClass }} {{ request()->routeIs('books.tally.vouchers.*') && request('voucher_type') === 'journal' ? 'bg-indigo-600/90 text-white shadow-lg shadow-indigo-900/30' : 'text-slate-400 hover:bg-slate-800/80 hover:text-white' }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Journal</span></a>
+            <a href="{{ route('books.tally.vouchers.index', ['voucher_type' => 'contra']) }}" class="{{ $itemClass }} {{ request()->routeIs('books.tally.vouchers.*') && request('voucher_type') === 'contra' ? 'bg-indigo-600/90 text-white shadow-lg shadow-indigo-900/30' : 'text-slate-400 hover:bg-slate-800/80 hover:text-white' }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Contra</span></a>
+            <a href="{{ route('purchasing.receipt-notes.index') }}" class="{{ $itemClass }} {{ $linkClass(['purchasing.receipt-notes.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Receipt Note</span></a>
             <a href="{{ route('reports.payments') }}" class="{{ $itemClass }} {{ $linkClass(['reports.payments']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Payments Report</span></a>
             <a href="{{ route('reports.delivery') }}" class="{{ $itemClass }} {{ $linkClass(['reports.delivery']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Delivery Report</span></a>
             <a href="{{ route('reports.pending-orders') }}" class="{{ $itemClass }} {{ $linkClass(['reports.pending-orders']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Pending Orders</span></a>

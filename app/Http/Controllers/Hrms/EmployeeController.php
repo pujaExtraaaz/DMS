@@ -109,6 +109,7 @@ class EmployeeController extends Controller
             'users' => User::orderBy('name')->get(),
             'returnTo' => $request->query('return_to', old('return_to')),
             'returnUrl' => $request->query('return_url', old('return_url')),
+            'invoiceId' => $request->query('invoice_id', old('invoice_id')),
         ]);
     }
 
@@ -122,18 +123,27 @@ class EmployeeController extends Controller
             }
         }
 
-        if (!empty($data['is_salesperson']) && empty($data['user_id'])) {
-            $user = $this->findOrCreateSalespersonUser($data);
-            $data['user_id'] = $user->id;
-        }
+        $data = $this->ensureSalespersonUserLinkage($data);
 
         $employee = Employee::create($data);
         $this->storeEmployeeFiles($request, $employee);
         $this->auditLogService->record($employee, 'created');
 
         $returnTo = $request->input('return_to');
-        if ($returnTo === 'invoices.create' || $returnTo === 'sales.invoices.create') {
+        if (in_array($returnTo, ['invoices.create', 'sales.invoices.create', 'invoices.edit', 'sales.invoices.edit'], true)) {
             $salespersonUserId = $employee->user_id;
+            $invoiceId = $request->input('invoice_id');
+            if (in_array($returnTo, ['invoices.edit', 'sales.invoices.edit'], true) && filled($invoiceId)) {
+                return redirect()->route('invoices.edit', [
+                    'invoice' => $invoiceId,
+                    'salesperson_id' => $salespersonUserId,
+                    'new_salesperson_id' => $salespersonUserId,
+                    'returned_from' => 'salesperson_create',
+                ])
+                    ->with('status', "Salesperson '{$employee->name}' created successfully. Continue with the tax invoice.")
+                    ->with('success', "Salesperson '{$employee->name}' created successfully.");
+            }
+
             return redirect()->route('invoices.create', [
                 'salesperson_id' => $salespersonUserId,
                 'new_salesperson_id' => $salespersonUserId,
@@ -166,11 +176,50 @@ class EmployeeController extends Controller
         return $this->flashSuccess('Employee created.', 'hrms.employees.index');
     }
 
+    /**
+     * When an employee is marked salesperson, always ensure a linked User exists
+     * with the salesperson role so they appear on tax invoice dropdowns.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function ensureSalespersonUserLinkage(array $data, ?Employee $employee = null): array
+    {
+        if (empty($data['is_salesperson'])) {
+            return $data;
+        }
+
+        $userId = $data['user_id'] ?? $employee?->user_id;
+        if (! empty($userId)) {
+            $user = User::find($userId);
+            if ($user) {
+                \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'salesperson', 'guard_name' => 'web']);
+                if (! $user->hasRole('salesperson')) {
+                    $user->assignRole('salesperson');
+                }
+                $data['user_id'] = $user->id;
+
+                return $data;
+            }
+        }
+
+        $user = $this->findOrCreateSalespersonUser(array_merge([
+            'name' => $data['name'] ?? $employee?->name,
+            'email' => $data['email'] ?? $employee?->email,
+            'phone' => $data['phone'] ?? $employee?->phone,
+            'company_id' => $data['company_id'] ?? $employee?->company_id,
+            'branch_id' => $data['branch_id'] ?? $employee?->branch_id,
+        ], $data));
+        $data['user_id'] = $user->id;
+
+        return $data;
+    }
+
     public function findOrCreateSalespersonUser(array $data): User
     {
         \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'salesperson', 'guard_name' => 'web']);
 
-        $email = !empty($data['email']) ? trim($data['email']) : null;
+        $email = ! empty($data['email']) ? trim((string) $data['email']) : null;
         $user = null;
         if ($email) {
             $user = User::where('email', $email)->first();
@@ -179,10 +228,10 @@ class EmployeeController extends Controller
         if (! $user) {
             $companyId = $data['company_id'] ?? auth()->user()?->company_id ?? Company::defaultCompanyId() ?? 1;
             $branchId = $data['branch_id'] ?? auth()->user()?->branch_id;
-            $generatedEmail = $email ?: \Illuminate\Support\Str::slug($data['name']).'.'.time().'@salesperson.local';
+            $generatedEmail = $email ?: \Illuminate\Support\Str::slug((string) ($data['name'] ?? 'salesperson')).'.'.time().'@salesperson.local';
 
             $user = User::create([
-                'name' => $data['name'],
+                'name' => $data['name'] ?? 'Salesperson',
                 'email' => $generatedEmail,
                 'password' => bcrypt(\Illuminate\Support\Str::random(16)),
                 'company_id' => $companyId,
@@ -196,6 +245,30 @@ class EmployeeController extends Controller
         }
 
         return $user;
+    }
+
+    /**
+     * Backfill linked users for salesperson employees that were saved without a user.
+     */
+    public static function syncMissingSalespersonUsers(): void
+    {
+        $controller = app(self::class);
+
+        Employee::query()
+            ->where('is_salesperson', true)
+            ->whereNull('user_id')
+            ->whereIn('status', ['active', 'on_leave'])
+            ->orderBy('id')
+            ->each(function (Employee $employee) use ($controller) {
+                $user = $controller->findOrCreateSalespersonUser([
+                    'name' => $employee->name,
+                    'email' => $employee->email,
+                    'phone' => $employee->phone,
+                    'company_id' => $employee->company_id,
+                    'branch_id' => $employee->branch_id,
+                ]);
+                $employee->forceFill(['user_id' => $user->id])->save();
+            });
     }
 
     protected function safeInternalReturnUrl(mixed $url): ?string
@@ -264,7 +337,8 @@ class EmployeeController extends Controller
 
     public function update(Request $request, Employee $employee): RedirectResponse
     {
-        $employee->update($this->validated($request, $employee));
+        $data = $this->ensureSalespersonUserLinkage($this->validated($request, $employee), $employee);
+        $employee->update($data);
         $this->storeEmployeeFiles($request, $employee);
         $this->auditLogService->record($employee, 'updated');
 
