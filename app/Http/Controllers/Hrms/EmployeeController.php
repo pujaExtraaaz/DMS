@@ -130,6 +130,15 @@ class EmployeeController extends Controller
         $this->auditLogService->record($employee, 'created');
 
         $returnTo = $request->input('return_to');
+        if (in_array($returnTo, ['expense-claims.create', 'hrms.expense-claims.create'], true)) {
+            return redirect()->route('hrms.expense-claims.create', [
+                'employee_id' => $employee->id,
+                'returned_from' => 'employee_create',
+            ])
+                ->with('status', "Employee '{$employee->name}' created. Continue with the expense claim.")
+                ->with('success', "Employee '{$employee->name}' created. Continue with the expense claim.");
+        }
+
         if (in_array($returnTo, ['invoices.create', 'sales.invoices.create', 'invoices.edit', 'sales.invoices.edit'], true)) {
             $salespersonUserId = $employee->user_id;
             $invoiceId = $request->input('invoice_id');
@@ -156,8 +165,23 @@ class EmployeeController extends Controller
         $returnUrl = $this->safeInternalReturnUrl($request->input('return_url'));
         if ($returnUrl) {
             $separator = str_contains($returnUrl, '?') ? '&' : '?';
-            $salespersonUserId = $employee->user_id;
             $queryParams = [];
+
+            if (str_contains($returnUrl, 'expense-claims')) {
+                if (! str_contains($returnUrl, 'employee_id=')) {
+                    $queryParams[] = 'employee_id='.$employee->id;
+                }
+                if (! str_contains($returnUrl, 'returned_from=')) {
+                    $queryParams[] = 'returned_from=employee_create';
+                }
+                $target = ! empty($queryParams) ? $returnUrl.$separator.implode('&', $queryParams) : $returnUrl;
+
+                return redirect()->to($target)
+                    ->with('status', "Employee '{$employee->name}' created. Continue with the expense claim.")
+                    ->with('success', "Employee '{$employee->name}' created. Continue with the expense claim.");
+            }
+
+            $salespersonUserId = $employee->user_id;
             if (! str_contains($returnUrl, 'salesperson_id=')) {
                 $queryParams[] = 'salesperson_id='.$salespersonUserId;
             }
@@ -168,6 +192,7 @@ class EmployeeController extends Controller
                 $queryParams[] = 'returned_from=salesperson_create';
             }
             $target = ! empty($queryParams) ? $returnUrl.$separator.implode('&', $queryParams) : $returnUrl;
+
             return redirect()->to($target)
                 ->with('status', "Salesperson '{$employee->name}' created successfully. Continue with the tax invoice.")
                 ->with('success', "Salesperson '{$employee->name}' created successfully.");

@@ -54,6 +54,17 @@
                         </td>
                         <td class="px-3 py-2">
                             <span class="font-medium text-slate-800">{{ $item->claim_type }}</span>
+                            @if($item->is_travel_related)
+                                <div class="mt-0.5 text-[11px] text-indigo-700">
+                                    Travel · {{ $item->travel_mode ?: '—' }}
+                                    @if($item->travel_from_to)
+                                        · {{ $item->travel_from_to }}
+                                    @endif
+                                    @if($item->visits_count ?? $item->visits?->count())
+                                        · {{ $item->visits_count ?? $item->visits->count() }} visit(s)
+                                    @endif
+                                </div>
+                            @endif
                             @if($item->description)
                                 <div class="text-xs text-slate-500 truncate max-w-xs" title="{{ $item->description }}">{{ $item->description }}</div>
                             @endif
