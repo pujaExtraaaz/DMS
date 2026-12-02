@@ -379,6 +379,29 @@
                     <dt class="text-xs font-semibold text-slate-500 tracking-wider">Sales Manager</dt>
                     <dd class="mt-0.5 font-medium text-slate-900">{{ $customer->salesManager?->name ?: '—' }}</dd>
                 </div>
+                <div class="sm:col-span-2 pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                        <dt class="text-xs font-semibold text-slate-500 tracking-wider">Opening Balance</dt>
+                        <dd class="mt-0.5 font-mono font-semibold text-slate-900">
+                            @if((float) ($customer->opening_balance ?? 0) > 0)
+                                ₹{{ number_format((float) $customer->opening_balance, 2) }}
+                                <span class="ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold {{ $customer->openingBalanceIndicator() === 'Cr' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800' }}">
+                                    {{ $customer->openingBalanceIndicator() }}
+                                </span>
+                            @else
+                                ₹0.00
+                            @endif
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs font-semibold text-slate-500 tracking-wider">Opening Balance Date</dt>
+                        <dd class="mt-0.5 font-medium text-slate-900">{{ $customer->opening_balance_date?->format('d M Y') ?: '—' }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs font-semibold text-slate-500 tracking-wider">Opening Remarks</dt>
+                        <dd class="mt-0.5 text-xs text-slate-700">{{ $customer->opening_balance_remarks ?: '—' }}</dd>
+                    </div>
+                </div>
             </dl>
         </x-ui.card>
     </div>

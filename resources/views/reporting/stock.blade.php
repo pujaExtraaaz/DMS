@@ -23,6 +23,7 @@
     :show-category="true"
     :show-product="true"
     :show-low-stock="true"
+    :show-include-archived="true"
     :warehouses="$warehouses"
     :brands="$brands"
     :categories="$categories"

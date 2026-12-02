@@ -758,6 +758,17 @@
         </div>
     </x-ui.card>
 
+    <x-ui.card>
+        <div>
+            <label for="purchase_invoice_notes" class="block text-xs font-medium text-slate-700 mb-1">Remarks</label>
+            <textarea id="purchase_invoice_notes"
+                      name="notes"
+                      rows="3"
+                      placeholder="Enter purchase invoice remarks..."
+                      class="w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500">{{ old('notes') }}</textarea>
+        </div>
+    </x-ui.card>
+
     <div class="flex items-center gap-3 pt-2 border-t border-slate-200">
         <button type="button"
                 @click="submitForm('draft')"
@@ -1551,6 +1562,7 @@ function purchaseInvoiceForm(products, initialOrder, initialOrders, odAccounts, 
                 dispatchedThrough: getVal('dispatched_through'),
                 vehicleNumber: getVal('vehicle_number'),
                 freightNotes: getVal('freight_notes'),
+                notes: getVal('notes'),
                 items: this.items.map(it => ({ ...it })),
                 targetRow: targetRow ?? 0,
             };
@@ -1650,6 +1662,7 @@ function purchaseInvoiceForm(products, initialOrder, initialOrders, odAccounts, 
             setField('dispatched_through', draft.dispatchedThrough || draft.courierName);
             setField('vehicle_number', draft.vehicleNumber);
             setField('freight_notes', draft.freightNotes);
+            setField('notes', draft.notes);
 
             if (Array.isArray(draft.items) && draft.items.length) {
                 this.items = draft.items.map((it, idx) => ({

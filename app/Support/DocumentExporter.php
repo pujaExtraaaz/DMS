@@ -666,6 +666,7 @@ class DocumentExporter
             'Courier Name' => $invoice->dispatched_through ?? '—',
             'Motor Vehicle No.' => $invoice->vehicle_number ?? '—',
             'Status' => ucfirst($invoice->status),
+            'Remarks' => $invoice->notes ?: '—',
             'Billing Address' => preg_replace('/\s+/', ' ', trim($invoice->billing_address ?: ($invoice->supplier?->address ?: '—'))),
             'Delivery Address' => preg_replace('/\s+/', ' ', trim($invoice->shipping_address ?: ($invoice->billing_address ?: ($invoice->supplier?->address ?: '—')))),
         ];

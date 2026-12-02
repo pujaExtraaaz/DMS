@@ -233,6 +233,7 @@ class PurchaseInvoiceController extends Controller
             'payment_order_date' => 'nullable|date',
             'supplier_invoice_number' => 'nullable|string|max:100',
             'notes' => 'nullable|string',
+            'remarks' => 'nullable|string',
             'price_type' => 'nullable|in:exclusive,inclusive',
             'round_off' => 'nullable|numeric|between:-500,500',
             'freight_charge' => 'nullable|numeric|min:0',
@@ -346,6 +347,10 @@ class PurchaseInvoiceController extends Controller
 
         $saveMode = $validated['save_mode'] ?? 'open';
         unset($validated['save_mode']);
+        if (! array_key_exists('notes', $validated) && array_key_exists('remarks', $validated)) {
+            $validated['notes'] = $validated['remarks'];
+        }
+        unset($validated['remarks']);
 
         $invoice = DB::transaction(function () use ($validated, $request, $saveMode) {
             $invoice = $this->service->createInvoice($validated, $request->user());
@@ -678,6 +683,7 @@ class PurchaseInvoiceController extends Controller
             'payment_order_date' => 'nullable|date',
             'supplier_invoice_number' => 'nullable|string|max:100',
             'notes' => 'nullable|string',
+            'remarks' => 'nullable|string',
             'price_type' => 'nullable|in:exclusive,inclusive',
             'round_off' => 'nullable|numeric|between:-500,500',
             'freight_charge' => 'nullable|numeric|min:0',
@@ -790,6 +796,10 @@ class PurchaseInvoiceController extends Controller
 
         $saveMode = $validated['save_mode'] ?? 'open';
         unset($validated['save_mode']);
+        if (! array_key_exists('notes', $validated) && array_key_exists('remarks', $validated)) {
+            $validated['notes'] = $validated['remarks'];
+        }
+        unset($validated['remarks']);
 
         try {
             $updatedInvoice = DB::transaction(function () use ($invoice, $validated, $request, $saveMode) {

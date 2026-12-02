@@ -2,6 +2,7 @@
 
 namespace App\Domains\Purchasing\Models;
 
+use App\Domains\Banking\Models\OdAccount;
 use App\Domains\Master\Models\Customer;
 use App\Domains\Organization\Models\Company;
 use App\Models\User;
@@ -21,6 +22,11 @@ class SupplierPayment extends Model
         'payment_date',
         'amount',
         'method',
+        'od_account_id',
+        'bank_account_no',
+        'bank_name',
+        'cheque_number',
+        'cheque_date',
         'reference_no',
         'status',
         'notes',
@@ -31,6 +37,7 @@ class SupplierPayment extends Model
     {
         return [
             'payment_date' => 'date',
+            'cheque_date' => 'date',
             'amount' => 'decimal:2',
         ];
     }
@@ -53,5 +60,26 @@ class SupplierPayment extends Model
     public function recorder(): BelongsTo
     {
         return $this->belongsTo(User::class, 'recorded_by');
+    }
+
+    public function odAccount(): BelongsTo
+    {
+        return $this->belongsTo(OdAccount::class, 'od_account_id');
+    }
+
+    public function getBankAccountLabelAttribute(): ?string
+    {
+        if (blank($this->bank_account_no) && blank($this->bank_name)) {
+            return null;
+        }
+
+        $accNo = trim((string) $this->bank_account_no);
+        $masked = $accNo !== '' && strlen($accNo) > 4
+            ? str_repeat('•', max(4, strlen($accNo) - 4)) . substr($accNo, -4)
+            : $accNo;
+
+        $bankName = trim((string) ($this->bank_name ?: $this->odAccount?->bank_name ?: 'Bank Account'));
+
+        return $masked !== '' ? "{$bankName} — {$masked}" : $bankName;
     }
 }

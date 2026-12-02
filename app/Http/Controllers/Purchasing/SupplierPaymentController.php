@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Purchasing;
 
+use App\Domains\Banking\Models\OdAccount;
 use App\Domains\Master\Models\Customer;
+use App\Domains\Organization\Models\Company;
 use App\Domains\Organization\Services\FinancialYearService;
 use App\Domains\Purchasing\Models\PurchaseInvoice;
 use App\Domains\Purchasing\Models\SupplierPayment;
@@ -11,6 +13,8 @@ use App\Http\Controllers\Controller;
 use App\Support\Traits\SortableAndSearchable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use InvalidArgumentException;
 
@@ -72,6 +76,12 @@ class SupplierPaymentController extends Controller
 
     public function create(Request $request): View
     {
+        $companyId = $request->user()?->company_id;
+        if (! $companyId && $request->filled('supplier_id')) {
+            $companyId = Customer::query()->whereKey($request->integer('supplier_id'))->value('company_id');
+        }
+        $companyId = $companyId ?: Company::defaultCompanyId();
+
         return view('purchasing.supplier-payments.form', [
             'item' => new SupplierPayment([
                 'payment_date' => now()->toDateString(),
@@ -85,6 +95,8 @@ class SupplierPaymentController extends Controller
                 ->orderByDesc('invoice_date')
                 ->limit(200)
                 ->get(),
+            'bankAccounts' => $this->resolveCompanyBankAccounts($companyId ? (int) $companyId : null),
+            'bankSetupUrl' => route('organization.company-profile'),
         ]);
     }
 
@@ -94,13 +106,71 @@ class SupplierPaymentController extends Controller
             'supplier_id' => 'required|exists:customers,id',
             'purchase_invoice_id' => 'nullable|exists:purchase_invoices,id',
             'payment_date' => 'required|date',
-            'amount' => 'required|numeric|min:0.01',
+            'amount' => 'required|numeric|gt:0',
             'method' => 'required|in:cash,upi,bank,cheque,other',
-            'reference_no' => 'nullable|string|max:80',
+            'bank_account_no' => 'required_if:method,bank,cheque|nullable|string|max:64',
+            'reference_no' => 'required_if:method,bank,upi|nullable|string|max:80',
+            'cheque_number' => 'required_if:method,cheque|nullable|string|max:50',
+            'cheque_date' => 'required_if:method,cheque|nullable|date',
             'notes' => 'nullable|string',
+        ], [
+            'amount.gt' => 'Payment amount must be greater than zero.',
+            'bank_account_no.required_if' => 'Please select a company bank account for this payment method.',
+            'reference_no.required_if' => 'Transaction Reference / UTR Number is required for Bank and UPI payments.',
+            'cheque_number.required_if' => 'Cheque Number is required for Cheque payments.',
+            'cheque_date.required_if' => 'Cheque Date is required for Cheque payments.',
         ]);
 
-        $validated['company_id'] = Customer::query()->whereKey($validated['supplier_id'])->value('company_id');
+        $supplierCompanyId = Customer::query()->whereKey($validated['supplier_id'])->value('company_id');
+        $userCompanyId = $request->user()?->company_id;
+
+        if ($userCompanyId && $supplierCompanyId && (int) $userCompanyId !== (int) $supplierCompanyId) {
+            throw ValidationException::withMessages([
+                'supplier_id' => 'Selected supplier belongs to a different company.',
+            ]);
+        }
+
+        $companyId = $supplierCompanyId ?: ($userCompanyId ?: Company::defaultCompanyId());
+        $validated['company_id'] = $companyId;
+
+        $method = $validated['method'];
+        $requiresOrHasBank = in_array($method, ['bank', 'cheque'], true)
+            || ($method === 'upi' && filled($validated['bank_account_no'] ?? null));
+
+        if ($requiresOrHasBank) {
+            $selectedAccNo = trim((string) ($validated['bank_account_no'] ?? ''));
+            $matched = $this->resolveCompanyBankAccounts($companyId ? (int) $companyId : null)
+                ->firstWhere('account_number', $selectedAccNo);
+
+            if (! $matched) {
+                throw ValidationException::withMessages([
+                    'bank_account_no' => 'Selected bank account is invalid or inactive for this company.',
+                ]);
+            }
+
+            $validated['od_account_id'] = $matched['od_account_id'];
+            $validated['bank_account_no'] = $matched['account_number'];
+            $validated['bank_name'] = $matched['bank_name'];
+        } else {
+            $validated['od_account_id'] = null;
+            $validated['bank_account_no'] = null;
+            $validated['bank_name'] = null;
+        }
+
+        if ($method === 'cheque') {
+            $validated['cheque_number'] = trim((string) ($validated['cheque_number'] ?? ''));
+            $validated['reference_no'] = null;
+        } elseif ($method === 'cash') {
+            $validated['cheque_number'] = null;
+            $validated['cheque_date'] = null;
+            $validated['reference_no'] = null;
+        } else {
+            $validated['cheque_number'] = null;
+            $validated['cheque_date'] = null;
+            $validated['reference_no'] = filled($validated['reference_no'] ?? null)
+                ? trim((string) $validated['reference_no'])
+                : null;
+        }
 
         try {
             $payment = $this->supplierPaymentService->create($validated, $request->user());
@@ -109,6 +179,69 @@ class SupplierPaymentController extends Controller
         }
 
         return $this->flashSuccess('Supplier payment recorded.', 'purchasing.supplier-payments.show', ['supplierPayment' => $payment]);
+    }
+
+    /**
+     * Active company bank accounts formatted for supplier payment selection.
+     */
+    protected function resolveCompanyBankAccounts(?int $companyId): Collection
+    {
+        if (! $companyId) {
+            return collect();
+        }
+
+        $company = Company::query()->with('odAccounts')->find($companyId);
+        if (! $company) {
+            return collect();
+        }
+
+        $odByAcc = $company->odAccounts->keyBy('account_number');
+
+        $accounts = $company->getCompanyBankAccounts()
+            ->filter(function (array $acc) use ($odByAcc) {
+                $od = $odByAcc->get($acc['account_number']);
+
+                return ! $od || strtolower((string) $od->status) === 'active';
+            })
+            ->map(function (array $acc) use ($odByAcc, $company) {
+                $od = $odByAcc->get($acc['account_number']);
+
+                return [
+                    'account_number' => $acc['account_number'],
+                    'bank_name' => $acc['bank_name'],
+                    'account_holder_name' => $company->name,
+                    'masked_account' => $acc['masked_account'],
+                    'upi_id' => $acc['upi_id'] ?? '',
+                    'od_account_id' => $od?->id,
+                    'label' => "{$acc['bank_name']} · {$company->name} · {$acc['masked_account']}",
+                ];
+            });
+
+        $existingNumbers = $accounts->pluck('account_number')->all();
+
+        $extraOd = $company->odAccounts
+            ->filter(fn (OdAccount $od) => strtolower((string) $od->status) === 'active'
+                && filled($od->account_number)
+                && ! in_array($od->account_number, $existingNumbers, true))
+            ->map(function (OdAccount $od) use ($company) {
+                $accNo = trim((string) $od->account_number);
+                $masked = strlen($accNo) > 4
+                    ? str_repeat('•', max(4, strlen($accNo) - 4)) . substr($accNo, -4)
+                    : $accNo;
+                $bankName = trim((string) ($od->bank_name ?: 'Bank Account'));
+
+                return [
+                    'account_number' => $accNo,
+                    'bank_name' => $bankName,
+                    'account_holder_name' => $company->name,
+                    'masked_account' => $masked,
+                    'upi_id' => '',
+                    'od_account_id' => $od->id,
+                    'label' => "{$bankName} · {$company->name} · {$masked}",
+                ];
+            });
+
+        return $accounts->concat($extraOd)->values();
     }
 
     public function show(SupplierPayment $supplierPayment): View

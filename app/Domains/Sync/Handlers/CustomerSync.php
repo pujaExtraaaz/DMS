@@ -81,6 +81,20 @@ class CustomerSync
         }
 
         $type = $this->booksTypeForCustomer($customer, $party);
+
+        // If Books party exists and party type changed without voucher entries, update ledger group safely
+        if ($party && $party->type !== $type && $party->ledger && $party->ledger->vouchers()->doesntExist()) {
+            $newGroup = \Tally\Models\AccountGroup::query()
+                ->where('company_id', $company->id)
+                ->where('code', $type === 'supplier' ? 'CREDITORS' : 'DEBTORS')
+                ->first();
+            if ($newGroup) {
+                $party->ledger->update(['account_group_id' => $newGroup->id]);
+                $party->update(['type' => $type]);
+                $party->refresh();
+            }
+        }
+
         $saved = $this->parties->save($company, $this->payload($company, $customer, $type, $party), $party);
         SyncLinks::store(self::KEY, $customer, $saved);
     }
@@ -218,9 +232,16 @@ class CustomerSync
         )) ?: null;
         $interestRate = (float) ($customer->interest_rate ?? 0);
 
+        $openingAmount = number_format((float) ($customer->opening_balance ?? 0), 2, '.', '');
+        $openingType = ($customer->opening_balance_type === 'credit')
+            ? \Tally\Accounting\OpeningBalanceType::Credit
+            : \Tally\Accounting\OpeningBalanceType::Debit;
+
         return [
             'type' => $type,
             'name' => $name,
+            'opening_balance' => $openingAmount,
+            'opening_balance_type' => $openingType,
             'code' => $customer->code
                 ? SyncNames::uniqueCode(
                     \Tally\Models\Ledger::query()->where('company_id', $company->id),

@@ -6,7 +6,9 @@ use App\Domains\Catalog\Models\Brand;
 use App\Domains\Catalog\Models\Category;
 use App\Domains\Catalog\Models\SubCategory;
 use App\Domains\Inventory\Models\ProductSerial;
+use App\Domains\Inventory\Services\ProductOpeningStockService;
 use App\Domains\Master\Models\Product;
+use App\Domains\Organization\Models\Warehouse;
 use App\Domains\Master\Models\ProductPriceHistory;
 use App\Domains\Master\Models\ProductType;
 use App\Domains\Master\Models\ProductUom;
@@ -432,6 +434,15 @@ class ProductController extends Controller
                     $this->syncBaseUom($product);
                     $this->syncAlternateUoms($request, $product);
 
+                    if ($request->has('enable_opening_stock') || $request->has('opening_stocks')) {
+                        app(ProductOpeningStockService::class)->sync(
+                            $product->fresh(),
+                            $request->boolean('enable_opening_stock'),
+                            (array) $request->input('opening_stocks', []),
+                            $request->user() ?? auth()->user(),
+                        );
+                    }
+
                     $returnTo = $request->input('return_to');
                     $returnUrl = $this->safeInternalReturnUrl($request->input('return_url'));
                     $targetRow = $request->input('target_row');
@@ -568,7 +579,7 @@ class ProductController extends Controller
             ]);
         }
 
-        $product->load(['brand', 'category', 'subCategory', 'productType', 'baseUom', 'alternateUom']);
+        $product->load(['brand', 'category', 'subCategory', 'productType', 'baseUom', 'alternateUom', 'openingStocks.warehouse', 'openingStocks.uom']);
         $returnUrl = $this->safeInternalReturnUrl($request->query('return_url'));
 
         return view('masters.products.show', compact('product', 'returnUrl'));
@@ -613,6 +624,15 @@ class ProductController extends Controller
                 $product->update($data);
                 $this->syncBaseUom($product->fresh());
                 $this->syncAlternateUoms($request, $product->fresh());
+
+                if ($request->has('enable_opening_stock') || $request->has('opening_stocks')) {
+                    app(ProductOpeningStockService::class)->sync(
+                        $product->fresh(),
+                        $request->boolean('enable_opening_stock'),
+                        (array) $request->input('opening_stocks', []),
+                        $request->user() ?? auth()->user(),
+                    );
+                }
             });
         } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
             return back()->withInput()->withErrors([
@@ -814,6 +834,10 @@ class ProductController extends Controller
             'subCategories' => $subCategories,
             'companies' => $companies,
             'productTypes' => $productTypes,
+            'warehouses' => Warehouse::where('is_active', true)->orderBy('name')->get(['id', 'name', 'code']),
+            'openingStocks' => $item->exists
+                ? $item->openingStocks()->with('warehouse', 'uom')->get()
+                : collect(),
             'taxRates' => TaxRate::query()->where('is_active', true)->orderBy('rate')->get(['id', 'name', 'rate']),
             'priceHistory' => $item->exists
                 ? ProductPriceHistory::query()->where('product_id', $item->id)->orderByDesc('effective_from')->limit(30)->with('uom', 'creator')->get()
@@ -980,6 +1004,16 @@ class ProductController extends Controller
             'sku_not_applicable' => 'nullable|boolean',
             'alternate_uom_not_applicable' => 'nullable|boolean',
             'dimensions_not_applicable' => 'nullable|boolean',
+            'enable_opening_stock' => 'nullable|boolean',
+            'opening_stocks' => 'nullable|array',
+            'opening_stocks.*.warehouse_id' => 'nullable|exists:warehouses,id',
+            'opening_stocks.*.quantity' => 'nullable|numeric|min:0',
+            'opening_stocks.*.unit_cost' => 'nullable|numeric|min:0',
+            'opening_stocks.*.opening_date' => 'nullable|date',
+            'opening_stocks.*.batch_no' => 'nullable|string|max:80',
+            'opening_stocks.*.expiry_date' => 'nullable|date',
+            'opening_stocks.*.serial_numbers' => 'nullable|string',
+            'opening_stocks.*.remarks' => 'nullable|string|max:1000',
             'model' => 'nullable|string|max:100',
             'models' => 'nullable|string|max:100',
             'product_type_id' => 'nullable|exists:product_types,id',
@@ -1121,7 +1155,7 @@ class ProductController extends Controller
 
         $data['product_type_id'] = $productTypeId;
         $data['product_type'] = $productTypeName;
-        unset($data['models'], $data['sku_not_applicable'], $data['alternate_uom_not_applicable'], $data['dimensions_not_applicable']);
+        unset($data['models'], $data['sku_not_applicable'], $data['alternate_uom_not_applicable'], $data['dimensions_not_applicable'], $data['enable_opening_stock'], $data['opening_stocks']);
         $data['apply_discount_on_payable'] = $request->has('apply_discount_on_payable')
             ? $request->boolean('apply_discount_on_payable')
             : ($product?->apply_discount_on_payable ?? false);
