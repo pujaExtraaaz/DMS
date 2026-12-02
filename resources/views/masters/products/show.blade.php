@@ -171,5 +171,40 @@
             </dl>
         </x-ui.card>
     </div>
+
+    <x-ui.card title="Opening Stock">
+        @if($product->openingStocks->isNotEmpty())
+            <div class="overflow-x-auto">
+                <table class="min-w-full text-sm">
+                    <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+                        <tr>
+                            <th class="px-3 py-2 text-left">Warehouse</th>
+                            <th class="px-3 py-2 text-right">Quantity</th>
+                            <th class="px-3 py-2 text-left">Unit</th>
+                            <th class="px-3 py-2 text-right">Rate (₹)</th>
+                            <th class="px-3 py-2 text-right">Total Value (₹)</th>
+                            <th class="px-3 py-2 text-left">As On Date</th>
+                            <th class="px-3 py-2 text-left">Remarks</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @foreach($product->openingStocks as $os)
+                            <tr>
+                                <td class="px-3 py-2 font-medium text-slate-900">{{ $os->warehouse?->name ?? '—' }}</td>
+                                <td class="px-3 py-2 text-right font-mono">{{ number_format((float) $os->quantity, 2) }}</td>
+                                <td class="px-3 py-2">{{ $os->uom?->code ?? $product->baseUom?->code ?? '—' }}</td>
+                                <td class="px-3 py-2 text-right font-mono">₹{{ number_format((float) $os->unit_cost, 2) }}</td>
+                                <td class="px-3 py-2 text-right font-mono font-semibold text-indigo-700">₹{{ number_format((float) $os->total_value, 2) }}</td>
+                                <td class="px-3 py-2">{{ $os->opening_date?->format('d M Y') ?? '—' }}</td>
+                                <td class="px-3 py-2 text-slate-600">{{ $os->remarks ?: '—' }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @else
+            <p class="text-sm text-slate-500">No opening stock recorded for this product.</p>
+        @endif
+    </x-ui.card>
 </div>
 @endsection

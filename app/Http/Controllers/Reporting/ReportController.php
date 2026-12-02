@@ -253,8 +253,17 @@ class ReportController extends Controller
             \App\Support\StockLevelsFromBooks::sync();
         }
 
+        $includeArchived = $request->boolean('include_archived');
+
         $query = StockLevel::query()
-            ->with(['product.brand', 'product.category', 'uom', 'warehouse'])
+            ->with(['product.brand', 'product.category', 'product.baseUom', 'uom', 'warehouse'])
+            ->whereHas('product', fn ($p) => $p->whereNull('deleted_at'))
+            ->unless($includeArchived, function ($q) {
+                $q->whereIn('stock_levels.warehouse_id', Warehouse::query()
+                    ->whereNull('deleted_at')
+                    ->where('is_active', true)
+                    ->select('id'));
+            })
             ->when($request->boolean('low_only'), fn ($q) => $q->where('quantity', '<', 10))
             ->when($request->filled('warehouse_id'), fn ($q) => $q->where('warehouse_id', $request->warehouse_id))
             ->when($request->filled('product_id'), fn ($q) => $q->where('product_id', $request->product_id))
@@ -297,10 +306,38 @@ class ReportController extends Controller
             'asc'
         );
 
-        $stockLevels = $query->get();
+        $stockLevels = $query->get()
+            ->groupBy(fn (StockLevel $l) => $l->product_id.'_'.($l->warehouse_id ?? 0))
+            ->map(function ($group) {
+                /** @var StockLevel $first */
+                $first = $group->first();
+                if ($group->count() === 1) {
+                    return $first;
+                }
+
+                $conversionService = app(\App\Domains\Master\Services\UomConversionService::class);
+                $baseUom = $first->product?->baseUom;
+                $totalQty = 0.0;
+                foreach ($group as $row) {
+                    $qty = (float) $row->quantity;
+                    if ($baseUom && $row->uom_id && (int) $row->uom_id !== (int) $baseUom->id && $first->product) {
+                        $qty *= $conversionService->getConversionFactor($first->product, $row->uom);
+                    }
+                    $totalQty += $qty;
+                }
+
+                $cloned = clone $first;
+                $cloned->quantity = $totalQty;
+                if ($baseUom) {
+                    $cloned->setRelation('uom', $baseUom);
+                }
+
+                return $cloned;
+            })
+            ->values();
 
         $export = strtolower((string) $request->input('export'));
-        if (in_array($export, ['csv', 'pdf'], true)) {
+        if (in_array($export, ['csv', 'pdf', 'excel', 'xlsx'], true)) {
             $headers = ['Product', 'Brand', 'Category', 'Warehouse', 'UOM', 'Quantity'];
             $rows = $stockLevels->map(fn ($l) => [
                 $l->product?->name,
@@ -310,11 +347,16 @@ class ReportController extends Controller
                 $l->uom?->code,
                 (float) $l->quantity,
             ])->all();
-            $filename = 'stock-'.now()->format('Ymd-His').'.'.$export;
+            $filename = 'stock-'.now()->format('Ymd-His').'.'.($export === 'excel' ? 'xlsx' : $export);
 
-            return $export === 'csv'
-                ? ReportExporter::csv($filename, $headers, $rows)
-                : ReportExporter::pdf($filename, 'Stock Report', $headers, $rows, ['Generated' => now()->format('d M Y H:i')]);
+            if ($export === 'csv') {
+                return ReportExporter::csv($filename, $headers, $rows);
+            }
+            if ($export === 'pdf') {
+                return ReportExporter::pdf($filename, 'Stock Report', $headers, $rows, ['Generated' => now()->format('d M Y H:i')]);
+            }
+
+            return \App\Support\DocumentExporter::exportExcel($filename, 'Stock Report', $headers, $rows, ['Generated' => now()->format('d M Y H:i')]);
         }
 
         return view('reporting.stock', array_merge(compact('stockLevels', 'sort', 'direction'), [
@@ -577,11 +619,16 @@ class ReportController extends Controller
                 ->get();
 
             foreach ($otherPayables as $sp) {
-                $txDate = $sp->created_at->toDateString();
+                $isOpening = in_array($sp->type, ['opening_balance', 'opening_balance_reversal'], true);
+                $txDate = $isOpening
+                    ? ($customer->opening_balance_date?->toDateString() ?? $sp->created_at->toDateString())
+                    : $sp->created_at->toDateString();
                 $voucherType = match ($sp->type) {
                     'payment' => 'Payment',
                     'debit_note' => 'Debit Note',
                     'credit_note' => 'Credit Note',
+                    'opening_balance' => 'Opening Balance',
+                    'opening_balance_reversal' => 'Opening Balance Reversal',
                     default => ucfirst(str_replace('_', ' ', $sp->type)),
                 };
                 $debit = (float) ($sp->debit > 0 ? $sp->debit : 0);
@@ -594,12 +641,13 @@ class ReportController extends Controller
                 $rawEntries->push([
                     'id' => 'sp_'.$sp->id,
                     'sort_date' => $txDate,
-                    'date' => $sp->created_at,
-                    'voucher_number' => $sp->notes ?: "SP-{$sp->id}",
+                    'date' => $isOpening ? ($customer->opening_balance_date ?? $sp->created_at) : $sp->created_at,
+                    'voucher_number' => $isOpening ? ('OP-BAL-'.$customer->id) : ($sp->notes ?: "SP-{$sp->id}"),
                     'particulars' => $sp->notes ?: $voucherType,
                     'voucher_type' => $voucherType,
                     'debit' => $debit,
                     'credit' => $credit,
+                    'is_opening' => $isOpening,
                 ]);
             }
 
@@ -610,8 +658,10 @@ class ReportController extends Controller
                 ->get();
 
             foreach ($outstanding as $ol) {
+                $isOpening = in_array($ol->type, ['opening_balance', 'opening_balance_reversal'], true);
                 $ref = $ol->reference;
                 $txDate = match (true) {
+                    $isOpening => $customer->opening_balance_date?->toDateString() ?? $ol->created_at->toDateString(),
                     $ref instanceof Invoice => $ref->invoice_date?->toDateString() ?? $ol->created_at->toDateString(),
                     $ref instanceof Payment => $ref->paid_at?->toDateString() ?? $ol->created_at->toDateString(),
                     $ref instanceof \App\Domains\Payment\Models\CreditNote => $ref->credit_note_date?->toDateString() ?? $ol->created_at->toDateString(),
@@ -619,6 +669,7 @@ class ReportController extends Controller
                 };
 
                 $voucherNo = match (true) {
+                    $isOpening => 'OP-BAL-'.$customer->id,
                     $ref instanceof Invoice => $ref->invoice_no ?? $ref->invoice_number ?? "INV-{$ref->id}",
                     $ref instanceof Payment => $ref->payment_no ?? "PAY-{$ref->id}",
                     $ref instanceof \App\Domains\Payment\Models\CreditNote => $ref->credit_note_no ?? "CN-{$ref->id}",
@@ -631,18 +682,21 @@ class ReportController extends Controller
                     'credit_note' => 'Credit Note',
                     'settlement' => 'Settlement',
                     'adjustment' => 'Adjustment',
+                    'opening_balance' => 'Opening Balance',
+                    'opening_balance_reversal' => 'Opening Balance Reversal',
                     default => ucfirst(str_replace('_', ' ', $ol->type)),
                 };
 
                 $rawEntries->push([
                     'id' => 'ol_'.$ol->id,
                     'sort_date' => $txDate,
-                    'date' => $ref?->invoice_date ?? $ref?->paid_at ?? $ref?->credit_note_date ?? $ol->created_at,
+                    'date' => $isOpening ? ($customer->opening_balance_date ?? $ol->created_at) : ($ref?->invoice_date ?? $ref?->paid_at ?? $ref?->credit_note_date ?? $ol->created_at),
                     'voucher_number' => $voucherNo,
                     'particulars' => $ol->notes ?: "{$voucherType} {$voucherNo}",
                     'voucher_type' => $voucherType,
                     'debit' => (float) $ol->debit,
                     'credit' => (float) $ol->credit,
+                    'is_opening' => $isOpening,
                 ]);
             }
 
@@ -653,8 +707,8 @@ class ReportController extends Controller
                 || $customer->party_type === 'supplier'
                 || ($customer->isSupplier() && ! $customer->isCustomerParty());
 
-            $priorEntries = $rawEntries->filter(fn ($t) => $t['sort_date'] < $dateFrom);
-            $periodEntries = $rawEntries->filter(fn ($t) => $t['sort_date'] >= $dateFrom && $t['sort_date'] <= $dateTo);
+            $priorEntries = $rawEntries->filter(fn ($t) => $t['sort_date'] < $dateFrom || (! empty($t['is_opening']) && $t['sort_date'] <= $dateTo));
+            $periodEntries = $rawEntries->filter(fn ($t) => empty($t['is_opening']) && $t['sort_date'] >= $dateFrom && $t['sort_date'] <= $dateTo);
 
             $opening = (float) $priorEntries->sum(fn ($t) => $isSupplier ? ($t['credit'] - $t['debit']) : ($t['debit'] - $t['credit']));
             $runningBalance = $opening;
@@ -867,7 +921,7 @@ class ReportController extends Controller
                 optional($m->created_at)->format('Y-m-d H:i'),
                 $m->product?->name,
                 $m->warehouse?->name,
-                $m->type,
+                $m->type === 'opening' ? 'Opening Stock' : $m->type,
                 number_format((float) $m->quantity, 3, '.', ''),
                 number_format((float) $m->balance_after, 3, '.', ''),
                 $m->notes,

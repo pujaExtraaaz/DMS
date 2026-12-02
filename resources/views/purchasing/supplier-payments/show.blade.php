@@ -17,7 +17,16 @@
         <div class="flex justify-between md:block"><dt class="text-gray-500">Supplier</dt><dd class="font-medium">{{ $item->supplier?->name }}</dd></div>
         <div class="flex justify-between md:block"><dt class="text-gray-500">Purchase Invoice</dt><dd class="font-medium">{{ $item->purchaseInvoice?->invoice_no ?? '—' }}</dd></div>
         <div class="flex justify-between md:block"><dt class="text-gray-500">Amount</dt><dd class="font-semibold">₹{{ number_format($item->amount, 2) }}</dd></div>
-        <div class="flex justify-between md:block"><dt class="text-gray-500">Method</dt><dd>{{ ucfirst($item->method) }}</dd></div>
+        <div class="flex justify-between md:block"><dt class="text-gray-500">Method</dt><dd>{{ $item->method === 'upi' ? 'UPI' : ucfirst($item->method) }}</dd></div>
+        @if($item->bank_account_label)
+            <div class="flex justify-between md:block"><dt class="text-gray-500">Bank Account</dt><dd class="font-medium">{{ $item->bank_account_label }}</dd></div>
+        @endif
+        @if($item->cheque_number)
+            <div class="flex justify-between md:block"><dt class="text-gray-500">Cheque Number</dt><dd class="font-medium">{{ $item->cheque_number }}</dd></div>
+        @endif
+        @if($item->cheque_date)
+            <div class="flex justify-between md:block"><dt class="text-gray-500">Cheque Date</dt><dd>{{ $item->cheque_date->format('d M Y') }}</dd></div>
+        @endif
         <div class="flex justify-between md:block"><dt class="text-gray-500">Reference</dt><dd>{{ $item->reference_no ?: '—' }}</dd></div>
         <div class="flex justify-between md:block"><dt class="text-gray-500">Status</dt><dd>{{ ucfirst($item->status) }}</dd></div>
         <div class="flex justify-between md:block"><dt class="text-gray-500">Date</dt><dd>{{ $item->payment_date?->format('d M Y') }}</dd></div>

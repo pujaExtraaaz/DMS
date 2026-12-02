@@ -1461,6 +1461,181 @@
         </div>
     </x-ui.card>
 
+    @php
+        $openingStockRowsInitial = old('opening_stocks', ($openingStocks ?? collect())->map(fn ($os) => [
+            'warehouse_id' => (string) $os->warehouse_id,
+            'quantity' => number_format((float) $os->quantity, 4, '.', ''),
+            'unit_cost' => number_format((float) $os->unit_cost, 4, '.', ''),
+            'opening_date' => $os->opening_date?->format('Y-m-d') ?? now()->toDateString(),
+            'batch_no' => $os->batch_no ?? '',
+            'expiry_date' => $os->expiry_date?->format('Y-m-d') ?? '',
+            'serial_numbers' => is_array($os->serial_numbers) ? implode(', ', $os->serial_numbers) : '',
+            'remarks' => $os->remarks ?? '',
+        ])->values()->all());
+        $enableOpeningStockInitial = (bool) old('enable_opening_stock', count($openingStockRowsInitial) > 0);
+        $warehouseOptionsData = ($warehouses ?? collect())->map(fn ($w) => ['id' => (string) $w->id, 'name' => $w->name])->values()->all();
+    @endphp
+
+    <x-ui.card title="Opening Stock" description="Record initial warehouse-wise stock quantities and valuation without creating a purchase invoice.">
+        <div x-data="productOpeningStockManager({
+                 enabled: @js($enableOpeningStockInitial),
+                 rows: @js($openingStockRowsInitial),
+                 warehouses: @js($warehouseOptionsData),
+                 uoms: @js($uomOptions),
+                 defaultDate: @js(now()->toDateString()),
+                 defaultUomId: @js((string) old('base_uom_id', $item->base_uom_id ?? ''))
+             })"
+             class="space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                <label class="inline-flex items-center gap-2.5 text-sm font-semibold text-slate-800 cursor-pointer select-none">
+                    <input type="hidden" name="enable_opening_stock" :value="enabled ? 1 : 0">
+                    <input type="checkbox"
+                           x-model="enabled"
+                           @change="onToggle()"
+                           class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 w-4 h-4">
+                    <span>Enable Opening Stock</span>
+                </label>
+                <div class="flex items-center gap-3" x-show="enabled" x-cloak>
+                    <div class="text-xs text-slate-600">
+                        Total Qty: <strong class="font-mono text-slate-900" x-text="totalQuantity().toFixed(2)"></strong>
+                        <span class="mx-1.5 text-slate-300">|</span>
+                        Total Value: <strong class="font-mono text-indigo-700" x-text="'₹ ' + totalValue().toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })"></strong>
+                    </div>
+                    <button type="button"
+                            @click="addRow()"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-2xs transition">
+                        <span>+ Add Warehouse Stock</span>
+                    </button>
+                </div>
+            </div>
+
+            @if($errors->has('opening_stocks') || collect($errors->getMessages())->keys()->contains(fn ($k) => str_starts_with((string) $k, 'opening_stocks.')))
+                <div class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 space-y-0.5">
+                    @foreach($errors->getMessages() as $k => $msgs)
+                        @if($k === 'opening_stocks' || str_starts_with((string) $k, 'opening_stocks.'))
+                            @foreach($msgs as $m)
+                                <p>{{ $m }}</p>
+                            @endforeach
+                        @endif
+                    @endforeach
+                </div>
+            @endif
+
+            <div x-show="!enabled" class="text-xs text-slate-500">
+                Toggle <strong>Enable Opening Stock</strong> to record opening stock quantities across one or more warehouses.
+            </div>
+
+            <div x-show="enabled" x-cloak class="space-y-3">
+                <template x-for="(row, idx) in rows" :key="row._key">
+                    <div class="rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold uppercase tracking-wider text-slate-600" x-text="'Warehouse Entry #' + (idx + 1)"></span>
+                            <button type="button"
+                                    x-show="rows.length > 1"
+                                    @click="removeRow(idx)"
+                                    class="text-xs font-semibold text-rose-600 hover:text-rose-800">
+                                Remove
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-6 gap-3">
+                            <div class="md:col-span-2">
+                                <label class="block text-xs font-medium text-slate-700 mb-1">Warehouse *</label>
+                                <select :name="`opening_stocks[${idx}][warehouse_id]`"
+                                        x-model="row.warehouse_id"
+                                        class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
+                                    <option value="">Select Warehouse</option>
+                                    <template x-for="wh in warehouses" :key="wh.id">
+                                        <option :value="wh.id" x-text="wh.name"></option>
+                                    </template>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-medium text-slate-700 mb-1">Opening Quantity *</label>
+                                <input type="number"
+                                       step="0.0001"
+                                       min="0"
+                                       :name="`opening_stocks[${idx}][quantity]`"
+                                       x-model="row.quantity"
+                                       placeholder="0.00"
+                                       class="block w-full rounded-lg border-gray-300 text-sm font-mono focus:border-indigo-500 focus:ring-indigo-500">
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-medium text-slate-700 mb-1">Unit (UOM)</label>
+                                <input type="text"
+                                       :value="currentUomLabel()"
+                                       readonly
+                                       class="block w-full rounded-lg border-gray-200 bg-slate-100 text-sm text-slate-700 cursor-not-allowed">
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-medium text-slate-700 mb-1">Opening Rate (₹)</label>
+                                <input type="number"
+                                       step="0.0001"
+                                       min="0"
+                                       :name="`opening_stocks[${idx}][unit_cost]`"
+                                       x-model="row.unit_cost"
+                                       placeholder="0.00"
+                                       class="block w-full rounded-lg border-gray-300 text-sm font-mono focus:border-indigo-500 focus:ring-indigo-500">
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-medium text-slate-700 mb-1">Total Value (₹)</label>
+                                <input type="text"
+                                       :value="rowValue(row).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })"
+                                       readonly
+                                       class="block w-full rounded-lg border-gray-200 bg-slate-100 text-sm font-mono font-semibold text-indigo-700 text-right cursor-not-allowed">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-700 mb-1">Opening Stock Date</label>
+                                <input type="date"
+                                       :name="`opening_stocks[${idx}][opening_date]`"
+                                       x-model="row.opening_date"
+                                       class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
+                            </div>
+                            <div x-show="isBatchTracked()" x-cloak>
+                                <label class="block text-xs font-medium text-slate-700 mb-1">Batch No *</label>
+                                <input type="text"
+                                       :name="`opening_stocks[${idx}][batch_no]`"
+                                       x-model="row.batch_no"
+                                       placeholder="Enter batch number"
+                                       class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
+                            </div>
+                            <div x-show="isBatchTracked()" x-cloak>
+                                <label class="block text-xs font-medium text-slate-700 mb-1">Expiry Date</label>
+                                <input type="date"
+                                       :name="`opening_stocks[${idx}][expiry_date]`"
+                                       x-model="row.expiry_date"
+                                       class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
+                            </div>
+                            <div class="md:col-span-2" x-show="isSerialTracked()" x-cloak>
+                                <label class="block text-xs font-medium text-slate-700 mb-1">Serial Numbers (comma or newline separated) *</label>
+                                <input type="text"
+                                       :name="`opening_stocks[${idx}][serial_numbers]`"
+                                       x-model="row.serial_numbers"
+                                       placeholder="SN001, SN002, ..."
+                                       class="block w-full rounded-lg border-gray-300 text-sm font-mono focus:border-indigo-500 focus:ring-indigo-500">
+                            </div>
+                            <div :class="isBatchTracked() || isSerialTracked() ? 'md:col-span-3' : 'md:col-span-2'">
+                                <label class="block text-xs font-medium text-slate-700 mb-1">Opening Stock Remarks</label>
+                                <textarea rows="1"
+                                          :name="`opening_stocks[${idx}][remarks]`"
+                                          x-model="row.remarks"
+                                          placeholder="Optional opening stock remarks..."
+                                          class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+    </x-ui.card>
+
     {{-- Legacy hidden fields — kept for backward compatibility, no longer surfaced in the form --}}
     <input type="hidden" name="description" value="{{ old('description', $item->description ?? '') }}">
     <input type="hidden" name="lifespan_days" value="{{ old('lifespan_days', $item->lifespan_days ?? '') }}">
@@ -2679,6 +2854,89 @@ function productDimensionsManager(config) {
             } else if (dim === 'width') {
                 this.widthCm = this.inToCm(this.widthIn);
             }
+        }
+    };
+}
+
+function productOpeningStockManager(config) {
+    let keySeq = 1;
+    const makeRow = (data = {}) => ({
+        _key: 'os_' + (keySeq++),
+        warehouse_id: String(data.warehouse_id || ''),
+        quantity: data.quantity ?? '',
+        unit_cost: data.unit_cost ?? '',
+        opening_date: data.opening_date || config.defaultDate,
+        batch_no: data.batch_no || '',
+        expiry_date: data.expiry_date || '',
+        serial_numbers: data.serial_numbers || '',
+        remarks: data.remarks || '',
+    });
+
+    const initialRows = Array.isArray(config.rows) && config.rows.length
+        ? config.rows.map(r => makeRow(r))
+        : (config.enabled ? [makeRow()] : []);
+
+    return {
+        enabled: !!config.enabled,
+        rows: initialRows,
+        warehouses: config.warehouses || [],
+        uoms: config.uoms || [],
+        selectedUomId: String(config.defaultUomId || ''),
+
+        init() {
+            const uomInput = document.querySelector('input[name="base_uom_id"]');
+            if (uomInput) {
+                const syncUom = () => {
+                    this.selectedUomId = String(uomInput.value || '');
+                };
+                syncUom();
+                const observer = new MutationObserver(syncUom);
+                observer.observe(uomInput, { attributes: true, attributeFilter: ['value'] });
+                uomInput.addEventListener('change', syncUom);
+            }
+        },
+
+        onToggle() {
+            if (this.enabled && this.rows.length === 0) {
+                this.addRow();
+            }
+        },
+
+        addRow() {
+            this.rows.push(makeRow());
+        },
+
+        removeRow(idx) {
+            this.rows.splice(idx, 1);
+        },
+
+        currentUomLabel() {
+            const uomInput = document.querySelector('input[name="base_uom_id"]');
+            const id = String(uomInput?.value || this.selectedUomId || '');
+            const found = this.uoms.find(u => String(u.id) === id);
+            return found ? found.name : 'Select Base Unit above';
+        },
+
+        isBatchTracked() {
+            return !!document.querySelector('input[name="tracking_type[]"][value="batch"]:checked');
+        },
+
+        isSerialTracked() {
+            return !!document.querySelector('input[name="tracking_type[]"][value="serial"]:checked');
+        },
+
+        rowValue(row) {
+            const q = parseFloat(row.quantity) || 0;
+            const r = parseFloat(row.unit_cost) || 0;
+            return Math.max(0, q * r);
+        },
+
+        totalQuantity() {
+            return this.rows.reduce((sum, r) => sum + (parseFloat(r.quantity) || 0), 0);
+        },
+
+        totalValue() {
+            return this.rows.reduce((sum, r) => sum + this.rowValue(r), 0);
         }
     };
 }

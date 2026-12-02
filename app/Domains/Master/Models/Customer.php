@@ -57,6 +57,10 @@ class Customer extends Model
         'target_amount',
         'target_start_date',
         'target_end_date',
+        'opening_balance',
+        'opening_balance_type',
+        'opening_balance_date',
+        'opening_balance_remarks',
         'is_active',
     ];
 
@@ -249,6 +253,8 @@ class Customer extends Model
             'target_amount' => 'decimal:2',
             'target_start_date' => 'date',
             'target_end_date' => 'date',
+            'opening_balance' => 'decimal:2',
+            'opening_balance_date' => 'date',
             'is_active' => 'boolean',
             'gem_registered' => 'boolean',
             'gem_valid_until' => 'date',
@@ -258,6 +264,16 @@ class Customer extends Model
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);
+    }
+
+    public function openingBalanceAudits(): HasMany
+    {
+        return $this->hasMany(PartyOpeningBalanceAudit::class)->orderByDesc('id');
+    }
+
+    public function openingBalanceIndicator(): string
+    {
+        return $this->opening_balance_type === 'credit' ? 'Cr' : 'Dr';
     }
 
     public function branch(): BelongsTo

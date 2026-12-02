@@ -24,6 +24,7 @@
     'showFulfilment' => false,
     'showBackOrder' => false,
     'showLowStock' => false,
+    'showIncludeArchived' => false,
     'partyRequired' => false,
     'filtersOpen' => null,
     'customers' => null,
@@ -184,6 +185,12 @@
             <label class="{{ $chipClass }} cursor-pointer {{ request()->boolean('low_only') ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : '' }}">
                 <input type="checkbox" name="low_only" value="1" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" @checked(request()->boolean('low_only')) onchange="this.form.requestSubmit()">
                 Low stock
+            </label>
+        @endif
+        @if($showIncludeArchived)
+            <label class="{{ $chipClass }} cursor-pointer {{ request()->boolean('include_archived') ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : '' }}">
+                <input type="checkbox" name="include_archived" value="1" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" @checked(request()->boolean('include_archived')) onchange="this.form.requestSubmit()">
+                Include Archived Locations
             </label>
         @endif
 

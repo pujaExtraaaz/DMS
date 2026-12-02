@@ -87,7 +87,9 @@
             'tracking_type' => $isGeneral ? 'none' : ($isTracked ? 'serial' : ($p?->tracking_type ?? 'none')),
             'quantity' => (float) $it->quantity,
             'ordered_quantity' => null,
-            'unit_price' => (float) $it->unit_price,
+            'unit_price' => ($invoice->price_type === 'inclusive' && (float) ($it->entered_unit_price ?? 0) > 0)
+                ? (float) $it->entered_unit_price
+                : (float) $it->unit_price,
             'discount_type' => $it->discount_type ?? 'flat',
             'discount_value' => (float) ($it->discount_value ?? 0),
             'tax_rate' => (float) ($it->tax_rate ?? $p?->tax_rate ?? 0),
@@ -185,7 +187,7 @@ function editSalesInvoiceForm() {
           universalType: '{{ old('universal_discount_type', $invoice->universal_discount_type ?? 'flat') }}',
           universalValue: {{ old('universal_discount_value', (float)($invoice->universal_discount_value ?? 0)) }},
           roundOff: {{ old('round_off', (float)($invoice->round_off ?? 0)) }},
-          isManualRoundOff: {{ old('round_off') !== null ? 'true' : 'false' }},
+          isManualRoundOff: true,
 
           partyAddresses: @js($initialAddresses),
           selectedBillingId: @js(old('billing_address_id', (string)($invoice->billing_address_id ?? ''))),

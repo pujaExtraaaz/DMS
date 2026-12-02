@@ -209,7 +209,11 @@ class DashboardController extends Controller
             ->when($from && $to, fn ($q) => $q->whereBetween('updated_at', [$from.' 00:00:00', $to.' 23:59:59']))
             ->count();
 
-        $lowStock = StockLevel::query()->where('quantity', '<', 10)->count();
+        $activeWarehouseIds = \App\Domains\Organization\Models\Warehouse::query()
+            ->whereNull('deleted_at')
+            ->where('is_active', true)
+            ->select('id');
+        $lowStock = StockLevel::query()->whereIn('warehouse_id', $activeWarehouseIds)->where('quantity', '<', 10)->count();
 
         $overdueAmount = (float) Invoice::query()
             ->whereNotIn('status', ['cancelled', 'paid', 'draft'])
@@ -235,7 +239,7 @@ class DashboardController extends Controller
                 ->count();
 
         $marginStub = round($rangeSales * 0.12, 2);
-        $deadStockCount = StockLevel::query()->where('quantity', '>', 0)->where('quantity', '<', 2)->count();
+        $deadStockCount = StockLevel::query()->whereIn('warehouse_id', $activeWarehouseIds)->where('quantity', '>', 0)->where('quantity', '<', 2)->count();
 
         $targetsAchievement = (float) TargetAchievement::query()
             ->when($from && $to, fn ($q) => $q->whereBetween('calculated_at', [$from.' 00:00:00', $to.' 23:59:59']))

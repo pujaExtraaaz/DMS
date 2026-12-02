@@ -272,6 +272,14 @@
     </div>
 </x-ui.card>
 
+@if(filled($invoice->notes))
+    <div class="mt-4">
+        <x-ui.card title="Remarks">
+            <p class="text-sm text-slate-800 whitespace-pre-line">{{ $invoice->notes }}</p>
+        </x-ui.card>
+    </div>
+@endif
+
 @if($invoice->debitNotes->isNotEmpty() || $invoice->supplierPayments->isNotEmpty())
     <div class="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-4">
         @if($invoice->debitNotes->isNotEmpty())

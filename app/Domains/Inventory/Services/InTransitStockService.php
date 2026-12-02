@@ -91,6 +91,13 @@ class InTransitStockService
 
         $query = StockLevel::query()
             ->with(['product.category', 'product.brand', 'warehouse', 'uom'])
+            ->whereHas('product', fn ($pq) => $pq->whereNull('deleted_at'))
+            ->unless($request->boolean('include_archived'), function ($q) {
+                $q->whereIn('stock_levels.warehouse_id', DB::table('warehouses')
+                    ->whereNull('deleted_at')
+                    ->where('is_active', true)
+                    ->select('id'));
+            })
             ->leftJoinSub($inTransitSub, 'transit_agg', function ($join) {
                 $join->on('stock_levels.product_id', '=', 'transit_agg.product_id')
                      ->on('stock_levels.warehouse_id', '=', 'transit_agg.warehouse_id');
@@ -247,9 +254,11 @@ class InTransitStockService
             return [];
         }
 
-        // 1. Physical stock levels across warehouses
+        // 1. Physical stock levels across active warehouses
         $physicalRows = DB::table('stock_levels')
             ->join('warehouses', 'stock_levels.warehouse_id', '=', 'warehouses.id')
+            ->whereNull('warehouses.deleted_at')
+            ->where('warehouses.is_active', true)
             ->whereIn('stock_levels.product_id', $productIds)
             ->select([
                 'stock_levels.product_id',

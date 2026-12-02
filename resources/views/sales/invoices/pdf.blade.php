@@ -202,12 +202,12 @@
                         @if($printedSerials !== [])<div style="color: #4b5563;">S/N: {{ implode(', ', $printedSerials) }}</div>@endif
                     </td>
                     <td>{{ $item->hsn_code ?: '-' }}</td>
-                    <td class="text-right">{{ number_format($item->quantity, 0) }}</td>
+                    <td class="text-right">{{ number_format($item->quantity, 2) }}</td>
                     <td class="text-right">{{ number_format($item->unit_price, 2) }}</td>
                     <td class="text-right">{{ number_format($item->discount_amount, 2) }}</td>
                     <td class="text-right">{{ number_format($item->taxable_amount, 2) }}</td>
-                    <td class="text-right">{{ number_format($item->gst_rate, 2) }}%</td>
-                    <td class="text-right bold">{{ number_format($item->total_amount, 2) }}</td>
+                    <td class="text-right">{{ number_format($item->tax_rate ?? $item->gst_rate ?? 0, 2) }}%</td>
+                    <td class="text-right bold">{{ number_format($item->line_total ?? $item->total_amount ?? 0, 2) }}</td>
                 </tr>
             @endforeach
         </table>

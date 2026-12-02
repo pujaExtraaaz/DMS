@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\DB;
 use Throwable;
 use Tally\Accounting\VoucherStatus;
 use Tally\Accounting\VoucherType;
+use Tally\Models\BankAccount;
+use Tally\Models\Company as BooksCompanyModel;
 use Tally\Models\Ledger;
 use Tally\Models\Party;
 use Tally\Models\Voucher;
@@ -80,11 +82,11 @@ class SupplierPaymentSync
         }
 
         $amount = number_format((float) $payment->amount, 2, '.', '');
-        $reference = $payment->purchaseInvoice?->invoice_no ?: $payment->reference_no;
+        $reference = $payment->purchaseInvoice?->invoice_no ?: ($payment->cheque_number ?: $payment->reference_no);
         $narration = $payment->notes
             ?: ($reference ? 'Payment for '.$reference : 'Supplier payment '.$payment->payment_no);
 
-        $moneyLedger = BooksCompany::receiptLedger($company, $payment->method ?? 'bank');
+        $moneyLedger = $this->resolveMoneyLedger($company, $payment);
 
         $attributes = [
             'company_id' => $company->id,
@@ -123,6 +125,37 @@ class SupplierPaymentSync
                 app(BooksPoster::class)->voucher($voucher, self::KEY);
             }
         });
+    }
+
+    private function resolveMoneyLedger(BooksCompanyModel $company, SupplierPayment $payment): Ledger
+    {
+        if ($payment->method !== 'cash' && (filled($payment->bank_account_no) || $payment->od_account_id)) {
+            $bank = null;
+
+            if ($payment->odAccount) {
+                $bankId = SyncLinks::acctId(BankAccountSync::KEY, $payment->odAccount);
+                $bank = $bankId ? BankAccount::query()->with('ledger')->find($bankId) : null;
+                if (! $bank) {
+                    app(BankAccountSync::class)->push($payment->odAccount);
+                    $bankId = SyncLinks::acctId(BankAccountSync::KEY, $payment->odAccount);
+                    $bank = $bankId ? BankAccount::query()->with('ledger')->find($bankId) : null;
+                }
+            }
+
+            if (! $bank && filled($payment->bank_account_no)) {
+                $bank = BankAccount::query()
+                    ->with('ledger')
+                    ->where('account_number', $payment->bank_account_no)
+                    ->whereHas('ledger', fn ($q) => $q->where('company_id', $company->id))
+                    ->first();
+            }
+
+            if ($bank?->ledger) {
+                return $bank->ledger;
+            }
+        }
+
+        return BooksCompany::receiptLedger($company, $payment->method ?? 'bank');
     }
 
     /**

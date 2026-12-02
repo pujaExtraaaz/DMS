@@ -286,8 +286,19 @@
           enctype="multipart/form-data"
           class="space-y-6 max-w-5xl"
           x-data="partyFormController()"
+          @submit="if (isSubmitting) { $event.preventDefault(); return; } isSubmitting = true;"
           @add-city="openCityModal($event.detail.index, $event.detail.name)">
         @csrf
+        @if($errors->any())
+            <div class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800 space-y-1">
+                <p class="font-bold text-rose-900">Please fix the following errors before saving:</p>
+                <ul class="list-disc list-inside space-y-0.5">
+                    @foreach($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
         @if($item->exists) @method('PUT') @endif
         @if(! $item->exists && filled($returnUrl))
             <input type="hidden" name="return_url" value="{{ $returnUrl }}">
@@ -361,6 +372,9 @@
                         </div>
                         <p class="text-slate-500">Trade name and GST registration type are saved with the party. The other GST registration details are shown for review.</p>
                     </div>
+                    @error('gstin')
+                        <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
+                    @enderror
                 </div>
 
                 <div>
@@ -384,6 +398,9 @@
                     <label class="block text-xs font-semibold text-slate-700 tracking-wider mb-1">Party Name *</label>
                     <input type="text" name="name" x-model="form.name" required
                            class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
+                    @error('name')
+                        <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
+                    @enderror
                 </div>
 
                 <div>
@@ -411,6 +428,9 @@
                             <option value="{{ $val }}" @selected($selectedPartyType === $val)>{{ $label }}</option>
                         @endforeach
                     </select>
+                    @error('party_type')
+                        <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
+                    @enderror
                 </div>
 
                 {{-- Business Group (Linked from Sister Concern) --}}
@@ -601,18 +621,27 @@
                     <label class="block text-xs font-semibold text-slate-700 tracking-wider mb-1">PAN</label>
                     <input type="text" name="pan" x-model="form.pan" maxlength="10"
                            class="block w-full uppercase rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
+                    @error('pan')
+                        <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
+                    @enderror
                 </div>
 
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 tracking-wider mb-1">Phone</label>
                     <input type="text" name="phone" x-model="form.phone"
                            class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
+                    @error('phone')
+                        <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
+                    @enderror
                 </div>
 
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 tracking-wider mb-1">Email</label>
                     <input type="email" name="email" x-model="form.email"
                            class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
+                    @error('email')
+                        <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
+                    @enderror
                 </div>
 
                 <div>
@@ -1339,6 +1368,74 @@
             </div>
         </div>
 
+        {{-- Opening Balance & Accounting Details --}}
+        <div class="rounded-2xl border border-slate-200 bg-slate-50/40 p-5 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                    <h3 class="text-sm font-semibold text-slate-800">Opening Balance &amp; Accounting Details</h3>
+                    <p class="text-xs text-slate-500">
+                        Record opening receivable (Dr) for Sundry Debtors or opening payable (Cr) for Sundry Creditors. Does not affect sales, purchases, or inventory.
+                    </p>
+                </div>
+                <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold shrink-0"
+                      :class="openingBalanceType === 'credit' ? 'bg-amber-100 text-amber-800 border border-amber-200' : 'bg-blue-100 text-blue-800 border border-blue-200'"
+                      x-text="openingBalanceType === 'credit' ? 'Credit (Cr)' : 'Debit (Dr)'">
+                </span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                    <label for="opening_balance" class="block text-xs font-semibold text-slate-700 tracking-wider mb-1">Opening Balance Amount (₹)</label>
+                    <input type="number"
+                           id="opening_balance"
+                           name="opening_balance"
+                           x-model="form.opening_balance"
+                           step="0.01"
+                           min="0"
+                           placeholder="0.00"
+                           class="block w-full rounded-lg border-gray-300 text-sm font-mono focus:border-indigo-500 focus:ring-indigo-500">
+                    @error('opening_balance')
+                        <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 tracking-wider mb-1">Balance Type</label>
+                    <input type="hidden" name="opening_balance_type" :value="openingBalanceType">
+                    <div class="flex items-center h-[38px] px-3 rounded-lg border border-slate-200 bg-slate-100 text-sm font-semibold"
+                         :class="openingBalanceType === 'credit' ? 'text-amber-800' : 'text-blue-800'"
+                         x-text="openingBalanceTypeLabel">
+                    </div>
+                    <p class="mt-1 text-[11px] text-slate-500">Auto-determined by Party Type.</p>
+                </div>
+
+                <div>
+                    <label for="opening_balance_date" class="block text-xs font-semibold text-slate-700 tracking-wider mb-1">As On Date</label>
+                    <input type="date"
+                           id="opening_balance_date"
+                           name="opening_balance_date"
+                           x-model="form.opening_balance_date"
+                           class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
+                    @error('opening_balance_date')
+                        <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
+                    @enderror
+                </div>
+            </div>
+
+            <div>
+                <label for="opening_balance_remarks" class="block text-xs font-semibold text-slate-700 tracking-wider mb-1">Opening Balance Remarks</label>
+                <textarea id="opening_balance_remarks"
+                          name="opening_balance_remarks"
+                          x-model="form.opening_balance_remarks"
+                          rows="2"
+                          placeholder="Optional remarks for opening balance (e.g. Carried forward from FY 2025-26)..."
+                          class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500"></textarea>
+                @error('opening_balance_remarks')
+                    <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
+                @enderror
+            </div>
+        </div>
+
         <div class="space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
@@ -1745,9 +1842,15 @@
         </label>
 
         <div class="flex items-center gap-3 pt-2">
-            <x-ui.button type="submit" variant="primary">
-                {{ isset($lead) ? 'Save Customer & Complete Conversion' : 'Save Party' }}
-            </x-ui.button>
+            <button type="submit"
+                    :disabled="isSubmitting"
+                    class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed transition shadow-xs">
+                <svg x-show="isSubmitting" x-cloak class="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                </svg>
+                <span x-text="isSubmitting ? 'Saving...' : @js(isset($lead) ? 'Save Customer & Complete Conversion' : 'Save Party')">{{ isset($lead) ? 'Save Customer & Complete Conversion' : 'Save Party' }}</span>
+            </button>
             @php
                 $cancelUrl = isset($lead)
                     ? route('crm.leads.index')
@@ -2177,7 +2280,6 @@
                                 <input type="text"
                                        x-model="customContactForm.name"
                                        placeholder="e.g. Rahul Sharma"
-                                       required
                                        class="block w-full rounded-xl border-gray-300 text-xs focus:border-indigo-500 focus:ring-indigo-500">
                             </div>
                             <div>
@@ -2216,7 +2318,6 @@
                                        x-model="customContactForm.phone"
                                        @input="if(customContactForm.same_as_mobile) customContactForm.whatsapp_number = customContactForm.phone"
                                        placeholder="10-digit mobile"
-                                       required
                                        class="block w-full rounded-xl border-gray-300 text-xs focus:border-indigo-500 focus:ring-indigo-500 font-mono">
                             </div>
                             <div>
@@ -2374,6 +2475,7 @@ function partyTargetTracker(config) {
 
 function partyFormController() {
     return {
+        isSubmitting: false,
         // Business Group state
         businessGroups: {!! json_encode($businessGroups ?? []) !!},
         selectedBusinessGroupId: {!! json_encode((string) ($initialBusinessGroupId ?? '')) !!},
@@ -3064,6 +3166,17 @@ function partyFormController() {
             address: {!! json_encode(old('address', $item->address ?? '')) !!},
             state: {!! json_encode(old('state', $item->state ?? '')) !!},
             pincode: {!! json_encode(old('pincode', $item->pincode ?? '')) !!},
+            opening_balance: {!! json_encode(old('opening_balance', $item->exists && (float) ($item->opening_balance ?? 0) > 0 ? number_format((float) $item->opening_balance, 2, '.', '') : '')) !!},
+            opening_balance_date: {!! json_encode(old('opening_balance_date', $item->opening_balance_date?->format('Y-m-d') ?? now()->toDateString())) !!},
+            opening_balance_remarks: {!! json_encode(old('opening_balance_remarks', $item->opening_balance_remarks ?? '')) !!},
+        },
+        get openingBalanceType() {
+            return this.form.party_type === 'sundry_creditors' ? 'credit' : 'debit';
+        },
+        get openingBalanceTypeLabel() {
+            return this.openingBalanceType === 'credit'
+                ? 'Credit (Cr) — Payable to Party'
+                : 'Debit (Dr) — Receivable from Party';
         },
         lastAutoGstin: '',
         hasContactsSection: true,

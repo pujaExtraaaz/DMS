@@ -10,6 +10,7 @@ use App\Domains\Master\Models\Area;
 use App\Domains\Master\Models\CustomCity;
 use App\Domains\Master\Models\Customer;
 use App\Domains\Master\Models\CustomerType;
+use App\Domains\Master\Services\PartyOpeningBalanceService;
 use App\Domains\Master\Models\Route;
 use App\Domains\Master\Services\GstLookupService;
 use App\Domains\Master\Services\IfscLookupService;
@@ -1101,15 +1102,22 @@ class CustomerController extends Controller
         $customer = DB::transaction(function () use ($data, $request, $lead) {
             $companyId = $data['company_id'] ?? auth()->user()?->company_id ?? \App\Domains\Organization\Models\Company::defaultCompanyId();
 
-            if (blank($data['code'] ?? null) || Customer::where('code', $data['code'])->exists()) {
+            if (blank($data['code'] ?? null) || Customer::withTrashed()->where('code', $data['code'])->exists()) {
                 $data['code'] = CodeGenerator::forParty($companyId);
-                while (Customer::where('code', $data['code'])->exists()) {
+                while (Customer::withTrashed()->where('code', $data['code'])->exists()) {
                     $data['code'] = CodeGenerator::forParty($companyId);
                 }
             }
 
             $customer = Customer::create($data);
             $this->syncChildRows($request, $customer);
+            app(PartyOpeningBalanceService::class)->sync(
+                $customer,
+                (float) ($request->input('opening_balance') ?? 0),
+                $request->input('opening_balance_date'),
+                $request->input('opening_balance_remarks'),
+                $request->user() ?? auth()->user(),
+            );
 
             if ($lead) {
                 // If no contact rows were entered in form, create primary contact from lead
@@ -1397,6 +1405,13 @@ class CustomerController extends Controller
         DB::transaction(function () use ($data, $request, $customer) {
             $customer->update($data);
             $this->syncChildRows($request, $customer);
+            app(PartyOpeningBalanceService::class)->sync(
+                $customer,
+                (float) ($request->input('opening_balance') ?? $customer->opening_balance ?? 0),
+                $request->input('opening_balance_date', $customer->opening_balance_date?->toDateString()),
+                $request->input('opening_balance_remarks', $customer->opening_balance_remarks),
+                $request->user() ?? auth()->user(),
+            );
         });
 
         $request->session()->forget('party_form_draft');
@@ -1812,6 +1827,9 @@ class CustomerController extends Controller
             'target_amount' => 'nullable|numeric|min:0',
             'target_start_date' => 'nullable|date',
             'target_end_date' => 'nullable|date|after_or_equal:target_start_date',
+            'opening_balance' => 'nullable|numeric|min:0',
+            'opening_balance_date' => 'nullable|date',
+            'opening_balance_remarks' => 'nullable|string|max:1000',
             'is_active' => 'boolean',
             'contacts' => 'nullable|array',
             'contacts.*.id' => 'nullable|integer',
@@ -2045,7 +2063,7 @@ class CustomerController extends Controller
         } elseif (! empty($data['gstin']) && strlen($data['gstin']) >= 12) {
             $data['pan'] = substr($data['gstin'], 2, 10);
         }
-        unset($data['contacts'], $data['addresses'], $data['bank_accounts'], $data['gem_authorizations'], $data['lead_id'], $data['return_to']);
+        unset($data['contacts'], $data['addresses'], $data['bank_accounts'], $data['gem_authorizations'], $data['lead_id'], $data['return_to'], $data['opening_balance'], $data['opening_balance_date'], $data['opening_balance_remarks']);
 
         return $data;
     }

@@ -393,17 +393,53 @@ class FinancialReportController extends Controller
         $paymentsOut = $books['payments'];
         $freight = (float) \DB::table('freight_bills')->whereBetween('bill_date', [$from, $to])->sum('total_amount');
 
+        $debtorOpening = (float) \App\Domains\Master\Models\Customer::query()
+            ->where('opening_balance', '>', 0)
+            ->where('opening_balance_type', 'debit')
+            ->where(fn ($q) => $q->whereNull('opening_balance_date')->orWhereDate('opening_balance_date', '<=', $to))
+            ->sum('opening_balance');
+
+        $creditorOpening = (float) \App\Domains\Master\Models\Customer::query()
+            ->where('opening_balance', '>', 0)
+            ->where('opening_balance_type', 'credit')
+            ->where(fn ($q) => $q->whereNull('opening_balance_date')->orWhereDate('opening_balance_date', '<=', $to))
+            ->sum('opening_balance');
+
+        $openingStockValue = (float) \App\Domains\Inventory\Models\ProductOpeningStock::query()
+            ->whereDate('opening_date', '<=', $to)
+            ->sum('total_value');
+
         $rows = collect([
-            ['ledger' => 'Trade Receivables', 'debit' => $sales, 'credit' => 0, 'balance' => $sales],
+            ['ledger' => 'Trade Receivables', 'debit' => $sales + $debtorOpening, 'credit' => 0, 'balance' => $sales + $debtorOpening],
             ['ledger' => 'Sales Revenue', 'debit' => 0, 'credit' => $sales - $outputGst, 'balance' => -($sales - $outputGst)],
             ['ledger' => 'Output GST Payable', 'debit' => 0, 'credit' => $outputGst, 'balance' => -$outputGst],
             ['ledger' => 'Bank / Cash', 'debit' => $receipts, 'credit' => $paymentsOut, 'balance' => $receipts - $paymentsOut],
-            ['ledger' => 'Trade Payables', 'debit' => 0, 'credit' => $purchases, 'balance' => -$purchases],
+            ['ledger' => 'Trade Payables', 'debit' => 0, 'credit' => $purchases + $creditorOpening, 'balance' => -($purchases + $creditorOpening)],
             ['ledger' => 'Purchases', 'debit' => $purchases - $inputGst, 'credit' => 0, 'balance' => $purchases - $inputGst],
             ['ledger' => 'Input GST Receivable', 'debit' => $inputGst, 'credit' => 0, 'balance' => $inputGst],
             ['ledger' => 'Freight / Transport Expense', 'debit' => $freight, 'credit' => 0, 'balance' => $freight],
             ['ledger' => 'Sales Returns (Credit Notes)', 'debit' => $creditNotes, 'credit' => 0, 'balance' => $creditNotes],
         ]);
+
+        if ($openingStockValue > 0) {
+            $rows->push([
+                'ledger' => 'Inventory / Opening Stock',
+                'debit' => $openingStockValue,
+                'credit' => 0,
+                'balance' => $openingStockValue,
+            ]);
+        }
+
+        if ($debtorOpening > 0 || $creditorOpening > 0 || $openingStockValue > 0) {
+            $equityDebit = $creditorOpening;
+            $equityCredit = $debtorOpening + $openingStockValue;
+            $rows->push([
+                'ledger' => 'Opening Balance Equity',
+                'debit' => $equityDebit,
+                'credit' => $equityCredit,
+                'balance' => $equityDebit - $equityCredit,
+            ]);
+        }
 
         return $rows;
     }

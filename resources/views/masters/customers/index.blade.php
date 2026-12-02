@@ -143,6 +143,7 @@
                         GSTIN
                     </x-ui.sortable-th>
                     <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500">Area</th>
+                    <th class="px-6 py-3 text-right text-xs font-semibold text-gray-500">Opening Balance</th>
                     <th class="px-6 py-3 text-right text-xs font-semibold text-gray-500">Actions</th>
                 </tr>
             </x-slot>
@@ -168,6 +169,16 @@
                     <td class="px-6 py-4 text-sm text-slate-600">{{ $item->phone ?: '—' }}</td>
                     <td class="px-6 py-4 text-sm font-mono text-slate-600">{{ $item->gstin ?: '—' }}</td>
                     <td class="px-6 py-4 text-sm text-slate-600">{{ $item->area?->name ?? '—' }}</td>
+                    <td class="px-6 py-4 text-sm font-mono text-right whitespace-nowrap">
+                        @if((float) ($item->opening_balance ?? 0) > 0)
+                            <span class="font-semibold text-slate-900">₹{{ number_format((float) $item->opening_balance, 2) }}</span>
+                            <span class="ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold {{ $item->openingBalanceIndicator() === 'Cr' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800' }}">
+                                {{ $item->openingBalanceIndicator() }}
+                            </span>
+                        @else
+                            <span class="text-slate-400">—</span>
+                        @endif
+                    </td>
                     <td class="px-6 py-4 text-right whitespace-nowrap">
                         <div class="flex items-center justify-end gap-1.5">
                             <a href="{{ route('masters.customers.show', $item) }}"
@@ -209,7 +220,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="6" class="p-0">
+                    <td colspan="7" class="p-0">
                         <x-ui.empty-state
                             title="No matching parties found"
                             description="Try clearing search or filters to see more results."
