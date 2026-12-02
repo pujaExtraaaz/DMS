@@ -15,6 +15,7 @@ Route::prefix('service')->name('service.')->middleware('role_or_permission:super
     Route::post('/tickets', [ServiceTicketController::class, 'store'])->name('tickets.store');
     Route::post('/oem-centres/quick-store', [ServiceTicketController::class, 'quickStoreOem'])->name('oem-centres.quick-store');
     Route::delete('/oem-centres/{oemCentre}/quick-destroy', [ServiceTicketController::class, 'quickDestroyOem'])->name('oem-centres.quick-destroy');
+    Route::post('/party-types/quick-store', [ServiceTicketController::class, 'quickStorePartyType'])->name('party-types.quick-store');
     Route::post('/technicians/quick-store', [ServiceTicketController::class, 'quickStoreTechnician'])->name('technicians.quick-store');
     Route::delete('/technicians/{employee}/quick-destroy', [ServiceTicketController::class, 'quickDestroyTechnician'])->name('technicians.quick-destroy');
     Route::get('/tickets/{ticket}', [ServiceTicketController::class, 'show'])->name('tickets.show');

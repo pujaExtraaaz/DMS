@@ -969,7 +969,7 @@ class ProductController extends Controller
 
         $data = $request->validate([
             'return_to' => 'nullable|string|max:100',
-            'return_url' => 'nullable|string|max:500',
+            'return_url' => 'nullable|string|max:2000',
             'order_id' => 'nullable|integer',
             'target_row' => 'nullable|integer',
             'invoice_id' => 'nullable|integer',
@@ -1150,6 +1150,7 @@ class ProductController extends Controller
             'width_cm.gt' => 'The width (CM) must be greater than zero.',
             'net_weight.required' => 'The net weight field is required.',
             'net_weight.gt' => 'The net weight must be greater than zero.',
+            'return_url.max' => 'Cannot save: the link back to the products list is too long because too many filters are applied. Go back to Products, clear some filters, then open Edit again.',
         ], [
             'sku' => 'part number',
             'base_uom_id' => 'base UOM',

@@ -577,8 +577,18 @@
                 </div>
 
                 <div>
+                    @php
+                        $defaultTagIds = $item->relationLoaded('customerTypes') && $item->customerTypes->isNotEmpty()
+                            ? $item->customerTypes->pluck('id')->map(fn ($id) => (string) $id)->all()
+                            : array_values(array_filter([(string) ($item->customer_type_id ?? '')]));
+                        $selectedTagIds = collect(old('customer_type_ids', $defaultTagIds))
+                            ->filter()
+                            ->map(fn ($id) => (string) $id)
+                            ->values()
+                            ->all();
+                    @endphp
                     <div class="flex items-center justify-between mb-1 gap-2">
-                        <label for="customer_type_id" class="block text-xs font-semibold text-slate-700 tracking-wider">Classification</label>
+                        <label class="block text-xs font-semibold text-slate-700 tracking-wider">Tags</label>
                         <div class="flex items-center gap-2">
                             <button type="button"
                                     @click="openClassificationModal('add')"
@@ -599,22 +609,44 @@
                             </button>
                         </div>
                     </div>
-                    <select name="customer_type_id"
-                            id="customer_type_id"
-                            x-ref="classificationSelect"
-                            x-model="selectedCustomerTypeId"
-                            @change="onClassificationChange($event)"
-                            class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
-                        <option value="">Select Classification</option>
-                        @foreach($customerTypes as $t)
-                            <option value="{{ $t->id }}" @selected(old('customer_type_id', $item->customer_type_id)==$t->id)>{{ $t->name }}</option>
-                        @endforeach
-                        <template x-for="t in customClassifications" :key="t.id">
-                            <option :value="t.id" x-text="t.name"></option>
-                        </template>
-                    </select>
-                    <p class="mt-1 text-[11px] text-slate-500">Optional. Add, edit, or delete a classification without leaving this form.</p>
+                    <input type="hidden" name="customer_type_id" :value="selectedTagIds[0] || ''">
+                    <div x-ref="classificationSelect" class="rounded-lg border border-slate-200 bg-slate-50/60 p-2 max-h-48 overflow-y-auto">
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            @foreach($customerTypes as $t)
+                                <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer hover:bg-white rounded-md px-1.5 py-1.5 border border-transparent hover:border-slate-200">
+                                    <input type="checkbox"
+                                           name="customer_type_ids[]"
+                                           value="{{ $t->id }}"
+                                           value-id="{{ $t->id }}"
+                                           data-name="{{ $t->name }}"
+                                           @checked(in_array((string) $t->id, $selectedTagIds, true))
+                                           @change="toggleTag('{{ $t->id }}', $event.target.checked)"
+                                           class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 shrink-0">
+                                    <span class="truncate">{{ $t->name }}</span>
+                                </label>
+                            @endforeach
+                            <template x-for="t in customClassifications" :key="t.id">
+                                <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer hover:bg-white rounded-md px-1.5 py-1.5 border border-transparent hover:border-slate-200">
+                                    <input type="checkbox"
+                                           name="customer_type_ids[]"
+                                           :value="t.id"
+                                           :data-name="t.name"
+                                           :checked="selectedTagIds.includes(String(t.id))"
+                                           @change="toggleTag(String(t.id), $event.target.checked)"
+                                           class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 shrink-0">
+                                    <span class="truncate" x-text="t.name"></span>
+                                </label>
+                            </template>
+                        </div>
+                        <p x-show="selectedTagIds.length === 0 && customClassifications.length === 0 && {{ $customerTypes->isEmpty() ? 'true' : 'false' }}" class="text-xs text-slate-400 px-1.5 py-1 mt-1">
+                            No tags yet. Click Add to create one (e.g. Gadget dealer, IT Partner).
+                        </p>
+                    </div>
+                    <p class="mt-1 text-[11px] text-slate-500">Select one or more tags (e.g. Gadget dealer, IT Partner, Gaming Partner). Click a checked tag to Edit/Delete it.</p>
                     <p x-show="classificationError && !classificationModalOpen" x-cloak class="mt-1 text-xs text-rose-600" x-text="classificationError"></p>
+                    @error('customer_type_ids')
+                        <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
+                    @enderror
                 </div>
 
                 <div>
@@ -2697,8 +2729,9 @@ function partyFormController() {
         gstLookupInfo: null,
         gstLookupAppliedKey: '',
         gstPendingExtraAddresses: [],
-        selectedCustomerTypeId: {!! json_encode((string) old('customer_type_id', $item->customer_type_id ?? '')) !!},
-        previousCustomerTypeId: {!! json_encode((string) old('customer_type_id', $item->customer_type_id ?? '')) !!},
+        selectedTagIds: {!! json_encode($selectedTagIds ?? []) !!},
+        selectedCustomerTypeId: {!! json_encode((string) (($selectedTagIds[0] ?? null) ?: old('customer_type_id', $item->customer_type_id ?? ''))) !!},
+        previousCustomerTypeId: {!! json_encode((string) (($selectedTagIds[0] ?? null) ?: old('customer_type_id', $item->customer_type_id ?? ''))) !!},
         customClassifications: [],
         knownClassificationNames: {!! json_encode($customerTypes->pluck('name')->map(fn($n) => mb_strtolower(trim($n)))->values()) !!},
         classificationModalOpen: false,
@@ -2725,13 +2758,26 @@ function partyFormController() {
         lookupError: '',
         lookupForm: { name: '', area_id: '' },
 
-        selectedClassificationName() {
-            const selectEl = this.$refs.classificationSelect;
-            if (!selectEl || !this.selectedCustomerTypeId) {
-                return '';
+        toggleTag(id, checked) {
+            const sid = String(id);
+            if (checked) {
+                if (!this.selectedTagIds.includes(sid)) {
+                    this.selectedTagIds.push(sid);
+                }
+                this.selectedCustomerTypeId = sid;
+            } else {
+                this.selectedTagIds = this.selectedTagIds.filter(v => v !== sid);
+                if (this.selectedCustomerTypeId === sid) {
+                    this.selectedCustomerTypeId = this.selectedTagIds[0] || '';
+                }
             }
-            const option = selectEl.querySelector(`option[value="${this.selectedCustomerTypeId}"]`);
-            return (option?.textContent || '').trim();
+        },
+        selectedClassificationName() {
+            const sid = String(this.selectedCustomerTypeId || '');
+            if (!sid) return '';
+            const box = this.$refs.classificationSelect;
+            const input = box?.querySelector(`input[type="checkbox"][value="${sid}"]`);
+            return (input?.getAttribute('data-name') || input?.closest('label')?.querySelector('span')?.textContent || '').trim();
         },
         openClassificationModal(mode = 'add') {
             if ((mode === 'edit' || mode === 'delete') && !this.selectedCustomerTypeId) {
@@ -2813,9 +2859,11 @@ function partyFormController() {
 
                 if (isEdit) {
                     const selectEl = this.$refs.classificationSelect;
-                    const option = selectEl?.querySelector(`option[value="${newIdStr}"]`);
-                    if (option) {
-                        option.textContent = newItem.name;
+                    const input = selectEl?.querySelector(`input[type="checkbox"][value="${newIdStr}"]`);
+                    if (input) {
+                        input.setAttribute('data-name', newItem.name);
+                        const labelSpan = input.closest('label')?.querySelector('span');
+                        if (labelSpan) labelSpan.textContent = newItem.name;
                     }
                     const custom = this.customClassifications.find(c => String(c.id) === newIdStr);
                     if (custom) {
@@ -2825,7 +2873,7 @@ function partyFormController() {
                         this.knownClassificationNames = this.knownClassificationNames.filter(n => n !== currentName);
                     }
                     this.knownClassificationNames.push(newItem.name.trim().toLowerCase());
-                    this.classificationSuccess = data.message || 'Classification updated successfully!';
+                    this.classificationSuccess = data.message || 'Tag updated successfully!';
                 } else {
                     const alreadyCustom = this.customClassifications.some(c => String(c.id) === newIdStr);
                     if (!alreadyCustom) {
@@ -2835,16 +2883,12 @@ function partyFormController() {
                         });
                     }
                     this.knownClassificationNames.push(newItem.name.trim().toLowerCase());
-
-                    const selectEl = this.$refs.classificationSelect;
-                    if (selectEl && !selectEl.querySelector(`option[value="${newItem.id}"]`)) {
-                        const opt = new Option(newItem.name, newItem.id);
-                        selectEl.add(opt);
+                    if (!this.selectedTagIds.includes(newIdStr)) {
+                        this.selectedTagIds.push(newIdStr);
                     }
-
                     this.selectedCustomerTypeId = newIdStr;
                     this.previousCustomerTypeId = newIdStr;
-                    this.classificationSuccess = data.message || 'Classification created successfully!';
+                    this.classificationSuccess = data.message || 'Tag created successfully!';
                 }
 
                 setTimeout(() => {
@@ -2878,16 +2922,16 @@ function partyFormController() {
                     return;
                 }
 
+                const removedId = String(this.selectedCustomerTypeId);
                 const removedName = this.selectedClassificationName().toLowerCase();
                 const selectEl = this.$refs.classificationSelect;
-                const option = selectEl?.querySelector(`option[value="${this.selectedCustomerTypeId}"]`);
-                if (option) {
-                    option.remove();
-                }
-                this.customClassifications = this.customClassifications.filter(c => String(c.id) !== String(this.selectedCustomerTypeId));
+                const input = selectEl?.querySelector(`input[type="checkbox"][value="${removedId}"]`);
+                input?.closest('label')?.remove();
+                this.customClassifications = this.customClassifications.filter(c => String(c.id) !== removedId);
                 this.knownClassificationNames = this.knownClassificationNames.filter(n => n !== removedName);
-                this.selectedCustomerTypeId = '';
-                this.previousCustomerTypeId = '';
+                this.selectedTagIds = this.selectedTagIds.filter(v => v !== removedId);
+                this.selectedCustomerTypeId = this.selectedTagIds[0] || '';
+                this.previousCustomerTypeId = this.selectedCustomerTypeId;
                 this.closeClassificationModal();
             } catch (err) {
                 this.classificationError = 'An error occurred while deleting the classification. Please try again.';

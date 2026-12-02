@@ -470,7 +470,7 @@ class CustomerController extends Controller
 
         $query = Customer::query()
             ->with([
-                'customerType', 'area', 'route', 'salesperson', 'salesManager', 'businessGroup',
+                'customerType', 'customerTypes', 'area', 'route', 'salesperson', 'salesManager', 'businessGroup',
                 'salesTargets' => fn ($q) => $q->where('status', 'active')->with('achievement'),
             ])
             ->when($selectedPartyId, function ($q) use ($selectedPartyId) {
@@ -490,7 +490,13 @@ class CustomerController extends Controller
                 }
             })
             ->when($request->filled('area_id'), fn ($q) => $q->where('area_id', $request->area_id))
-            ->when($request->filled('customer_type_id'), fn ($q) => $q->where('customer_type_id', $request->customer_type_id))
+            ->when($request->filled('customer_type_id'), function ($q) use ($request) {
+                $typeId = (int) $request->customer_type_id;
+                $q->where(function ($inner) use ($typeId) {
+                    $inner->where('customer_type_id', $typeId)
+                        ->orWhereHas('customerTypes', fn ($tq) => $tq->where('customer_types.id', $typeId));
+                });
+            })
             ->when($request->filled('business_group_id'), fn ($q) => $q->where('business_group_id', $request->business_group_id))
             ->when($request->filled('salesperson_id'), fn ($q) => $q->where('salesperson_id', $request->salesperson_id))
             ->when($request->filled('status'), function ($q) use ($request) {
@@ -610,7 +616,13 @@ class CustomerController extends Controller
                 }
             })
             ->when($request->filled('area_id'), fn ($q) => $q->where('area_id', $request->area_id))
-            ->when($request->filled('customer_type_id'), fn ($q) => $q->where('customer_type_id', $request->customer_type_id))
+            ->when($request->filled('customer_type_id'), function ($q) use ($request) {
+                $typeId = (int) $request->customer_type_id;
+                $q->where(function ($inner) use ($typeId) {
+                    $inner->where('customer_type_id', $typeId)
+                        ->orWhereHas('customerTypes', fn ($tq) => $tq->where('customer_types.id', $typeId));
+                });
+            })
             ->when($request->filled('business_group_id'), fn ($q) => $q->where('business_group_id', $request->business_group_id))
             ->when($request->filled('salesperson_id'), fn ($q) => $q->where('salesperson_id', $request->salesperson_id))
             ->when($request->filled('status'), function ($q) use ($request) {
@@ -644,8 +656,12 @@ class CustomerController extends Controller
 
         $parties = $query
             ->orderBy('name', 'asc')
-            ->limit($limit)
-            ->get();
+            ->orderBy('id')
+            ->limit($limit * 3)
+            ->get()
+            ->unique(fn (Customer $party) => mb_strtolower(trim((string) $party->name)))
+            ->take($limit)
+            ->values();
 
         $results = $parties->map(function (Customer $party) {
             return [
@@ -1109,7 +1125,10 @@ class CustomerController extends Controller
                 }
             }
 
+            $tagIds = $data['_customer_type_ids'] ?? [];
+            unset($data['_customer_type_ids']);
             $customer = Customer::create($data);
+            $this->syncCustomerTags($customer, ['_customer_type_ids' => $tagIds]);
             $this->syncChildRows($request, $customer);
             app(PartyOpeningBalanceService::class)->sync(
                 $customer,
@@ -1263,6 +1282,7 @@ class CustomerController extends Controller
             'bankAccounts',
             'creditCheques',
             'businessGroup',
+            'customerTypes',
             'gemAuthorizations.documents',
             'gemAuthorizations.brand',
         ]);
@@ -1403,7 +1423,10 @@ class CustomerController extends Controller
         $data['code'] = $customer->code;
 
         DB::transaction(function () use ($data, $request, $customer) {
+            $tagIds = $data['_customer_type_ids'] ?? [];
+            unset($data['_customer_type_ids']);
             $customer->update($data);
+            $this->syncCustomerTags($customer, ['_customer_type_ids' => $tagIds]);
             $this->syncChildRows($request, $customer);
             app(PartyOpeningBalanceService::class)->sync(
                 $customer,
@@ -1785,6 +1808,8 @@ class CustomerController extends Controller
             'party_type' => 'required|in:sundry_debtors,sundry_creditors,both,dealer,customer,supplier',
             'business_group_id' => 'nullable|integer|exists:business_groups,id',
             'customer_type_id' => 'nullable|exists:customer_types,id',
+            'customer_type_ids' => 'nullable|array',
+            'customer_type_ids.*' => 'integer|exists:customer_types,id',
             'area_id' => 'nullable|exists:areas,id',
             'route_id' => 'nullable|exists:routes,id',
             'salesperson_id' => 'nullable|exists:users,id',
@@ -2027,7 +2052,17 @@ class CustomerController extends Controller
         $data['gst_registration_type'] = filled($data['gst_registration_type'] ?? null)
             ? Customer::normalizeGstRegistrationType($data['gst_registration_type'])
             : null;
-        $data['customer_type_id'] = filled($data['customer_type_id'] ?? null) ? $data['customer_type_id'] : null;
+        $tagIds = collect($data['customer_type_ids'] ?? [])
+            ->filter(fn ($id) => filled($id))
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+        if ($tagIds === [] && filled($data['customer_type_id'] ?? null)) {
+            $tagIds = [(int) $data['customer_type_id']];
+        }
+        $data['customer_type_id'] = $tagIds[0] ?? null;
+        $data['_customer_type_ids'] = $tagIds;
         $data['udyam_number'] = filled($data['udyam_number'] ?? null) ? trim($data['udyam_number']) : null;
         $data['opened_on'] = filled($data['opened_on'] ?? null) ? $data['opened_on'] : null;
         $data['reference_by'] = filled($data['reference_by'] ?? null) ? trim($data['reference_by']) : null;
@@ -2063,9 +2098,30 @@ class CustomerController extends Controller
         } elseif (! empty($data['gstin']) && strlen($data['gstin']) >= 12) {
             $data['pan'] = substr($data['gstin'], 2, 10);
         }
-        unset($data['contacts'], $data['addresses'], $data['bank_accounts'], $data['gem_authorizations'], $data['lead_id'], $data['return_to'], $data['opening_balance'], $data['opening_balance_date'], $data['opening_balance_remarks']);
+        unset(
+            $data['contacts'],
+            $data['addresses'],
+            $data['bank_accounts'],
+            $data['gem_authorizations'],
+            $data['lead_id'],
+            $data['return_to'],
+            $data['opening_balance'],
+            $data['opening_balance_date'],
+            $data['opening_balance_remarks'],
+            $data['customer_type_ids']
+        );
 
         return $data;
+    }
+
+    protected function syncCustomerTags(Customer $customer, array $data): void
+    {
+        $tagIds = $data['_customer_type_ids'] ?? null;
+        if ($tagIds === null) {
+            return;
+        }
+
+        $customer->customerTypes()->sync($tagIds);
     }
 
     protected function syncChildRows(Request $request, Customer $customer): void
@@ -2781,6 +2837,7 @@ class CustomerController extends Controller
         // Eager load all relations to prevent N+1 queries
         $parties = (clone $query)->with([
             'customerType',
+            'customerTypes',
             'businessGroup',
             'area',
             'route',
@@ -2801,7 +2858,7 @@ class CustomerController extends Controller
             'Trade Name',
             'Party Code',
             'Party Type',
-            'Classification / Customer Type',
+            'Tags',
             'Business Group',
             'Phone',
             'Alternate Phone',
@@ -2867,12 +2924,16 @@ class CustomerController extends Controller
             $primaryContact = $item->contacts->firstWhere('is_primary', true) ?? $item->contacts->first();
             $primaryBank = $item->bankAccounts->firstWhere('is_primary', true) ?? $item->bankAccounts->first();
 
+            $tagExport = $item->relationLoaded('customerTypes') && $item->customerTypes->isNotEmpty()
+                ? $item->customerTypes->pluck('name')->filter()->implode(', ')
+                : ($item->customerType?->name ?? '');
+
             $masterRows[] = [
                 $item->name,
                 $item->trade_name ?: '—',
                 $item->code,
                 $item->party_type_label,
-                $item->customerType?->name ?? '—',
+                $tagExport !== '' ? $tagExport : '—',
                 $item->businessGroup?->name ?? '—',
                 $item->phone ?: '—',
                 $item->alternate_phone ?: '—',

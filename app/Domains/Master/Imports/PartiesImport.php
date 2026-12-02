@@ -25,7 +25,8 @@ use Maatwebsite\Excel\Concerns\WithHeadingRow;
  *
  * Legacy aliases: customer_type → classification; address → address_line_1.
  * Match on code; if blank, GSTIN; if blank, name (case-insensitive).
- * Classification / area / route auto-created by name.
+ * tags (comma/pipe/semicolon) and/or classification / customer_type auto-created by name.
+ * area / route auto-created by name.
  */
 class PartiesImport implements ToCollection, WithHeadingRow
 {
@@ -60,27 +61,39 @@ class PartiesImport implements ToCollection, WithHeadingRow
                 continue;
             }
 
-            $typeName = \App\Support\NameCase::format((string) ($data['classification'] ?? $data['customer_type'] ?? 'RETAIL'));
-            $type = $types[strtolower($typeName)] ?? null;
-            if (! $type) {
-                $baseCode = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', Str::slug($typeName, '_')), 0, 15)) ?: 'TYPE';
-                $code = $baseCode;
-                $counter = 1;
-                while (CustomerType::where('code', $code)->exists()) {
-                    $suffix = (string) $counter;
-                    $code = substr($baseCode, 0, 20 - strlen($suffix)) . $suffix;
-                    $counter++;
-                }
-
-                $type = CustomerType::firstOrCreate(
-                    ['name' => $typeName],
-                    [
-                        'code' => $code,
-                        'is_active' => true,
-                    ]
-                );
-                $types->put(strtolower($type->name), $type);
+            $tagNames = $this->parseTagNames(
+                (string) ($data['tags'] ?? $data['tag'] ?? ''),
+                (string) ($data['classification'] ?? $data['customer_type'] ?? '')
+            );
+            if ($tagNames === []) {
+                $tagNames = ['Retail'];
             }
+
+            $resolvedTypes = [];
+            foreach ($tagNames as $typeName) {
+                $type = $types[strtolower($typeName)] ?? null;
+                if (! $type) {
+                    $baseCode = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', Str::slug($typeName, '_')), 0, 15)) ?: 'TYPE';
+                    $typeCode = $baseCode;
+                    $counter = 1;
+                    while (CustomerType::where('code', $typeCode)->exists()) {
+                        $suffix = (string) $counter;
+                        $typeCode = substr($baseCode, 0, 20 - strlen($suffix)) . $suffix;
+                        $counter++;
+                    }
+
+                    $type = CustomerType::firstOrCreate(
+                        ['name' => $typeName],
+                        [
+                            'code' => $typeCode,
+                            'is_active' => true,
+                        ]
+                    );
+                    $types->put(strtolower($type->name), $type);
+                }
+                $resolvedTypes[] = $type;
+            }
+            $type = $resolvedTypes[0];
 
             $providedCode = trim((string) ($data['code'] ?? ''));
             $gstin = trim((string) ($data['gstin'] ?? '')) ?: null;
@@ -215,6 +228,10 @@ class PartiesImport implements ToCollection, WithHeadingRow
                 $customer = Customer::create($payload);
                 $this->created++;
             }
+
+            $customer->customerTypes()->sync(
+                collect($resolvedTypes)->pluck('id')->unique()->values()->all()
+            );
 
             $contactPhones = $this->extractPhoneNumbers($data['contact_phone'] ?? null);
             $contactPhone = $contactPhones[0] ?? '';
@@ -360,5 +377,36 @@ class PartiesImport implements ToCollection, WithHeadingRow
         }
 
         return array_values(array_unique($phones));
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function parseTagNames(string $tagsRaw, string $classificationRaw = ''): array
+    {
+        $chunks = [];
+        foreach ([$tagsRaw, $classificationRaw] as $raw) {
+            $raw = trim($raw);
+            if ($raw === '') {
+                continue;
+            }
+            $parts = preg_split('/[,;|]+/', $raw) ?: [];
+            foreach ($parts as $part) {
+                $name = \App\Support\NameCase::format(trim((string) $part));
+                if ($name !== '') {
+                    $chunks[] = $name;
+                }
+            }
+        }
+
+        $unique = [];
+        foreach ($chunks as $name) {
+            $key = mb_strtolower($name);
+            if (! isset($unique[$key])) {
+                $unique[$key] = $name;
+            }
+        }
+
+        return array_values($unique);
     }
 }

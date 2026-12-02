@@ -13,6 +13,7 @@ use App\Models\User;
 use Illuminate\Support\Str;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
@@ -166,6 +167,27 @@ class Invoice extends Model
     public function salesperson(): BelongsTo
     {
         return $this->belongsTo(User::class, 'salesperson_id');
+    }
+
+    /**
+     * All salespersons assigned to this invoice (supports multi-person projects).
+     * Primary remains invoices.salesperson_id for targets/reports.
+     */
+    public function salespersons(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'invoice_salesperson')
+            ->withPivot(['sort_order', 'is_primary'])
+            ->withTimestamps()
+            ->orderByPivot('sort_order');
+    }
+
+    public function salespersonNames(): string
+    {
+        if ($this->relationLoaded('salespersons') && $this->salespersons->isNotEmpty()) {
+            return $this->salespersons->pluck('name')->filter()->implode(' + ');
+        }
+
+        return (string) ($this->salesperson?->name ?? '');
     }
 
     public function items(): HasMany

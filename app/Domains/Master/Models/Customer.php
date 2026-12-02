@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Support\Traits\HasUppercaseNames;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -284,6 +285,15 @@ class Customer extends Model
     public function customerType(): BelongsTo
     {
         return $this->belongsTo(CustomerType::class);
+    }
+
+    /**
+     * Multi-select tags (reuses customer_types / Classification master).
+     */
+    public function customerTypes(): BelongsToMany
+    {
+        return $this->belongsToMany(CustomerType::class, 'customer_customer_type')
+            ->withTimestamps();
     }
 
     public function businessGroup(): BelongsTo

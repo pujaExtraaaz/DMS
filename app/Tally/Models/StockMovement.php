@@ -31,6 +31,7 @@ class StockMovement extends AccountingModel
         'rate',
         'value',
         'movement_type',
+        'stock_quality',
         'reference_type',
         'reference_id',
         'movement_date',

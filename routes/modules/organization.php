@@ -8,6 +8,7 @@ use App\Http\Controllers\Organization\BusinessGroupController;
 use App\Http\Controllers\Organization\CompanyController;
 use App\Http\Controllers\Organization\CompanyProfileController;
 use App\Http\Controllers\Organization\DocumentNumberSeriesController;
+use App\Http\Controllers\Organization\DocumentVaultController;
 use App\Http\Controllers\Organization\FinancialYearController;
 use App\Http\Controllers\Organization\WarehouseController;
 use Illuminate\Support\Facades\Route;
@@ -15,6 +16,16 @@ use Illuminate\Support\Facades\Route;
 // Period switcher in the top bar — available to any authenticated user.
 Route::middleware(['auth'])->prefix('organization')->name('organization.')->group(function () {
     Route::post('financial-years/{financial_year}/set-current', [FinancialYearController::class, 'setCurrent'])->name('financial-years.set-current');
+});
+
+Route::prefix('organization')->name('organization.')->middleware('role_or_permission:super-admin|organization.view|organization.create|organization.edit|organization.manage|document_vault.view|document_vault.manage|document_vault.upload|document_vault.edit|document_vault.delete|document_vault.download')->group(function () {
+    Route::get('document-vault', [DocumentVaultController::class, 'index'])->name('document-vault.index');
+    Route::post('document-vault', [DocumentVaultController::class, 'store'])->name('document-vault.store');
+    Route::get('document-vault/{documentVault}', [DocumentVaultController::class, 'show'])->name('document-vault.show');
+    Route::get('document-vault/{documentVault}/edit', [DocumentVaultController::class, 'edit'])->name('document-vault.edit');
+    Route::put('document-vault/{documentVault}', [DocumentVaultController::class, 'update'])->name('document-vault.update');
+    Route::delete('document-vault/{documentVault}', [DocumentVaultController::class, 'destroy'])->name('document-vault.destroy');
+    Route::get('document-vault/{documentVault}/download', [DocumentVaultController::class, 'download'])->name('document-vault.download');
 });
 
 Route::prefix('organization')->name('organization.')->middleware('role_or_permission:super-admin|organization.view|organization.create|organization.edit|organization.manage')->group(function () {
@@ -38,6 +49,7 @@ Route::prefix('organization')->name('organization.')->middleware('role_or_permis
     Route::get('branches/cities', [BranchController::class, 'cities'])->name('branches.cities');
     Route::post('branches/cities/quick-store', [BranchController::class, 'storeCity'])->name('branches.cities.quick-store');
     Route::post('branches/branch-types/quick-store', [BranchController::class, 'storeBranchType'])->name('branches.branch-types.quick-store');
+    Route::post('branches/{branch}/set-default', [BranchController::class, 'setDefault'])->name('branches.set-default');
     Route::resource('branches', BranchController::class);
     Route::post('warehouses/warehouse-types/quick-store', [WarehouseController::class, 'storeWarehouseType'])->name('warehouses.warehouse-types.quick-store');
     Route::post('warehouses/quick-store', [WarehouseController::class, 'quickStore'])->name('warehouses.quick-store');
@@ -46,6 +58,7 @@ Route::prefix('organization')->name('organization.')->middleware('role_or_permis
     Route::post('financial-years/{financial_year}/close', [FinancialYearController::class, 'close'])->name('financial-years.close');
     Route::post('financial-years/{financial_year}/reopen', [FinancialYearController::class, 'reopen'])->name('financial-years.reopen');
     Route::resource('document-number-series', DocumentNumberSeriesController::class)->except(['show']);
+
     Route::get('sister-concerns', [\App\Http\Controllers\Organization\SisterConcernController::class, 'dashboard'])->name('sister-concerns.dashboard');
     Route::get('sister-concerns/dashboard', [\App\Http\Controllers\Organization\SisterConcernController::class, 'dashboard'])->name('sister-concerns.dashboard.redirect');
     Route::get('sister-concerns/companies', [\App\Http\Controllers\Organization\SisterConcernController::class, 'companies'])->name('sister-concerns.companies');

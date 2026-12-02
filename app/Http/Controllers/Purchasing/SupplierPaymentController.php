@@ -92,8 +92,9 @@ class SupplierPaymentController extends Controller
             'suppliers' => Customer::query()->suppliers()->where('is_active', true)->orderBy('name')->get(),
             'invoices' => PurchaseInvoice::with('supplier')
                 ->where('status', 'posted')
+                ->when($companyId, fn ($q) => $q->where('company_id', $companyId))
                 ->orderByDesc('invoice_date')
-                ->limit(200)
+                ->limit(500)
                 ->get(),
             'bankAccounts' => $this->resolveCompanyBankAccounts($companyId ? (int) $companyId : null),
             'bankSetupUrl' => route('organization.company-profile'),
@@ -109,6 +110,7 @@ class SupplierPaymentController extends Controller
             'amount' => 'required|numeric|gt:0',
             'method' => 'required|in:cash,upi,bank,cheque,other',
             'bank_account_no' => 'required_if:method,bank,cheque|nullable|string|max:64',
+            'upi_id' => 'required_if:method,upi|nullable|string|max:120',
             'reference_no' => 'required_if:method,bank,upi|nullable|string|max:80',
             'cheque_number' => 'required_if:method,cheque|nullable|string|max:50',
             'cheque_date' => 'required_if:method,cheque|nullable|date',
@@ -116,6 +118,7 @@ class SupplierPaymentController extends Controller
         ], [
             'amount.gt' => 'Payment amount must be greater than zero.',
             'bank_account_no.required_if' => 'Please select a company bank account for this payment method.',
+            'upi_id.required_if' => 'Please select a UPI ID for UPI payments.',
             'reference_no.required_if' => 'Transaction Reference / UTR Number is required for Bank and UPI payments.',
             'cheque_number.required_if' => 'Cheque Number is required for Cheque payments.',
             'cheque_date.required_if' => 'Cheque Date is required for Cheque payments.',
@@ -134,17 +137,28 @@ class SupplierPaymentController extends Controller
         $validated['company_id'] = $companyId;
 
         $method = $validated['method'];
-        $requiresOrHasBank = in_array($method, ['bank', 'cheque'], true)
-            || ($method === 'upi' && filled($validated['bank_account_no'] ?? null));
+        $accounts = $this->resolveCompanyBankAccounts($companyId ? (int) $companyId : null);
 
-        if ($requiresOrHasBank) {
+        if (in_array($method, ['bank', 'cheque'], true)) {
             $selectedAccNo = trim((string) ($validated['bank_account_no'] ?? ''));
-            $matched = $this->resolveCompanyBankAccounts($companyId ? (int) $companyId : null)
-                ->firstWhere('account_number', $selectedAccNo);
+            $matched = $accounts->firstWhere('account_number', $selectedAccNo);
 
             if (! $matched) {
                 throw ValidationException::withMessages([
                     'bank_account_no' => 'Selected bank account is invalid or inactive for this company.',
+                ]);
+            }
+
+            $validated['od_account_id'] = $matched['od_account_id'];
+            $validated['bank_account_no'] = $matched['account_number'];
+            $validated['bank_name'] = $matched['bank_name'];
+        } elseif ($method === 'upi') {
+            $upiId = trim((string) ($validated['upi_id'] ?? ''));
+            $matched = $accounts->first(fn ($acc) => strcasecmp((string) ($acc['upi_id'] ?? ''), $upiId) === 0);
+
+            if (! $matched) {
+                throw ValidationException::withMessages([
+                    'upi_id' => 'Selected UPI ID is invalid or not configured for this company.',
                 ]);
             }
 
@@ -156,6 +170,8 @@ class SupplierPaymentController extends Controller
             $validated['bank_account_no'] = null;
             $validated['bank_name'] = null;
         }
+
+        unset($validated['upi_id']);
 
         if ($method === 'cheque') {
             $validated['cheque_number'] = trim((string) ($validated['cheque_number'] ?? ''));
@@ -211,6 +227,9 @@ class SupplierPaymentController extends Controller
                     'bank_name' => $acc['bank_name'],
                     'account_holder_name' => $company->name,
                     'masked_account' => $acc['masked_account'],
+                    'ifsc' => $acc['ifsc'] ?? '',
+                    'branch' => $acc['branch'] ?? ($acc['bank_branch'] ?? ''),
+                    'bank_branch' => $acc['bank_branch'] ?? ($acc['branch'] ?? ''),
                     'upi_id' => $acc['upi_id'] ?? '',
                     'od_account_id' => $od?->id,
                     'label' => "{$acc['bank_name']} · {$company->name} · {$acc['masked_account']}",
@@ -226,7 +245,7 @@ class SupplierPaymentController extends Controller
             ->map(function (OdAccount $od) use ($company) {
                 $accNo = trim((string) $od->account_number);
                 $masked = strlen($accNo) > 4
-                    ? str_repeat('•', max(4, strlen($accNo) - 4)) . substr($accNo, -4)
+                    ? str_repeat('•', max(4, strlen($accNo) - 4)).substr($accNo, -4)
                     : $accNo;
                 $bankName = trim((string) ($od->bank_name ?: 'Bank Account'));
 
@@ -235,6 +254,9 @@ class SupplierPaymentController extends Controller
                     'bank_name' => $bankName,
                     'account_holder_name' => $company->name,
                     'masked_account' => $masked,
+                    'ifsc' => (string) ($od->ifsc ?? ''),
+                    'branch' => (string) ($od->branch ?? ''),
+                    'bank_branch' => (string) ($od->branch ?? ''),
                     'upi_id' => '',
                     'od_account_id' => $od->id,
                     'label' => "{$bankName} · {$company->name} · {$masked}",

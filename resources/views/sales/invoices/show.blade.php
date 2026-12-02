@@ -302,7 +302,7 @@
         <dl class="space-y-2 text-sm">
             <div class="flex justify-between"><dt>Status</dt><dd><x-ui.badge>{{ ucfirst($invoice->status) }}</x-ui.badge></dd></div>
             <div class="flex justify-between"><dt>Date</dt><dd>{{ $invoice->invoice_date->format('d M Y') }}</dd></div>
-            <div class="flex justify-between"><dt>Salesperson</dt><dd class="font-medium text-slate-800">{{ $invoice->salesperson?->name ?? '—' }}</dd></div>
+            <div class="flex justify-between"><dt>Salesperson</dt><dd class="font-medium text-slate-800">{{ $invoice->salespersonNames() !== '' ? $invoice->salespersonNames() : '—' }}</dd></div>
             @if($invoice->price_type)
                 <div class="flex justify-between"><dt>Pricing</dt><dd class="font-medium text-slate-700 capitalize">{{ $invoice->price_type }} Tax</dd></div>
             @endif

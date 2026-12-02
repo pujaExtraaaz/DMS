@@ -258,7 +258,7 @@ class SupplierPaymentBankAccountTest extends TestCase
                 'amount' => 750,
                 'method' => 'upi',
             ])
-            ->assertSessionHasErrors('reference_no');
+            ->assertSessionHasErrors(['reference_no', 'upi_id']);
 
         $response = $this->actingAs($this->user)
             ->post(route('purchasing.supplier-payments.store'), [
@@ -266,6 +266,7 @@ class SupplierPaymentBankAccountTest extends TestCase
                 'payment_date' => '2026-11-30',
                 'amount' => 750,
                 'method' => 'upi',
+                'upi_id' => 'avit@hdfcbank',
                 'reference_no' => 'UPI-634598123456',
             ]);
 
@@ -273,6 +274,7 @@ class SupplierPaymentBankAccountTest extends TestCase
         $payment = SupplierPayment::query()->latest('id')->firstOrFail();
         $response->assertRedirect(route('purchasing.supplier-payments.show', $payment));
         $this->assertSame('UPI-634598123456', $payment->reference_no);
+        $this->assertSame('50200012345678', $payment->bank_account_no);
         $this->assertNull($payment->cheque_number);
         $this->assertNull($payment->cheque_date);
     }

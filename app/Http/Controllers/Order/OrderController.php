@@ -268,7 +268,8 @@ class OrderController extends Controller
 
         $customers = $query
             ->orderBy('name')
-            ->limit(100)
+            ->orderBy('id')
+            ->limit(150)
             ->get([
                 'id',
                 'code',
@@ -276,7 +277,10 @@ class OrderController extends Controller
                 'phone',
                 'credit_days',
                 'customer_type_id',
-            ]);
+            ])
+            ->unique(fn (Customer $customer) => mb_strtolower(trim((string) $customer->name)))
+            ->take(100)
+            ->values();
 
         return response()->json(
             $customers->map(fn (Customer $customer) => [

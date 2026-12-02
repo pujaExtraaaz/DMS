@@ -219,32 +219,102 @@ class EmployeeController extends Controller
     {
         \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'salesperson', 'guard_name' => 'web']);
 
-        $email = ! empty($data['email']) ? trim((string) $data['email']) : null;
-        $user = null;
-        if ($email) {
-            $user = User::where('email', $email)->first();
-        }
+        $email = ! empty($data['email']) ? strtolower(trim((string) $data['email'])) : null;
+        $companyId = $data['company_id'] ?? auth()->user()?->company_id ?? Company::defaultCompanyId() ?? 1;
+        $branchId = $data['branch_id'] ?? auth()->user()?->branch_id;
+        $name = (string) ($data['name'] ?? 'Salesperson');
+        $phone = $data['phone'] ?? null;
+
+        $user = $this->findUserByEmailIncludingTrashed($email);
 
         if (! $user) {
-            $companyId = $data['company_id'] ?? auth()->user()?->company_id ?? Company::defaultCompanyId() ?? 1;
-            $branchId = $data['branch_id'] ?? auth()->user()?->branch_id;
-            $generatedEmail = $email ?: \Illuminate\Support\Str::slug((string) ($data['name'] ?? 'salesperson')).'.'.time().'@salesperson.local';
+            $generatedEmail = $email
+                ?: \Illuminate\Support\Str::slug($name).'.'.uniqid('', false).'@salesperson.local';
 
-            $user = User::create([
-                'name' => $data['name'] ?? 'Salesperson',
-                'email' => $generatedEmail,
-                'password' => bcrypt(\Illuminate\Support\Str::random(16)),
-                'company_id' => $companyId,
-                'branch_id' => $branchId,
-                'phone' => $data['phone'] ?? null,
-            ]);
+            // Final guard before insert — unique index still covers soft-deleted rows.
+            $user = $this->findUserByEmailIncludingTrashed($generatedEmail);
+
+            if (! $user) {
+                try {
+                    $user = User::create([
+                        'name' => $name,
+                        'email' => $generatedEmail,
+                        'password' => bcrypt(\Illuminate\Support\Str::random(16)),
+                        'company_id' => $companyId,
+                        'branch_id' => $branchId,
+                        'phone' => $phone,
+                    ]);
+                } catch (\Throwable $e) {
+                    if (! $this->isDuplicateEmailException($e)) {
+                        throw $e;
+                    }
+
+                    $user = $this->findUserByEmailIncludingTrashed($generatedEmail);
+                    if (! $user) {
+                        throw $e;
+                    }
+                }
+            }
+        }
+
+        if (method_exists($user, 'trashed') && $user->trashed()) {
+            $user->restore();
+        }
+
+        $updates = [];
+        if (filled($name) && $user->name !== $name) {
+            $updates['name'] = $name;
+        }
+        if ($phone !== null && $phone !== '' && blank($user->phone)) {
+            $updates['phone'] = $phone;
+        }
+        if ($companyId && blank($user->company_id)) {
+            $updates['company_id'] = $companyId;
+        }
+        if ($branchId && blank($user->branch_id)) {
+            $updates['branch_id'] = $branchId;
+        }
+        if ($updates !== []) {
+            $user->fill($updates)->save();
         }
 
         if (! $user->hasRole('salesperson')) {
             $user->assignRole('salesperson');
         }
 
-        return $user;
+        return $user->fresh() ?? $user;
+    }
+
+    protected function findUserByEmailIncludingTrashed(?string $email): ?User
+    {
+        if (! filled($email)) {
+            return null;
+        }
+
+        $normalized = strtolower(trim($email));
+
+        return User::withTrashed()
+            ->whereRaw('LOWER(email) = ?', [$normalized])
+            ->orderByRaw('CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END')
+            ->orderBy('id')
+            ->first();
+    }
+
+    protected function isDuplicateEmailException(\Throwable $e): bool
+    {
+        if ($e instanceof \Illuminate\Database\UniqueConstraintViolationException) {
+            return true;
+        }
+
+        if ($e instanceof \Illuminate\Database\QueryException) {
+            $message = $e->getMessage();
+
+            return str_contains($message, 'users_email_unique')
+                || str_contains($message, 'Duplicate entry')
+                || (string) $e->getCode() === '23000';
+        }
+
+        return false;
     }
 
     /**
@@ -260,14 +330,19 @@ class EmployeeController extends Controller
             ->whereIn('status', ['active', 'on_leave'])
             ->orderBy('id')
             ->each(function (Employee $employee) use ($controller) {
-                $user = $controller->findOrCreateSalespersonUser([
-                    'name' => $employee->name,
-                    'email' => $employee->email,
-                    'phone' => $employee->phone,
-                    'company_id' => $employee->company_id,
-                    'branch_id' => $employee->branch_id,
-                ]);
-                $employee->forceFill(['user_id' => $user->id])->save();
+                try {
+                    $user = $controller->findOrCreateSalespersonUser([
+                        'name' => $employee->name,
+                        'email' => $employee->email,
+                        'phone' => $employee->phone,
+                        'company_id' => $employee->company_id,
+                        'branch_id' => $employee->branch_id,
+                    ]);
+                    $employee->forceFill(['user_id' => $user->id])->save();
+                } catch (\Throwable $e) {
+                    // Never break Tax Invoice listing because one employee email is conflicted.
+                    report($e);
+                }
             });
     }
 

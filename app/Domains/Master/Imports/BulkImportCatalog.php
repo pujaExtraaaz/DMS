@@ -155,7 +155,7 @@ class BulkImportCatalog
                 'match' => 'code → GSTIN → name',
                 'required' => ['name'],
                 'columns' => [
-                    'name', 'code', 'party_type', 'classification', 'trade_name', 'gstin', 'phone', 'email',
+                    'name', 'code', 'party_type', 'tags', 'classification', 'trade_name', 'gstin', 'phone', 'email',
                     'opened_on', 'reference_by', 'udyam_number', 'website', 'location_link', 'is_active',
                     'area', 'route',
                     'address_line_1', 'address_line_2', 'city', 'state', 'pincode',
@@ -164,7 +164,7 @@ class BulkImportCatalog
                     'bank_account_holder', 'bank_name', 'bank_branch', 'bank_account_number', 'bank_account_type', 'bank_ifsc',
                 ],
                 'sample' => [
-                    'Sample Distributor', 'PARTY-001', 'sundry_debtors', 'Retail', 'Sample Dist. Pvt Ltd',
+                    'Sample Distributor', 'PARTY-001', 'sundry_debtors', 'Gadget dealer, IT Partner', 'Retail', 'Sample Dist. Pvt Ltd',
                     '29AABCU9603R1ZM', '9999999999', 'ops@sample.co',
                     '2024-04-01', 'Referral - Ravi', 'UDYAM-KR-01-0000001', 'https://sample.co', 'https://maps.example/sample', 1,
                     'Zone A', 'Route 1',
@@ -173,7 +173,7 @@ class BulkImportCatalog
                     'Ravi Kumar', 'Owner', '9999888877', 'ravi@sample.co', 'party',
                     'Sample Distributor', 'HDFC Bank', 'MG Road', '50200012345678', 'Current', 'HDFC0001234',
                 ],
-                'note' => 'Required: name. Match code → GSTIN → name. Same party data is skipped; changes update. classification, area, route auto-created. level defaults to party. opened_on as YYYY-MM-DD.',
+                'note' => 'Required: name. Match code → GSTIN → name. Same party data is skipped; changes update. tags = comma/pipe-separated (e.g. Gadget dealer, IT Partner); classification kept for single-tag legacy. tags/classification/area/route auto-created. level defaults to party. opened_on as YYYY-MM-DD.',
             ],
             'price-master' => [
                 'label' => 'Price List',
