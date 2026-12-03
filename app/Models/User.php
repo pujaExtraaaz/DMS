@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Domains\Organization\Models\Branch;
 use App\Domains\Organization\Models\Company;
+use App\Support\DmsAccess;
 use App\Support\Traits\HasUppercaseNames;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -114,5 +115,13 @@ class User extends Authenticatable
             ['key' => $key],
             ['value' => $value]
         );
+    }
+
+    /**
+     * Global Admin Access (overrides module-wise permissions).
+     */
+    public function hasAdminAccess(): bool
+    {
+        return DmsAccess::hasAdminAccess($this);
     }
 }

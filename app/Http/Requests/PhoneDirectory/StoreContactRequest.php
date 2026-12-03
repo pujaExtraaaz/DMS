@@ -9,7 +9,7 @@ class StoreContactRequest extends FormRequest
     public function authorize(): bool
     {
         return auth()->check() && (
-            auth()->user()->hasAnyRole(['super-admin', 'client-admin']) ||
+            \App\Support\DmsAccess::hasAdminAccess() ||
             auth()->user()->hasAnyPermission(['phone_directory.create', 'phone_directory.manage'])
         );
     }

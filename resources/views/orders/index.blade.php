@@ -349,7 +349,7 @@
                             </td>
 
                             <td class="px-6 py-4 text-right text-sm font-medium">
-                                ₹{{ number_format($order->grand_total, 2) }}
+                                ₹{{ dms_format_total($order->grand_total) }}
                             </td>
 
                             <td class="px-6 py-4 text-right whitespace-nowrap">
@@ -394,7 +394,7 @@
                                         @if($isDeletable)
                                             <button
                                                 type="button"
-                                                @click="promptDelete({{ $order->id }}, '{{ $order->order_no }}', '{{ addslashes($order->customer->name) }}', '{{ $order->status }}', '{{ number_format($order->grand_total, 2) }}')"
+                                                @click="promptDelete({{ $order->id }}, '{{ $order->order_no }}', '{{ addslashes($order->customer->name) }}', '{{ $order->status }}', '{{ dms_format_total($order->grand_total) }}')"
                                                 class="inline-flex items-center rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 transition shadow-sm"
                                             >
                                                 Delete

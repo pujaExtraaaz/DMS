@@ -618,7 +618,7 @@ class PurchaseOrderService
             $freightCharge = $commercial['freight_charge'];
             $otherCharges = $commercial['other_charges'];
             $totalBeforeRound = round($subtotal + $taxAmount + $freightCharge + $otherCharges, 2);
-            $roundOff = GstTaxCalculationService::resolveRoundOff($data, $totalBeforeRound);
+            $roundOff = GstTaxCalculationService::resolveRoundOff($data, $totalBeforeRound, 'round_off', false);
             $grandTotal = round(max(0, $totalBeforeRound + $roundOff), 2);
 
             $warehouse = !empty($data['warehouse_id']) ? Warehouse::find($data['warehouse_id']) : null;
@@ -938,7 +938,7 @@ class PurchaseOrderService
             $freightCharge = $commercial['freight_charge'];
             $otherCharges = $commercial['other_charges'];
             $totalBeforeRound = round($subtotal + $taxAmount + $freightCharge + $otherCharges, 2);
-            $roundOff = GstTaxCalculationService::resolveRoundOff($data, $totalBeforeRound);
+            $roundOff = GstTaxCalculationService::resolveRoundOff($data, $totalBeforeRound, 'round_off', false);
             $grandTotal = round(max(0, $totalBeforeRound + $roundOff), 2);
 
             $warehouse = ! empty($data['warehouse_id']) ? Warehouse::find($data['warehouse_id']) : null;
@@ -1173,10 +1173,11 @@ class PurchaseOrderService
      * Confirm physical material receipt (full or partial) and post stock for newly received qty only.
      *
      * @param  array{actual_material_receipt_date?:string, mark_all_received?:bool, items?:array<int, array{id:int|string, receive_qty?:float|int|string}>}  $data
+     * @param  array{use_transaction?:bool, skip_fresh?:bool}  $options
      */
-    public function receiveMaterial(PurchaseInvoice $invoice, array $data, User $actor): PurchaseInvoice
+    public function receiveMaterial(PurchaseInvoice $invoice, array $data, User $actor, array $options = []): PurchaseInvoice
     {
-        return DB::transaction(function () use ($invoice, $data, $actor) {
+        $runner = function () use ($invoice, $data, $actor, $options) {
             if ($invoice->status === 'cancelled') {
                 throw ValidationException::withMessages([
                     'invoice' => 'Cancelled purchase invoices cannot receive material.',
@@ -1189,7 +1190,12 @@ class PurchaseOrderService
                 ]);
             }
 
-            $invoice->load(['items.product.baseUom', 'items.uom']);
+            if (! $invoice->relationLoaded('items')) {
+                $invoice->load(['items.product.baseUom', 'items.uom']);
+            } else {
+                $invoice->loadMissing(['items.product.baseUom', 'items.uom']);
+            }
+
             $receiptDate = $data['actual_material_receipt_date']
                 ?? $data['purchase_receive_date']
                 ?? now()->toDateString();
@@ -1197,7 +1203,13 @@ class PurchaseOrderService
             $incoming = collect($data['items'] ?? [])->keyBy(fn ($row) => (string) ($row['id'] ?? ''));
             $anyReceived = false;
 
-            foreach ($invoice->items as $item) {
+            $items = $invoice->items;
+            if (! $markAll && $incoming->isNotEmpty()) {
+                $selectedIds = $incoming->keys()->map(fn ($id) => (int) $id)->all();
+                $items = $items->whereIn('id', $selectedIds);
+            }
+
+            foreach ($items as $item) {
                 if ($item->receipt_note_item_id) {
                     continue;
                 }
@@ -1270,15 +1282,20 @@ class PurchaseOrderService
                 }
 
                 $activateCount = (int) max(1, (int) round($delta));
-                ProductSerial::query()
+                $serialQuery = ProductSerial::query()
                     ->where('source_type', $item->getMorphClass())
                     ->where('source_id', $item->id)
-                    ->where('status', 'in_transit')
-                    ->orderBy('id')
-                    ->limit($activateCount)
-                    ->update(['status' => 'in_stock']);
+                    ->where('status', 'in_transit');
 
-                $item->update(['received_qty' => $already + $delta]);
+                if ($serialQuery->exists()) {
+                    $serialQuery
+                        ->orderBy('id')
+                        ->limit($activateCount)
+                        ->update(['status' => 'in_stock']);
+                }
+
+                $item->received_qty = $already + $delta;
+                $item->save();
                 $anyReceived = true;
             }
 
@@ -1292,11 +1309,15 @@ class PurchaseOrderService
                 }
             }
 
-            $invoice->refresh()->load('items');
-            $totalOrdered = (float) $invoice->items->sum('quantity');
-            $totalReceived = (float) $invoice->items->sum('received_qty');
+            // Prefer in-memory totals; refresh only when we may have skipped unselected lines.
+            if (! $markAll && $incoming->isNotEmpty()) {
+                $invoice->unsetRelation('items');
+                $invoice->load('items');
+            }
 
-            $status = PurchaseInvoice::MATERIAL_IN_TRANSIT;
+            $totalOrdered = (float) $invoice->items->sum('quantity');
+            $totalReceived = (float) $invoice->items->sum(fn ($i) => (float) $i->received_qty);
+
             if ($totalReceived <= 0) {
                 $status = PurchaseInvoice::MATERIAL_IN_TRANSIT;
             } elseif ($totalReceived + 0.0001 >= $totalOrdered) {
@@ -1311,8 +1332,18 @@ class PurchaseOrderService
                 'purchase_receive_date' => $invoice->purchase_receive_date ?: $receiptDate,
             ]);
 
+            if ($options['skip_fresh'] ?? false) {
+                return $invoice;
+            }
+
             return $invoice->fresh(['items.product', 'items.uom', 'supplier', 'warehouse', 'purchaseOrder']);
-        });
+        };
+
+        if ($options['use_transaction'] ?? true) {
+            return DB::transaction($runner);
+        }
+
+        return $runner();
     }
 
     public function cancelInvoice(PurchaseInvoice $invoice): PurchaseInvoice

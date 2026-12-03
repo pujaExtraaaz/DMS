@@ -7,7 +7,6 @@ use App\Domains\Hrms\Models\Employee;
 use App\Domains\Hrms\Models\ExpenseClaim;
 use App\Domains\Hrms\Models\ExpenseClaimVisit;
 use App\Domains\Master\Models\Customer;
-use App\Domains\Master\Models\CustomerType;
 use App\Domains\Master\Services\CustomerVisitHistoryService;
 use App\Http\Controllers\Controller;
 use App\Support\AuditLogService;
@@ -74,22 +73,13 @@ class ExpenseClaimController extends Controller
     {
         $selectedEmployeeId = old('employee_id', $request->query('employee_id'));
 
-        $customers = Customer::query()
-            ->where('is_active', true)
-            ->debtors()
-            ->with('customerType:id,name')
-            ->orderBy('name')
-            ->limit(1500)
-            ->get(['id', 'name', 'code', 'phone', 'customer_type_id']);
-
         return view('hrms.expense-claims.form', [
-            'item' => new ExpenseClaim(['claim_date' => now()->toDateString()]),
+            'item' => new ExpenseClaim(['claim_date' => now()->toDateString(), 'expense_type' => 'employee']),
             'employees' => Employee::where('status', 'active')->orderBy('name')->get(),
             'selectedEmployeeId' => $selectedEmployeeId,
             'travelModes' => ExpenseClaim::TRAVEL_MODES,
+            'expenseCategories' => ExpenseClaim::EXPENSE_CATEGORIES,
             'returnedFromEmployee' => $request->query('returned_from') === 'employee_create',
-            'customers' => $customers,
-            'customerTypes' => CustomerType::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -98,7 +88,9 @@ class ExpenseClaimController extends Controller
         $isTravel = $request->boolean('is_travel_related');
 
         $data = $request->validate([
-            'employee_id' => 'required|exists:employees,id',
+            // NameCase middleware title-cases expense_type, so accept both casings.
+            'expense_type' => 'required|in:employee,company,Employee,Company',
+            'employee_id' => 'nullable|exists:employees,id',
             'claim_date' => 'required|date',
             'claim_type' => 'required|string|max:80',
             'amount' => 'required|numeric|min:0.01',
@@ -107,45 +99,50 @@ class ExpenseClaimController extends Controller
             'is_travel_related' => 'nullable|boolean',
             'travel_date' => [$isTravel ? 'required' : 'nullable', 'date'],
             'travel_from_to' => [$isTravel ? 'required' : 'nullable', 'string', 'max:255'],
+            'distance_km' => [$isTravel ? 'required' : 'nullable', 'numeric', 'min:0.01'],
+            'petrol_cost_per_km' => [$isTravel ? 'required' : 'nullable', 'numeric', 'min:0.01'],
             'travel_mode' => [$isTravel ? 'required' : 'nullable', 'string', 'in:'.implode(',', ExpenseClaim::TRAVEL_MODES)],
             'travel_purpose' => [$isTravel ? 'required' : 'nullable', 'string', 'max:500'],
-            'visits' => 'nullable|array',
-            'visits.*.customer_id' => 'nullable|exists:customers,id',
-            'visits.*.outlet_name' => 'nullable|string|max:255',
-            'visits.*.customer_type' => 'nullable|string|max:120',
-            'visits.*.contact_person' => 'nullable|string|max:120',
-            'visits.*.mobile' => 'nullable|string|max:30',
-            'visits.*.visit_in_time' => ['nullable', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
-            'visits.*.visit_out_time' => ['nullable', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
-            'visits.*.visit_purpose' => 'nullable|string|max:500',
-            'visits.*.remarks' => 'nullable|string|max:2000',
-            'visits.*.next_follow_up_date' => 'nullable|date',
-            'visits.*.photo' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:5120',
         ]);
+
+        $data['expense_type'] = strtolower((string) $data['expense_type']);
+
+        if ($data['expense_type'] === 'company') {
+            $data['employee_id'] = null;
+        } elseif (empty($data['employee_id'])) {
+            return back()->withInput()->withErrors([
+                'employee_id' => 'Please select an employee for employee expense claims.',
+            ]);
+        }
 
         $receiptPath = null;
         if ($request->hasFile('receipt_file')) {
-            $receiptPath = $request->file('receipt_file')->store('expense_receipts/' . $data['employee_id'], 'local');
+            $folder = $data['employee_id'] ? (string) $data['employee_id'] : 'company';
+            $receiptPath = $request->file('receipt_file')->store('expense_receipts/'.$folder, 'local');
         }
 
         $data['is_travel_related'] = $isTravel;
-        if (! $isTravel) {
+        if ($isTravel) {
+            $distance = round((float) $data['distance_km'], 2);
+            $rate = round((float) $data['petrol_cost_per_km'], 2);
+            $data['distance_km'] = $distance;
+            $data['petrol_cost_per_km'] = $rate;
+            $data['amount'] = round($distance * $rate, 2);
+        } else {
             $data['travel_date'] = null;
             $data['travel_from_to'] = null;
+            $data['distance_km'] = null;
+            $data['petrol_cost_per_km'] = null;
             $data['travel_mode'] = null;
             $data['travel_purpose'] = null;
         }
 
         $data['receipt_path'] = $receiptPath;
         $data['status'] = 'pending';
-        unset($data['receipt_file'], $data['visits']);
+        unset($data['receipt_file']);
 
         $claim = ExpenseClaim::create($data);
         $this->auditLogService->record($claim, 'created');
-
-        if ($isTravel) {
-            $this->storeVisits($request, $claim);
-        }
 
         if ($request->user()) {
             $claim->loadMissing('employee');

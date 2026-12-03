@@ -77,7 +77,7 @@
                                 {{ $p->supplier?->name ?? '—' }}
                             @endif
                         </td>
-                        <td class="px-3 py-2 text-right font-medium text-slate-900">₹{{ number_format((float)$p->grand_total, 2) }}</td>
+                        <td class="px-3 py-2 text-right font-medium text-slate-900">₹{{ dms_format_total($p->grand_total) }}</td>
                         <td class="px-3 py-2">
                             <x-ui.badge :variant="in_array($p->status, ['posted', 'paid', 'received', 'approved']) ? 'emerald' : ($p->status === 'cancelled' ? 'rose' : 'amber')">
                                 {{ ucfirst((string) $p->status) }}

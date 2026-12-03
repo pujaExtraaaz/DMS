@@ -75,7 +75,7 @@
                                     </x-ui.badge>
                                 </td>
                                 <td class="whitespace-nowrap px-6 py-4 text-right text-sm font-medium text-gray-900">
-                                    ₹{{ number_format((float) $order->grand_total, 2) }}
+                                    ₹{{ dms_format_total($order->grand_total) }}
                                 </td>
                             </tr>
                         @endforeach

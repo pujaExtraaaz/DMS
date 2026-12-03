@@ -271,7 +271,7 @@
                             <td class="px-3 py-2 text-slate-600">{{ $inv->invoice_date?->format('d M Y') }}</td>
                             <td class="px-3 py-2 font-medium text-slate-800">{{ $inv->customer?->name }}</td>
                             <td class="px-3 py-2 text-slate-600">{{ $inv->salesperson?->name ?? '—' }}</td>
-                            <td class="px-3 py-2 text-right text-slate-700">₹ {{ number_format($inv->grand_total, 2) }}</td>
+                            <td class="px-3 py-2 text-right text-slate-700">₹ {{ dms_format_total($inv->grand_total) }}</td>
                             <td class="px-3 py-2 text-right font-medium {{ $cnTotal > 0 ? 'text-rose-600' : 'text-slate-400' }}">
                                 {{ $cnTotal > 0 ? '₹ ' . number_format($cnTotal, 2) : '—' }}
                             </td>

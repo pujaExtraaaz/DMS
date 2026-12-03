@@ -185,7 +185,7 @@ class VisitorRegisterController extends Controller
 
     protected function isPrivileged(): bool
     {
-        return auth()->user()?->hasAnyRole(['super-admin', 'client-admin']) ?? false;
+        return \App\Support\DmsAccess::hasAdminAccess(auth()->user());
     }
 
     protected function authorizeView(): void

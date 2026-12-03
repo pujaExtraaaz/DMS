@@ -44,7 +44,7 @@
     <x-ui.card><p class="text-xs text-slate-500">Material Status</p><p class="font-medium"><span class="inline-flex px-2 py-0.5 rounded border text-xs font-semibold {{ $materialBadge }}">{{ $invoice->materialReceiptLabel() }}</span></p></x-ui.card>
     <x-ui.card><p class="text-xs text-slate-500">Payment Order Date</p><p class="font-medium">{{ $invoice->payment_order_date?->format('d M Y') ?? '—' }}</p></x-ui.card>
     <x-ui.card><p class="text-xs text-slate-500">Payment Due Date</p><p class="font-medium">{{ $invoice->due_date?->format('d M Y') ?? '—' }} @if($invoice->credit_days) <span class="text-xs text-slate-400">({{ $invoice->credit_days }} days)</span> @endif</p></x-ui.card>
-    <x-ui.card><p class="text-xs text-slate-500">Total</p><p class="font-medium">₹{{ number_format($invoice->grand_total, 2) }}</p></x-ui.card>
+    <x-ui.card><p class="text-xs text-slate-500">Total</p><p class="font-medium">₹{{ dms_format_total($invoice->grand_total) }}</p></x-ui.card>
 </div>
 
 <div class="mb-4 rounded-xl border border-slate-200 bg-white p-4">
@@ -135,7 +135,7 @@
         <div class="flex items-center gap-6 text-right sm:text-right">
             <div>
                 <p class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">OD Utilization Amount</p>
-                <p class="text-base font-bold font-mono text-indigo-700">₹{{ number_format((float) $invoice->grand_total, 2) }}</p>
+                <p class="text-base font-bold font-mono text-indigo-700">₹{{ dms_format_total($invoice->grand_total) }}</p>
             </div>
             <div>
                 <p class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Current Available OD Limit</p>
@@ -266,7 +266,7 @@
             @endif
             <div class="flex justify-between text-base font-bold text-slate-900 pt-2 border-t border-slate-200">
                 <span>Grand Total:</span>
-                <span class="font-mono text-indigo-600">₹{{ number_format((float) $invoice->grand_total, 2) }}</span>
+                <span class="font-mono text-indigo-600">₹{{ dms_format_total($invoice->grand_total) }}</span>
             </div>
         </div>
     </div>

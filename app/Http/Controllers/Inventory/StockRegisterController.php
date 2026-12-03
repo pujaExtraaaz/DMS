@@ -7,13 +7,18 @@ use App\Domains\Catalog\Models\Category;
 use App\Domains\Inventory\Services\InTransitStockService;
 use App\Domains\Master\Models\Product;
 use App\Domains\Organization\Models\Warehouse;
+use App\Domains\Purchasing\Models\PurchaseInvoice;
+use App\Domains\Purchasing\Services\PurchaseOrderService;
+use App\Domains\Sync\Support\SyncGuard;
 use App\Http\Controllers\Controller;
 use App\Support\DocumentExporter;
 use App\Support\ReportExporter;
 use App\Support\Traits\SortableAndSearchable;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -23,7 +28,8 @@ class StockRegisterController extends Controller
     use SortableAndSearchable;
 
     public function __construct(
-        protected InTransitStockService $inTransitStockService
+        protected InTransitStockService $inTransitStockService,
+        protected PurchaseOrderService $purchaseOrderService
     ) {}
 
     public function index(Request $request): View|Response|StreamedResponse
@@ -116,6 +122,135 @@ class StockRegisterController extends Controller
             'invoices' => $details,
             'total_in_transit' => (float) $details->sum('in_transit_qty'),
         ]);
+    }
+
+    /**
+     * Bulk-receive in-transit stock for selected product + warehouse rows.
+     */
+    public function receiveInTransit(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'actual_material_receipt_date' => 'required|date',
+            'rows' => 'required|array|min:1',
+            'rows.*.product_id' => 'required|integer',
+            'rows.*.warehouse_id' => 'required|integer',
+            'item_ids' => 'nullable|array',
+            'item_ids.*' => 'integer',
+        ]);
+
+        @set_time_limit(180);
+
+        $selectedItemIds = collect($validated['item_ids'] ?? [])
+            ->map(fn ($id) => (int) $id)
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $pairs = collect($validated['rows'])
+            ->map(fn ($row) => [
+                'product_id' => (int) $row['product_id'],
+                'warehouse_id' => (int) $row['warehouse_id'],
+            ])
+            ->filter(fn ($row) => $row['product_id'] > 0 && $row['warehouse_id'] > 0)
+            ->unique(fn ($row) => $row['product_id'].':'.$row['warehouse_id'])
+            ->values()
+            ->all();
+
+        $lines = $this->inTransitStockService->getInTransitLinesForPairs($pairs, $selectedItemIds);
+
+        if ($lines->isEmpty()) {
+            return back()->with('error', 'No in-transit stock found for the selected rows.');
+        }
+
+        $invoicePayloads = [];
+        foreach ($lines as $line) {
+            $invoiceId = (int) $line['invoice_id'];
+            $invoicePayloads[$invoiceId] ??= [];
+            $invoicePayloads[$invoiceId][] = [
+                'id' => (int) $line['item_id'],
+                'receive_qty' => (float) $line['in_transit_qty'],
+            ];
+        }
+
+        $invoices = PurchaseInvoice::query()
+            ->with(['items.product.baseUom', 'items.uom'])
+            ->whereIn('id', array_keys($invoicePayloads))
+            ->get()
+            ->keyBy('id');
+
+        $receivedInvoices = 0;
+        $receivedLines = 0;
+        $errors = [];
+
+        try {
+            // Mute Books sync observers — StockLevel updates were re-pushing full warehouse
+            // openings (hundreds of products) and timing out the request.
+            SyncGuard::withoutObservers(function () use (
+                $invoicePayloads,
+                $invoices,
+                $validated,
+                $request,
+                &$receivedInvoices,
+                &$receivedLines,
+                &$errors
+            ) {
+                DB::transaction(function () use (
+                    $invoicePayloads,
+                    $invoices,
+                    $validated,
+                    $request,
+                    &$receivedInvoices,
+                    &$receivedLines,
+                    &$errors
+                ) {
+                    foreach ($invoicePayloads as $invoiceId => $items) {
+                        $invoice = $invoices->get($invoiceId);
+                        if (! $invoice || ! $invoice->canReceiveMaterial()) {
+                            $errors[] = 'Invoice #'.$invoiceId.' cannot receive material.';
+                            continue;
+                        }
+
+                        try {
+                            $this->purchaseOrderService->receiveMaterial(
+                                $invoice,
+                                [
+                                    'actual_material_receipt_date' => $validated['actual_material_receipt_date'],
+                                    'items' => $items,
+                                ],
+                                $request->user(),
+                                ['use_transaction' => false, 'skip_fresh' => true]
+                            );
+                            $receivedInvoices++;
+                            $receivedLines += count($items);
+                        } catch (ValidationException $e) {
+                            $errors[] = collect($e->errors())->flatten()->first()
+                                ?: 'Validation failed for invoice '.$invoice->invoice_no;
+                        } catch (\Throwable $e) {
+                            $errors[] = 'Failed on '.$invoice->invoice_no.': '.$e->getMessage();
+                        }
+                    }
+
+                    if ($receivedInvoices === 0) {
+                        throw ValidationException::withMessages([
+                            'rows' => $errors[0] ?? 'Failed to receive selected in-transit stock.',
+                        ]);
+                    }
+                });
+            });
+        } catch (ValidationException $e) {
+            return back()->with('error', collect($e->errors())->flatten()->first()
+                ?? 'Failed to receive selected in-transit stock.');
+        } catch (\Throwable $e) {
+            return back()->with('error', 'Failed to receive selected in-transit stock: '.$e->getMessage());
+        }
+
+        $message = "Received {$receivedLines} line(s) across {$receivedInvoices} invoice(s). Stock moved to physical.";
+        if ($errors !== []) {
+            $message .= ' Some items could not be received: '.implode(' ', array_slice($errors, 0, 3));
+        }
+
+        return $this->flashSuccess($message, 'inventory.stock-register.index');
     }
 
     protected function exportStock(Request $request, $query): Response|StreamedResponse|null

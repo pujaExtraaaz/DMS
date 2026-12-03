@@ -238,7 +238,7 @@
                 </div>
                 <div class="p-3 bg-slate-50 rounded-lg border border-slate-200">
                     <span class="text-xs font-medium text-slate-500">Order Grand Total</span>
-                    <div class="text-lg font-bold text-slate-800 mt-1">₹{{ number_format($order->grand_total, 2) }}</div>
+                    <div class="text-lg font-bold text-slate-800 mt-1">₹{{ dms_format_total($order->grand_total) }}</div>
                 </div>
             </div>
 
@@ -419,7 +419,7 @@
                 <div class="border-t pt-3 flex justify-between font-semibold text-base">
                     <dt>Grand Total</dt>
                     <dd>
-                        ₹{{ number_format($order->grand_total, 2) }}
+                        ₹{{ dms_format_total($order->grand_total) }}
                     </dd>
                 </div>
 

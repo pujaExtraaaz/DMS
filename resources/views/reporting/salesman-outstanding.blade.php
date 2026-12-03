@@ -52,7 +52,7 @@
                             <a href="{{ route('invoices.show', $row['invoice']) }}" class="text-indigo-600 hover:underline">{{ $row['invoice']->invoice_no }}</a>
                         </td>
                         <td class="px-3 py-2">{{ $row['due_date']->format('d M Y') }}</td>
-                        <td class="px-3 py-2 text-right">₹{{ number_format($row['outstanding'], 2) }}</td>
+                        <td class="px-3 py-2 text-right">₹{{ dms_format_total($row['outstanding']) }}</td>
                         <td class="px-3 py-2 text-right">{{ $row['overdue_days'] }}</td>
                         <td class="px-3 py-2">{{ $row['bucket'] }}</td>
                         <td class="px-3 py-2 text-right">

@@ -36,8 +36,9 @@
                 <thead class="bg-gray-100 border-b border-gray-200">
                     <tr>
                         <x-ui.sortable-th column="claim_date" label="Date" :currentSort="$sort" :currentDirection="$direction" />
+                        <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Expense Type</th>
                         <x-ui.sortable-th column="employee" label="Employee" :currentSort="$sort" :currentDirection="$direction" />
-                        <x-ui.sortable-th column="claim_type" label="Type" :currentSort="$sort" :currentDirection="$direction" />
+                        <x-ui.sortable-th column="claim_type" label="Category" :currentSort="$sort" :currentDirection="$direction" />
                         <x-ui.sortable-th column="claim_amount" label="Claim Amount" align="right" :currentSort="$sort" :currentDirection="$direction" />
                         <th class="px-3 py-2 text-center text-xs font-semibold text-gray-600">Receipt</th>
                         <x-ui.sortable-th column="status" label="Status" align="center" :currentSort="$sort" :currentDirection="$direction" />
@@ -48,9 +49,23 @@
                 @forelse($items as $item)
                     <tr>
                         <td class="px-3 py-2 font-medium text-slate-700 whitespace-nowrap">{{ $item->claim_date->format('d M Y') }}</td>
+                        <td class="px-3 py-2 whitespace-nowrap">
+                            @php
+                                $typeKey = $item->expense_type ?: 'employee';
+                                $typeLabel = \App\Domains\Hrms\Models\ExpenseClaim::EXPENSE_TYPES[$typeKey] ?? ucfirst($typeKey);
+                                $typeCls = $typeKey === 'company'
+                                    ? 'bg-violet-100 text-violet-800'
+                                    : 'bg-sky-100 text-sky-800';
+                            @endphp
+                            <span class="inline-flex px-2 py-0.5 text-xs font-semibold rounded-full {{ $typeCls }}">{{ $typeLabel }}</span>
+                        </td>
                         <td class="px-3 py-2">
-                            <a href="{{ route('hrms.employees.show', $item->employee_id) }}" class="font-medium text-indigo-600 hover:underline">{{ $item->employee?->name }}</a>
-                            <div class="text-xs text-slate-400 font-mono">{{ $item->employee?->employee_code }}</div>
+                            @if($item->employee_id)
+                                <a href="{{ route('hrms.employees.show', $item->employee_id) }}" class="font-medium text-indigo-600 hover:underline">{{ $item->employee?->name }}</a>
+                                <div class="text-xs text-slate-400 font-mono">{{ $item->employee?->employee_code }}</div>
+                            @else
+                                <span class="text-slate-400">—</span>
+                            @endif
                         </td>
                         <td class="px-3 py-2">
                             <span class="font-medium text-slate-800">{{ $item->claim_type }}</span>
@@ -59,9 +74,6 @@
                                     Travel · {{ $item->travel_mode ?: '—' }}
                                     @if($item->travel_from_to)
                                         · {{ $item->travel_from_to }}
-                                    @endif
-                                    @if($item->visits_count ?? $item->visits?->count())
-                                        · {{ $item->visits_count ?? $item->visits->count() }} visit(s)
                                     @endif
                                 </div>
                             @endif
@@ -144,7 +156,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="7" class="px-3 py-6 text-center text-slate-500">No expense claims found.</td>
+                        <td colspan="8" class="px-3 py-6 text-center text-slate-500">No expense claims found.</td>
                     </tr>
                 @endforelse
             </tbody>

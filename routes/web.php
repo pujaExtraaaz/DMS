@@ -54,7 +54,7 @@ Route::middleware('auth')->group(function () {
     }
 });
 
-Route::middleware(['auth', 'verified', 'role:super-admin|client-admin'])->group(function () {
+Route::middleware(['auth', 'verified', 'role_or_permission:super-admin|client-admin|admin.access'])->group(function () {
     Route::get('/users', [UserController::class, 'index'])->name('users.index');
     Route::put('/users/{user}', [UserController::class, 'update'])->name('users.update');
     Route::post('/users/{user}/permissions', [\App\Http\Controllers\UserPermissionController::class, 'update'])

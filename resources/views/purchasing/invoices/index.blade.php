@@ -169,7 +169,7 @@
                                 <div class="font-medium">{{ $invoice->paymentStatusLabel() }}</div>
                             </td>
                             <td class="px-6 py-4 text-sm text-right font-medium text-slate-900">
-                                ₹{{ number_format($invoice->total_amount ?? $invoice->grand_total, 2) }}
+                                ₹{{ dms_format_total($invoice->total_amount ?? $invoice->grand_total) }}
                             </td>
                             <td class="px-6 py-4 text-right whitespace-nowrap space-x-1">
                                 <x-ui.button
@@ -222,7 +222,7 @@
                                                     invoiceNumber: '{{ $invoice->invoice_number ?? $invoice->invoice_no }}',
                                                     supplierName: '{{ addslashes($invoice->supplier?->name ?? '—') }}',
                                                     invoiceDate: '{{ $invoice->invoice_date?->format('d M Y') ?? '—' }}',
-                                                    grandTotal: '₹{{ number_format($invoice->total_amount ?? $invoice->grand_total, 2) }}'
+                                                    grandTotal: '₹{{ dms_format_total($invoice->total_amount ?? $invoice->grand_total) }}'
                                                 })"
                                                 class="inline-flex items-center gap-1 font-medium rounded-lg transition focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-40 disabled:cursor-not-allowed bg-red-600 text-white hover:bg-red-700 focus:ring-red-500 shadow-sm px-2.5 py-1.5 text-xs"
                                                 title="Delete Purchase Invoice"

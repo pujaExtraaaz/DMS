@@ -31,7 +31,7 @@
 
 <div class="grid grid-cols-1 gap-4 mb-6 md:grid-cols-4">
     <x-ui.stat-card label="Quotations" value="{{ $summary['count'] }}" accent="indigo" />
-    <x-ui.stat-card label="Grand Total" value="₹{{ number_format($summary['total'], 2) }}" accent="violet" />
+    <x-ui.stat-card label="Grand Total" value="₹{{ dms_format_total($summary['total']) }}" accent="violet" />
     <x-ui.stat-card label="Open" value="{{ $summary['open'] }}" accent="amber" />
     <x-ui.stat-card label="Converted" value="{{ $summary['converted'] }}" accent="emerald" />
 </div>
@@ -60,7 +60,7 @@
                         <td class="px-3 py-2">{{ $q->customer?->name }}</td>
                         <td class="px-3 py-2">{{ $q->salesperson?->name }}</td>
                         <td class="px-3 py-2"><span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs">{{ $q->status }}</span></td>
-                        <td class="px-3 py-2 text-right">₹{{ number_format((float) $q->grand_total, 2) }}</td>
+                        <td class="px-3 py-2 text-right">₹{{ dms_format_total($q->grand_total) }}</td>
                         <td class="px-3 py-2">{{ $q->convertedOrder?->order_no ?: '—' }}</td>
                     </tr>
                 @empty

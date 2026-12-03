@@ -6,7 +6,9 @@
 
 @php
     $permissionKeys = $permissionKeys ?? [];
+    $adminAccessPermission = $adminAccessPermission ?? \App\Support\DmsPermissionCatalog::ADMIN_ACCESS;
     $roleLabel = [\App\Http\Controllers\UserController::class, 'roleLabel'];
+    $uiActions = \App\Support\DmsPermissionCatalog::uiActions();
     $directory = $users->map(function ($user) use ($roleLabel) {
         $role = $user->roles->first()?->name;
 
@@ -43,7 +45,9 @@
     x-data="{
         permissionUser: null,
         selectedPermissions: [],
+        adminAccess: false,
         allPermissions: @js($permissionKeys),
+        adminAccessKey: @js($adminAccessPermission),
         permissionMode: 'custom',
         saving: false,
         message: '',
@@ -57,8 +61,12 @@
         q: '',
         permQuery: '',
         createPermQuery: '',
+        createAdminAccess: {{ old('admin_access') ? 'true' : 'false' }},
         people: @js($directory),
         photoPreview: '',
+        isSuperAdmin: @js((bool) $isSuperAdmin),
+        adminLevelRoles: @js($adminLevelRoles ?? ['super-admin', 'client-admin']),
+        editRole: @js(old('role', '')),
 
         rowVisible(id) {
             const person = this.people.find(item => item.id === id)
@@ -79,8 +87,10 @@
             this.photoPreview = ''
             this.createPermQuery = ''
             this.roleMessage = ''
+            this.createAdminAccess = false
+            this.editRole = ''
             this.formOpen = true
-            this.$nextTick(() => this.fillForm({ name: '', phone: '', email: '', role: '', permissions: [] }))
+            this.$nextTick(() => this.fillForm({ name: '', phone: '', email: '', role: '', permissions: [], admin_access: false }))
         },
 
         openEditor(user) {
@@ -90,12 +100,18 @@
             this.photoPreview = user.avatar || ''
             this.createPermQuery = ''
             this.roleMessage = ''
+            this.createAdminAccess = !!user.admin_access
+            this.editRole = user.role || ''
             this.formOpen = true
             this.$nextTick(() => this.fillForm(user))
         },
 
         closeForm() {
             this.formOpen = false
+        },
+
+        roleLocked() {
+            return !this.isSuperAdmin && this.adminLevelRoles.includes(this.editRole)
         },
 
         fillForm(user) {
@@ -106,14 +122,26 @@
             form.querySelector('[name=email]').value = user.email || ''
             const password = form.querySelector('[name=password]')
             if (password) password.value = ''
+            this.editRole = user.role || ''
             const select = form.querySelector('#create_role')
             if (select) {
+                // Ensure current admin-level role exists as an option for non–Super Admins editing self.
+                if (user.role && !Array.from(select.options).some(o => o.value === user.role)) {
+                    const opt = document.createElement('option')
+                    opt.value = user.role
+                    opt.textContent = user.role.replace(/[-_]/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
+                    select.appendChild(opt)
+                }
                 select.value = user.role || ''
                 select.dispatchEvent(new Event('change', { bubbles: true }))
             }
+            this.createAdminAccess = !!user.admin_access
+            const adminInput = form.querySelector('[name=admin_access]')
+            if (adminInput) adminInput.value = this.createAdminAccess ? '1' : '0'
             const granted = user.permissions || []
             form.querySelectorAll('[data-create-permission]').forEach(box => {
                 box.checked = granted.includes(box.value)
+                box.disabled = this.createAdminAccess
             })
         },
 
@@ -128,10 +156,24 @@
             reader.readAsDataURL(file)
         },
 
+        toggleCreateAdminAccess() {
+            if (!this.isSuperAdmin) return
+            this.createAdminAccess = !this.createAdminAccess
+            const form = document.getElementById('user-editor-form')
+            const adminInput = form?.querySelector('[name=admin_access]')
+            if (adminInput) adminInput.value = this.createAdminAccess ? '1' : '0'
+            if (this.createAdminAccess) {
+                form?.querySelectorAll('[data-create-permission]').forEach(box => { box.checked = true; box.disabled = true })
+            } else {
+                form?.querySelectorAll('[data-create-permission]').forEach(box => { box.disabled = false })
+            }
+        },
+
         openPermissions(user) {
             this.permissionUser = user
-            this.selectedPermissions = [...(user.permissions ?? [])]
-            this.permissionMode = this.isAllSelected() ? 'all' : 'custom'
+            this.selectedPermissions = [...(user.permissions ?? [])].filter(p => p !== this.adminAccessKey)
+            this.adminAccess = !!user.admin_access || user.role === 'super-admin'
+            this.permissionMode = this.adminAccess || this.isAllSelected() ? 'all' : 'custom'
             this.message = ''
             this.permQuery = ''
         },
@@ -147,6 +189,7 @@
         },
 
         toggle(module, action) {
+            if (this.adminAccess) return
             const permission = module + '.' + action
             if (this.selectedPermissions.includes(permission)) {
                 this.selectedPermissions = this.selectedPermissions.filter(p => p !== permission)
@@ -157,6 +200,7 @@
         },
 
         has(module, action) {
+            if (this.adminAccess) return true
             return this.selectedPermissions.includes(module + '.' + action)
         },
 
@@ -165,6 +209,7 @@
         },
 
         selectAll() {
+            if (this.adminAccess) return
             this.permissionMode = 'all'
             const extras = this.selectedPermissions.filter(p => !this.allPermissions.includes(p))
             this.selectedPermissions = [...this.allPermissions, ...extras]
@@ -172,14 +217,34 @@
         },
 
         clearAll() {
+            if (this.adminAccess) return
             this.permissionMode = 'custom'
             this.selectedPermissions = this.selectedPermissions.filter(p => !this.allPermissions.includes(p))
             document.querySelectorAll('[data-create-permission]').forEach(box => { box.checked = false })
         },
 
+        toggleAdminAccess() {
+            if (!this.isSuperAdmin) return
+            if (this.permissionUser?.role === 'super-admin') {
+                this.adminAccess = true
+                return
+            }
+            this.adminAccess = !this.adminAccess
+            if (this.adminAccess) {
+                this.permissionMode = 'all'
+            } else {
+                this.permissionMode = this.isAllSelected() ? 'all' : 'custom'
+            }
+        },
+
         save() {
             this.saving = true
             this.message = ''
+
+            const payload = {
+                permissions: this.selectedPermissions,
+                admin_access: this.adminAccess
+            }
 
             fetch('{{ url('/users') }}/' + this.permissionUser.id + '/permissions', {
                 method: 'POST',
@@ -188,18 +253,18 @@
                     'Accept': 'application/json',
                     'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content
                 },
-                body: JSON.stringify({
-                    permissions: this.selectedPermissions
-                })
+                body: JSON.stringify(payload)
             })
-            .then(r => r.json())
-            .then(data => {
+            .then(r => r.json().then(data => ({ ok: r.ok, status: r.status, data })))
+            .then(({ ok, data }) => {
                 this.saving = false
-                if (data.success) {
+                if (ok && data.success) {
                     this.message = data.message || 'Permissions updated successfully.'
                     if (data.permissions && this.permissionUser) {
                         this.permissionUser.permissions = data.permissions
-                        this.selectedPermissions = [...data.permissions]
+                        this.permissionUser.admin_access = !!data.admin_access
+                        this.selectedPermissions = [...data.permissions].filter(p => p !== this.adminAccessKey)
+                        this.adminAccess = !!data.admin_access
                     }
                 } else {
                     this.message = data.message || 'Unable to update permissions.'
@@ -230,55 +295,58 @@
                     body: JSON.stringify({ role_name: name })
                 })
                 const data = await response.json()
+                this.creatingRole = false
                 if (!response.ok) {
-                    this.roleMessage = data.message || 'Unable to create the role.'
+                    this.roleMessage = data.message || 'Unable to create role.'
                     return
                 }
-                document.querySelectorAll('select[data-role-select]').forEach(select => {
-                    if (![...select.options].some(option => option.value === data.name)) {
-                        const option = document.createElement('option')
-                        option.value = data.name
-                        option.textContent = data.label
-                        select.appendChild(option)
-                    }
-                })
-                const createSelect = document.querySelector('#create_role')
-                if (createSelect) {
-                    createSelect.value = data.name
-                    createSelect.dispatchEvent(new Event('change', { bubbles: true }))
+                const select = document.getElementById('create_role')
+                if (select && ![...select.options].some(o => o.value === data.name)) {
+                    const option = document.createElement('option')
+                    option.value = data.name
+                    option.textContent = data.label
+                    select.appendChild(option)
                 }
+                if (select) select.value = data.name
                 this.newRoleName = ''
-                this.roleMessage = data.label + ' is ready to use.'
+                this.roleMessage = 'Role added.'
             } catch (e) {
-                this.roleMessage = 'Unable to create the role.'
-            } finally {
                 this.creatingRole = false
+                this.roleMessage = 'Unable to create role.'
             }
         }
     }"
-    @keydown.escape.window="closePermissions(); closeForm()"
 >
-
-    <x-ui.page-header title="Users and Roles">
-        @if($isSuperAdmin)
-            <x-slot name="actions">
-                <button type="button" @click="openCreate()" class="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700">
-                    <span class="text-base leading-none">+</span> Add User
-                </button>
-            </x-slot>
-        @endif
-    </x-ui.page-header>
-
-    <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div class="border-b border-slate-200 px-4 py-3">
-            <label class="relative block w-full sm:max-w-sm">
-                <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">
-                    <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 1 0 3.48 9.78l3.62 3.62a.75.75 0 1 0 1.06-1.06l-3.62-3.62A5.5 5.5 0 0 0 9 3.5ZM5 9a4 4 0 1 1 8 0 4 4 0 0 1-8 0Z" clip-rule="evenodd"/></svg>
-                </span>
-                <input x-model="q" type="search" placeholder="Search name, email, phone, or role" class="w-full rounded-lg border-slate-200 py-2 pl-9 text-sm focus:border-indigo-500 focus:ring-indigo-500">
-            </label>
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-xl font-semibold text-slate-900">Users and Roles</h1>
+            <p class="mt-1 text-sm text-slate-500">Module-wise permissions. Denied by default unless granted or Admin Access is on.</p>
         </div>
+        <div class="flex items-center gap-2">
+            <input x-model="q" type="search" placeholder="Search users" class="h-10 w-56 rounded-xl border-slate-200 text-sm">
+            @if($isSuperAdmin)
+                <button type="button" @click="openCreate()" class="inline-flex h-10 items-center rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700">Add User</button>
+            @endif
+        </div>
+    </div>
 
+    @if(session('status'))
+        <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{{ session('status') }}</div>
+    @endif
+    @if(session('error'))
+        <div class="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{{ session('error') }}</div>
+    @endif
+    @if($errors->any())
+        <div class="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+            <ul class="list-disc pl-4">
+                @foreach($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
+    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div class="overflow-x-auto">
             <table class="min-w-full text-sm">
                 <thead>
@@ -286,18 +354,24 @@
                         <th class="px-4 py-3 font-semibold text-slate-900">Name / Email</th>
                         <th class="px-4 py-3 font-semibold text-slate-900">Phone</th>
                         <th class="px-4 py-3 font-semibold text-slate-900">Role</th>
+                        <th class="px-4 py-3 font-semibold text-slate-900">Admin Access</th>
                         <th class="px-4 py-3"></th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach($users as $user)
                         @php
-                            $canEditRow = $isSuperAdmin || ! $user->hasRole('super-admin');
+                            $canEditRow = $isSuperAdmin
+                                || (
+                                    ! $user->hasRole('super-admin')
+                                    && (! $user->hasRole('client-admin') || auth()->id() === $user->id)
+                                );
                             $currentRole = $user->roles->first()?->name;
                             $nameParts = preg_split('/\s+/', trim((string) $user->name)) ?: [];
                             $initials = strtoupper(mb_substr($nameParts[0] ?? '?', 0, 1).(isset($nameParts[1]) ? mb_substr($nameParts[1], 0, 1) : ''));
                             $tone = $avatarTones[abs(crc32((string) $user->email)) % count($avatarTones)];
                             $badge = $roleTones[$currentRole] ?? 'bg-slate-100 text-slate-600';
+                            $hasAdmin = $user->hasAdminAccess();
                         @endphp
                         <tr x-show="rowVisible({{ $user->id }})" class="border-b border-slate-100 last:border-0">
                             <td class="px-4 py-3">
@@ -315,7 +389,14 @@
                             </td>
                             <td class="px-4 py-3 text-slate-700">{{ $user->phone ?: '—' }}</td>
                             <td class="px-4 py-3">
-                                <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-medium {{ $badge }}">{{ $roleLabel($currentRole) }}</span>
+                                <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset {{ $badge }}">{{ $roleLabel($currentRole) }}</span>
+                            </td>
+                            <td class="px-4 py-3">
+                                @if($hasAdmin)
+                                    <span class="inline-flex items-center rounded-full bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-700 ring-1 ring-inset ring-violet-200">Enabled</span>
+                                @else
+                                    <span class="inline-flex items-center rounded-full bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-500 ring-1 ring-inset ring-slate-200">Disabled</span>
+                                @endif
                             </td>
                             <td class="px-4 py-3 text-right whitespace-nowrap">
                                 @if($canEditRow)
@@ -328,10 +409,22 @@
                                             email: @js($user->email),
                                             role: @js($currentRole ?? ''),
                                             avatar: @js($user->avatarUrl() ?? ''),
+                                            admin_access: @js($hasAdmin),
                                             permissions: @js($user->getAllPermissions()->pluck('name')->values()->all())
                                         })"
                                         class="text-sm font-semibold text-indigo-700 hover:text-indigo-900"
                                     >Edit</button>
+                                    <button
+                                        type="button"
+                                        @click="openPermissions({
+                                            id: {{ $user->id }},
+                                            name: @js($user->name),
+                                            role: @js($roleLabel($currentRole)),
+                                            admin_access: @js($hasAdmin),
+                                            permissions: @js($user->getAllPermissions()->pluck('name')->values()->all())
+                                        })"
+                                        class="ml-3 text-sm font-semibold text-slate-700 hover:text-slate-900"
+                                    >Permissions</button>
                                 @endif
                                 @if($isSuperAdmin && auth()->id() !== $user->id)
                                     <form method="POST" action="{{ route('users.destroy', $user) }}" onsubmit="return confirm('Remove {{ $user->name }} from the list? The account stays in the database.')" class="ml-4 inline">
@@ -344,7 +437,7 @@
                         </tr>
                     @endforeach
                     <tr x-show="people.filter(person => rowVisible(person.id)).length === 0" x-cloak>
-                        <td colspan="4" class="px-4 py-10 text-center text-sm text-slate-500">No users match that search.</td>
+                        <td colspan="5" class="px-4 py-10 text-center text-sm text-slate-500">No users match that search.</td>
                     </tr>
                 </tbody>
             </table>
@@ -352,10 +445,11 @@
     </div>
 
         <div x-show="formOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-3 backdrop-blur-[2px]">
-            <form id="user-editor-form" method="POST" :action="formMode === 'edit' ? editUrl : '{{ route('users.store') }}'" enctype="multipart/form-data" @click.outside="closeForm()" class="flex w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5" style="max-height: min(640px, 85vh);">
+            <form id="user-editor-form" method="POST" :action="formMode === 'edit' ? editUrl : '{{ route('users.store') }}'" enctype="multipart/form-data" @click.outside="closeForm()" class="flex w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5" style="max-height: min(720px, 90vh);">
                 @csrf
                 <input type="hidden" name="_method" :value="formMode === 'edit' ? 'PUT' : 'POST'">
                 <input type="hidden" name="form" :value="formMode === 'edit' ? 'edit-' + editId : 'create'">
+                <input type="hidden" name="admin_access" :value="createAdminAccess ? '1' : '0'">
                 <div class="flex items-center gap-3 px-4 py-3 text-white" style="background: linear-gradient(90deg, #4f46e5, #7c3aed);">
                     <label class="relative flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full ring-2 ring-white/80" style="background: rgba(255,255,255,.18);">
                         <img x-show="photoPreview" :src="photoPreview" alt="" class="h-full w-full object-cover">
@@ -364,7 +458,7 @@
                     </label>
                     <div class="min-w-0 flex-1">
                         <h2 class="text-sm font-semibold" x-text="formMode === 'edit' ? 'Edit User' : 'Add User'"></h2>
-                        <p class="text-xs text-indigo-100" x-text="formMode === 'edit' ? 'Photo and password can stay as they are. The other fields are required.' : 'Tap the circle for a photo. Everything else is required.'"></p>
+                        <p class="text-xs text-indigo-100">Admin Access overrides every module. Without it, only checked permissions apply.</p>
                     </div>
                     <button type="button" @click="closeForm()" class="text-2xl leading-none text-white/80 hover:text-white">&times;</button>
                 </div>
@@ -390,42 +484,72 @@
                     <div class="rounded-xl bg-slate-50 p-2.5">
                         <span class="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-400">Role</span>
                         <div class="flex items-center gap-1.5">
-                            <select id="create_role" name="role" data-role-select required class="h-9 min-w-0 flex-1 rounded-lg border-slate-200 bg-white text-sm">
+                            <select id="create_role" name="role" data-role-select required class="h-9 min-w-0 flex-1 rounded-lg border-slate-200 bg-white text-sm" :disabled="roleLocked()" :class="roleLocked() && 'opacity-80'">
                                 <option value="">Select role</option>
                                 @foreach($roles as $role)
                                     <option value="{{ $role->name }}" @selected(old('role') === $role->name)>{{ $roleLabel($role->name) }}</option>
                                 @endforeach
                             </select>
+                            {{-- Disabled selects are not submitted; mirror locked admin role. --}}
+                            <template x-if="roleLocked()">
+                                <input type="hidden" name="role" :value="editRole">
+                            </template>
                             @if($isSuperAdmin)
                                 <input type="text" x-model="newRoleName" @keydown.enter.prevent="saveRole()" placeholder="New role" class="h-9 w-28 rounded-lg border-slate-200 bg-white px-2.5 text-sm">
                                 <button type="button" @click="saveRole()" :disabled="creatingRole" class="h-9 shrink-0 rounded-lg bg-slate-900 px-2.5 text-xs font-semibold text-white disabled:opacity-50">Add</button>
                             @endif
                         </div>
+                        <p class="mt-1 text-xs text-slate-500" x-show="!isSuperAdmin">Only a Super Admin can assign Client Admin or Super Admin, or grant Admin Access.</p>
                         <p class="mt-1 text-xs text-indigo-600" x-show="roleMessage" x-text="roleMessage"></p>
                     </div>
+
+                    <div class="rounded-xl border border-violet-200 bg-violet-50 px-3 py-2.5">
+                        <label class="flex items-start gap-3" :class="isSuperAdmin ? 'cursor-pointer' : 'cursor-not-allowed opacity-80'">
+                            <input type="checkbox" class="mt-0.5 h-4 w-4 rounded border-violet-300 text-violet-700 focus:ring-violet-500" :checked="createAdminAccess" @click.prevent="toggleCreateAdminAccess()" :disabled="!isSuperAdmin">
+                            <span>
+                                <span class="block text-sm font-semibold text-violet-900">Admin Access</span>
+                                <span class="mt-0.5 block text-xs text-violet-700">Full access to every DMS module and action. Only Super Admins can grant or revoke this.</span>
+                            </span>
+                        </label>
+                    </div>
+
                     <div>
                         <div class="mb-1.5 flex items-center gap-2">
-                            <p class="shrink-0 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Permissions</p>
+                            <p class="shrink-0 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Module permissions</p>
                             <input x-model="createPermQuery" type="search" placeholder="Find a module" class="h-8 min-w-0 flex-1 rounded-lg border-slate-200 bg-slate-50 px-2.5 text-xs">
-                            <label class="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">
+                            <label class="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700" :class="createAdminAccess && 'opacity-50 pointer-events-none'">
                                 <input type="radio" name="create_permission_mode" value="all" @change="selectAll()" class="text-indigo-600 focus:ring-indigo-500">
                                 Select all
                             </label>
                         </div>
-                        <div class="space-y-0.5 overflow-y-auto rounded-xl border border-slate-100 p-1.5" style="max-height: 9rem;">
-                            @foreach(\App\Support\DmsPermissionCatalog::uiModules() as $module => $key)
-                                <div x-show="moduleMatches(@js($module), createPermQuery)" class="flex items-center justify-between gap-2 rounded-lg px-2 py-1 hover:bg-slate-50">
-                                    <span class="truncate text-xs font-medium text-slate-700">{{ $module }}</span>
-                                    <span class="flex shrink-0 gap-2">
-                                        @foreach(\App\Support\DmsPermissionCatalog::uiActions() as $action)
-                                            <label class="flex items-center gap-1 text-[11px] text-slate-500">
-                                                <input type="checkbox" name="permissions[]" value="{{ $key }}.{{ $action }}" data-create-permission class="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600" @checked(in_array($key.'.'.$action, old('permissions', []), true))>
-                                                {{ ucfirst($action) }}
-                                            </label>
+                        <div class="overflow-x-auto rounded-xl border border-slate-100">
+                            <table class="min-w-full text-xs">
+                                <thead class="bg-slate-50 text-slate-500">
+                                    <tr>
+                                        <th class="px-2 py-2 text-left font-semibold">Module</th>
+                                        @foreach($uiActions as $action)
+                                            <th class="px-1 py-2 text-center font-semibold">{{ ucfirst($action) }}</th>
                                         @endforeach
-                                    </span>
-                                </div>
-                            @endforeach
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach(\App\Support\DmsPermissionCatalog::uiModules() as $module => $key)
+                                        <tr x-show="moduleMatches(@js($module), createPermQuery)" class="border-t border-slate-100 hover:bg-slate-50">
+                                            <td class="px-2 py-1.5 font-medium text-slate-700">{{ $module }}</td>
+                                            @foreach($uiActions as $action)
+                                                @php $perm = \App\Support\DmsPermissionCatalog::moduleSupportsAction($key, $action) ? $key.'.'.$action : null; @endphp
+                                                <td class="px-1 py-1.5 text-center">
+                                                    @if($perm)
+                                                        <input type="checkbox" name="permissions[]" value="{{ $perm }}" data-create-permission class="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600" @checked(in_array($perm, old('permissions', []), true))>
+                                                    @else
+                                                        <span class="text-slate-300">—</span>
+                                                    @endif
+                                                </td>
+                                            @endforeach
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
                         </div>
                     </div>
                 </div>
@@ -437,7 +561,7 @@
         </div>
 
     <div x-show="permissionUser" x-cloak x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-        <div x-show="permissionUser" x-transition @click.outside="closePermissions()" class="relative flex w-full max-w-2xl flex-col rounded-2xl bg-white shadow-2xl" style="max-height: 88vh;">
+        <div x-show="permissionUser" x-transition @click.outside="closePermissions()" class="relative flex w-full max-w-4xl flex-col rounded-2xl bg-white shadow-2xl" style="max-height: 90vh;">
             <div class="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4">
                 <div>
                     <h2 class="font-semibold text-slate-900" x-text="permissionUser ? permissionUser.name : 'Permissions'"></h2>
@@ -446,26 +570,54 @@
                 <button type="button" @click="closePermissions()" class="text-2xl leading-none text-slate-400 hover:text-slate-700">&times;</button>
             </div>
             <div class="flex-1 space-y-3 overflow-y-auto p-5">
-                <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <div class="rounded-xl border border-violet-200 bg-violet-50 px-4 py-3">
+                    <label class="flex items-start gap-3" :class="isSuperAdmin && permissionUser?.role !== 'super-admin' ? 'cursor-pointer' : 'cursor-not-allowed'">
+                        <input type="checkbox" class="mt-0.5 h-4 w-4 rounded border-violet-300 text-violet-700 focus:ring-violet-500" :checked="adminAccess" @click.prevent="toggleAdminAccess()" :disabled="!isSuperAdmin || permissionUser?.role === 'super-admin'">
+                        <span>
+                            <span class="block text-sm font-semibold text-violet-900">Admin Access</span>
+                            <span class="mt-0.5 block text-xs text-violet-700">When enabled, this user gets full access to every module and action. Module checkboxes below are ignored while Admin Access is on.</span>
+                        </span>
+                    </label>
+                </div>
+
+                <div class="flex flex-col gap-2 sm:flex-row sm:items-center" :class="adminAccess && 'opacity-50 pointer-events-none'">
                     <input x-model="permQuery" type="search" placeholder="Find a module" class="w-full rounded-xl border-slate-200 text-sm">
                     <label class="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-700">
                         <input type="radio" name="permission_mode" value="all" :checked="permissionMode === 'all'" @change="selectAll()" class="text-indigo-600 focus:ring-indigo-500">
                         Select all
                     </label>
+                    <button type="button" @click="clearAll()" class="rounded-full border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600">Clear</button>
                 </div>
-                @foreach(\App\Support\DmsPermissionCatalog::uiModules() as $module => $key)
-                    <div x-show="moduleMatches(@js($module), permQuery)" class="flex items-center justify-between rounded-xl border border-slate-100 px-3 py-2 hover:bg-slate-50">
-                        <span class="font-medium text-slate-800">{{ $module }}</span>
-                        <div class="flex shrink-0 items-center gap-5">
-                            @foreach(\App\Support\DmsPermissionCatalog::uiActions() as $action)
-                                <label class="flex cursor-pointer items-center gap-2 text-sm text-slate-600">
-                                    <input type="checkbox" :checked="has('{{ $key }}', '{{ $action }}')" @change="toggle('{{ $key }}', '{{ $action }}')" class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
-                                    <span>{{ ucfirst($action) }}</span>
-                                </label>
+
+                <div class="overflow-x-auto rounded-xl border border-slate-100" :class="adminAccess && 'opacity-50 pointer-events-none'">
+                    <table class="min-w-full text-sm">
+                        <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                            <tr>
+                                <th class="px-3 py-2 text-left font-semibold">Module</th>
+                                @foreach($uiActions as $action)
+                                    <th class="px-2 py-2 text-center font-semibold">{{ ucfirst($action) }}</th>
+                                @endforeach
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach(\App\Support\DmsPermissionCatalog::uiModules() as $module => $key)
+                                <tr x-show="moduleMatches(@js($module), permQuery)" class="border-t border-slate-100 hover:bg-slate-50">
+                                    <td class="px-3 py-2 font-medium text-slate-800">{{ $module }}</td>
+                                    @foreach($uiActions as $action)
+                                        @php $supported = \App\Support\DmsPermissionCatalog::moduleSupportsAction($key, $action); @endphp
+                                        <td class="px-2 py-2 text-center">
+                                            @if($supported)
+                                                <input type="checkbox" :checked="has('{{ $key }}', '{{ $action }}')" @change="toggle('{{ $key }}', '{{ $action }}')" class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                                            @else
+                                                <span class="text-slate-300">—</span>
+                                            @endif
+                                        </td>
+                                    @endforeach
+                                </tr>
                             @endforeach
-                        </div>
-                    </div>
-                @endforeach
+                        </tbody>
+                    </table>
+                </div>
             </div>
             <div class="flex shrink-0 items-center justify-end gap-3 rounded-b-2xl border-t border-slate-100 bg-slate-50 px-5 py-3">
                 <span x-show="message" x-text="message" class="mr-auto text-sm font-medium text-emerald-600"></span>

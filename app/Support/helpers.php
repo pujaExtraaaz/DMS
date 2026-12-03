@@ -73,6 +73,26 @@ HTML;
     }
 }
 
+if (! function_exists('dms_round_total')) {
+    /**
+     * Nearest-rupee round-off for document / report totals.
+     */
+    function dms_round_total(mixed $amount): float
+    {
+        return (float) round((float) $amount, 0);
+    }
+}
+
+if (! function_exists('dms_format_total')) {
+    /**
+     * Format a total after nearest-rupee round-off (always shows 2 decimals).
+     */
+    function dms_format_total(mixed $amount, int $decimals = 2): string
+    {
+        return number_format(dms_round_total($amount), $decimals, '.', ',');
+    }
+}
+
 if (! function_exists('dms_money_whole')) {
     /**
      * Full amount rounded to the nearest rupee, Indian grouping (hover tooltip).

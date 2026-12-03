@@ -228,7 +228,7 @@ class DocumentVaultController extends Controller
     {
         $user = $this->user();
 
-        return $user && $user->hasAnyRole(['super-admin', 'client-admin']);
+        return $user && \App\Support\DmsAccess::hasAdminAccess($user);
     }
 
     protected function authorizeView(): void

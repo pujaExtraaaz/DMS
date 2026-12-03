@@ -2,7 +2,7 @@
 @section('title', $isEdit ? 'Edit Contact: ' . $contact->contact_name : 'Add New Contact - Phone Directory')
 
 @push('styles')
-    <link rel="stylesheet" href="{{ asset('css/phone-directory.css') }}?v=20261116d">
+    <link rel="stylesheet" href="{{ asset('css/phone-directory.css') }}?v=20261203a">
 @endpush
 
 @section('content')
@@ -99,7 +99,7 @@
         method="POST"
         action="{{ $isEdit ? route('phone-directory.contacts.update', $contact) : route('phone-directory.contacts.store') }}"
         enctype="multipart/form-data"
-        class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden"
+        class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-visible"
     >
         @csrf
         @if($isEdit)
@@ -108,7 +108,7 @@
         <input type="hidden" name="return_to" value="{{ $returnTo }}">
         <input type="hidden" name="party_id" x-model="selectedPartyId">
 
-        <div class="border-b border-slate-200 bg-slate-50 px-6 py-4 flex items-center justify-between gap-3">
+        <div class="rounded-t-2xl border-b border-slate-200 bg-slate-50 px-6 py-4 flex items-center justify-between gap-3">
             <div>
                 <h2 class="text-base font-bold text-slate-900">{{ $isEdit ? 'Edit Contact Details' : 'Create New Directory Contact' }}</h2>
                 <p class="text-xs text-slate-500 mt-0.5">Fill in the contact information across the categorized sections below.</p>
@@ -116,15 +116,15 @@
             <span class="text-[11px] text-slate-400 shrink-0"><span class="text-rose-500 font-bold">*</span> Required</span>
         </div>
 
-        <div class="p-6 space-y-8">
+        <div class="p-6 space-y-8 overflow-visible">
             {{-- A: Basic --}}
-            <section class="space-y-4">
+            <section class="space-y-4 overflow-visible">
                 <div class="flex items-center gap-2 pb-2 border-b border-slate-100">
                     <span class="pd-section-badge">A</span>
                     <h3 class="text-xs font-bold uppercase tracking-wider text-slate-800">Basic Details</h3>
                 </div>
 
-                <div class="pd-form-grid">
+                <div class="pd-form-grid overflow-visible">
                     <div class="pd-photo-box">
                         <div class="pd-photo-box__avatar">
                             <template x-if="photoPreview">
@@ -152,25 +152,41 @@
                         </div>
                     </div>
 
-                    <div class="relative" @click.outside="partyOpen = false">
+                    <div class="relative min-w-0 md:col-span-2" :class="partyOpen ? 'z-40' : 'z-10'" @click.outside="partyOpen = false">
                         <label class="pd-label">Linked Party / Customer</label>
-                        <input type="text"
-                               x-model="partyQuery"
-                               @focus="partyOpen = true; searchParties()"
-                               @input.debounce.300ms="searchParties()"
-                               placeholder="Search all parties..."
-                               class="pd-field"
-                               autocomplete="off">
-                        <div x-show="partyOpen" x-cloak class="absolute z-30 mt-1 w-full max-h-56 overflow-auto rounded-xl border border-slate-200 bg-white shadow-lg">
-                            <button type="button" class="w-full text-left px-3 py-2 text-xs text-slate-500 hover:bg-slate-50" @click="selectParty(null)">— None —</button>
-                            <template x-for="opt in partyResults" :key="opt.id">
-                                <button type="button" class="w-full text-left px-3 py-2 text-sm hover:bg-indigo-50" @click="selectParty(opt)">
-                                    <span class="font-medium text-slate-800" x-text="opt.name"></span>
-                                    <span class="block text-[11px] text-slate-500" x-text="(opt.code ? opt.code + ' · ' : '') + (opt.party_type_label || '')"></span>
+                        <div class="relative">
+                            <input type="text"
+                                   x-model="partyQuery"
+                                   @focus="partyOpen = true; searchParties()"
+                                   @input.debounce.300ms="searchParties()"
+                                   @keydown.escape.prevent="partyOpen = false"
+                                   placeholder="Search all parties..."
+                                   class="pd-field"
+                                   autocomplete="off"
+                                   role="combobox"
+                                   :aria-expanded="partyOpen.toString()">
+                            <button type="button"
+                                    x-show="selectedPartyId"
+                                    x-cloak
+                                    class="absolute inset-y-0 right-2 my-auto h-6 w-6 rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                                    title="Clear party"
+                                    @click="selectParty(null)">
+                                <svg class="mx-auto h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                            </button>
+                        </div>
+                        <div x-show="partyOpen" x-cloak class="pd-dropdown pd-dropdown--party" x-transition.opacity.duration.100ms>
+                            <button type="button" class="text-slate-400 italic" @click="selectParty(null)">— None —</button>
+                            <template x-for="opt in partyResults" :key="'party-' + opt.id">
+                                <button type="button"
+                                        @click="selectParty(opt)"
+                                        :class="String(selectedPartyId) === String(opt.id) ? 'is-active' : ''">
+                                    <span class="pd-party-name" x-text="opt.name"></span>
+                                    <span class="pd-party-meta" x-text="[(opt.code || ''), (opt.party_type_label || '')].filter(Boolean).join(' · ')"></span>
                                 </button>
                             </template>
-                            <p x-show="partySearching" class="px-3 py-2 text-xs text-slate-400">Searching…</p>
-                            <p x-show="!partySearching && partyResults.length === 0 && partyQuery.trim()" class="px-3 py-2 text-xs text-slate-400">No parties found.</p>
+                            <p x-show="partySearching" class="px-2 py-2 text-xs text-slate-400">Searching…</p>
+                            <p x-show="!partySearching && partyResults.length === 0" class="px-2 py-2 text-xs text-slate-400"
+                               x-text="partyQuery.trim() ? 'No parties found.' : 'Type to search parties…'"></p>
                         </div>
                     </div>
 
@@ -755,6 +771,7 @@ function contactFormHandler(config) {
             this.selectedPartyName = opt ? (opt.name || '') : '';
             this.partyQuery = this.selectedPartyName;
             this.partyOpen = false;
+            this.partyResults = opt ? [opt] : this.partyResults;
         },
 
         get createTitle() {
@@ -787,7 +804,10 @@ function contactFormHandler(config) {
                 const res = await fetch(url, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': this.csrf, 'X-Requested-With': 'XMLHttpRequest' },
-                    body: JSON.stringify({ name: this.createName }),
+                    body: JSON.stringify({
+                        name: this.createName,
+                        ...(this.createKind === 'category' ? { color: 'violet', is_active: true } : {}),
+                    }),
                 });
                 if (res.status === 403) {
                     this.createError = 'You do not have permission to create this. Ask an admin for Phone Directory create/manage access.';

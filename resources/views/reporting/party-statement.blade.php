@@ -48,19 +48,19 @@
             <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <div class="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
                     <span class="text-xs font-medium text-slate-500 uppercase tracking-wider">Opening Balance</span>
-                    <div class="mt-1 text-lg font-bold text-slate-800">₹{{ number_format($opening, 2) }}</div>
+                    <div class="mt-1 text-lg font-bold text-slate-800">₹{{ dms_format_total($opening) }}</div>
                 </div>
                 <div class="rounded-lg border border-rose-100 bg-white p-3 shadow-sm">
                     <span class="text-xs font-medium text-rose-600 uppercase tracking-wider">Total Debit</span>
-                    <div class="mt-1 text-lg font-bold text-rose-600">₹{{ number_format($totalDebit, 2) }}</div>
+                    <div class="mt-1 text-lg font-bold text-rose-600">₹{{ dms_format_total($totalDebit) }}</div>
                 </div>
                 <div class="rounded-lg border border-emerald-100 bg-white p-3 shadow-sm">
                     <span class="text-xs font-medium text-emerald-600 uppercase tracking-wider">Total Credit</span>
-                    <div class="mt-1 text-lg font-bold text-emerald-600">₹{{ number_format($totalCredit, 2) }}</div>
+                    <div class="mt-1 text-lg font-bold text-emerald-600">₹{{ dms_format_total($totalCredit) }}</div>
                 </div>
                 <div class="rounded-lg border border-indigo-100 bg-white p-3 shadow-sm">
                     <span class="text-xs font-medium text-indigo-600 uppercase tracking-wider">Closing Balance</span>
-                    <div class="mt-1 text-lg font-bold text-indigo-700">₹{{ number_format($closing, 2) }}</div>
+                    <div class="mt-1 text-lg font-bold text-indigo-700">₹{{ dms_format_total($closing) }}</div>
                 </div>
             </div>
         </div>
@@ -86,7 +86,7 @@
                         <td class="px-3 py-2"><span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-200 text-slate-700">Opening</span></td>
                         <td class="px-3 py-2 text-right text-slate-400">—</td>
                         <td class="px-3 py-2 text-right text-slate-400">—</td>
-                        <td class="px-3 py-2 text-right font-bold text-slate-800">₹{{ number_format($opening, 2) }}</td>
+                        <td class="px-3 py-2 text-right font-bold text-slate-800">₹{{ dms_format_total($opening) }}</td>
                     </tr>
                     @forelse($entries as $entry)
                         <tr class="hover:bg-slate-50/80 transition-colors">
@@ -125,9 +125,9 @@
                 <tfoot class="bg-slate-100/80 font-semibold border-t-2 border-slate-300">
                     <tr>
                         <td colspan="4" class="px-3 py-2.5 text-right text-slate-700 uppercase tracking-wider text-xs">Period Totals</td>
-                        <td class="px-3 py-2.5 text-right font-mono text-rose-600">₹{{ number_format($totalDebit, 2) }}</td>
-                        <td class="px-3 py-2.5 text-right font-mono text-emerald-600">₹{{ number_format($totalCredit, 2) }}</td>
-                        <td class="px-3 py-2.5 text-right font-mono font-bold text-indigo-700">₹{{ number_format($closing, 2) }}</td>
+                        <td class="px-3 py-2.5 text-right font-mono text-rose-600">₹{{ dms_format_total($totalDebit) }}</td>
+                        <td class="px-3 py-2.5 text-right font-mono text-emerald-600">₹{{ dms_format_total($totalCredit) }}</td>
+                        <td class="px-3 py-2.5 text-right font-mono font-bold text-indigo-700">₹{{ dms_format_total($closing) }}</td>
                     </tr>
                 </tfoot>
             </table>

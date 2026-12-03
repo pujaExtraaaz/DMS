@@ -293,6 +293,34 @@
             color: #4f46e5;
             flex-shrink: 0;
         }
+        .dms-searchable-option-actions {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+            flex-shrink: 0;
+            margin-left: 0.35rem;
+        }
+        .dms-searchable-option-delete {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 1.4rem;
+            height: 1.4rem;
+            border: 0;
+            border-radius: 0.375rem;
+            background: transparent;
+            color: #94a3b8;
+            cursor: pointer;
+            transition: color 0.12s, background-color 0.12s;
+        }
+        .dms-searchable-option-delete:hover {
+            color: #be123c;
+            background: #fff1f2;
+        }
+        .dms-searchable-option-delete:disabled {
+            opacity: 0.45;
+            cursor: wait;
+        }
         .dms-searchable-empty {
             padding: 1.25rem 0.75rem;
             text-align: center;
@@ -507,6 +535,9 @@
         let searchInput = null;
         let optionsListEl = null;
         let emptyEl = null;
+        const deleteUrlTemplate = (select.getAttribute('data-delete-url-template') || '').trim();
+        const deleteConfirmText = (select.getAttribute('data-delete-confirm') || 'Delete this item?').trim();
+        const canDeleteOptions = deleteUrlTemplate.includes('__ID__');
 
         function readOptions() {
             optionsData = [];
@@ -691,6 +722,9 @@
                     optEl.appendChild(codeSpan);
                 }
 
+                const actions = document.createElement('span');
+                actions.className = 'dms-searchable-option-actions';
+
                 if (String(opt.value) === currentVal) {
                     const checkSpan = document.createElement('span');
                     checkSpan.className = 'dms-searchable-option-check';
@@ -699,7 +733,30 @@
                             <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
                         </svg>
                     `;
-                    optEl.appendChild(checkSpan);
+                    actions.appendChild(checkSpan);
+                }
+
+                if (canDeleteOptions && !opt.isPlaceholder && String(opt.value) !== '') {
+                    const deleteBtn = document.createElement('button');
+                    deleteBtn.type = 'button';
+                    deleteBtn.className = 'dms-searchable-option-delete';
+                    deleteBtn.title = 'Delete';
+                    deleteBtn.setAttribute('aria-label', `Delete ${opt.text || 'item'}`);
+                    deleteBtn.innerHTML = `
+                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3m-9 0h12"/>
+                        </svg>
+                    `;
+                    deleteBtn.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        destroyOption(opt, deleteBtn);
+                    });
+                    actions.appendChild(deleteBtn);
+                }
+
+                if (actions.childNodes.length) {
+                    optEl.appendChild(actions);
                 }
 
                 optEl.addEventListener('mouseenter', () => {
@@ -707,6 +764,7 @@
                 });
 
                 optEl.addEventListener('click', (e) => {
+                    if (e.target.closest('.dms-searchable-option-delete')) return;
                     e.stopPropagation();
                     selectValue(opt.value);
                 });
@@ -763,6 +821,63 @@
             updateTriggerDisplay();
             closeDropdown();
             trigger.focus();
+        }
+
+        async function destroyOption(opt, buttonEl) {
+            if (!canDeleteOptions || !opt || !opt.value) return;
+            if (!window.confirm(deleteConfirmText.replace(':name', opt.text || 'this item'))) {
+                return;
+            }
+
+            const url = deleteUrlTemplate.replace('__ID__', encodeURIComponent(String(opt.value)));
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            if (buttonEl) buttonEl.disabled = true;
+
+            try {
+                const res = await fetch(url, {
+                    method: 'DELETE',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': csrf,
+                    },
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || data.success === false) {
+                    window.alert(data.message || 'Could not delete this item.');
+                    if (buttonEl) buttonEl.disabled = false;
+                    return;
+                }
+
+                const optionNode = Array.from(select.querySelectorAll('option')).find(
+                    (node) => String(node.value) === String(opt.value)
+                );
+                if (optionNode) {
+                    optionNode.remove();
+                }
+
+                const wasSelected = String(select.value) === String(opt.value);
+                if (wasSelected) {
+                    select.value = '';
+                    select.dispatchEvent(new Event('input', { bubbles: true }));
+                    select.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                select.dispatchEvent(new CustomEvent('dms-option-deleted', {
+                    bubbles: true,
+                    detail: {
+                        id: String(opt.value),
+                        name: opt.text || '',
+                        selectId: select.id || null,
+                    },
+                }));
+
+                updateTriggerDisplay();
+                filterOptions(searchInput ? searchInput.value : '');
+            } catch (err) {
+                window.alert('Network error while deleting.');
+                if (buttonEl) buttonEl.disabled = false;
+            }
         }
 
         function handleKeydown(e) {

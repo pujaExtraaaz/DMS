@@ -337,13 +337,21 @@
 
             {{-- 2. Customer Type Selector (shown when type === 'customer_type') --}}
             <div x-show="type === 'customer_type'">
-                <div class="flex items-center justify-between mb-1">
+                <div class="flex items-center justify-between mb-1 gap-2">
                     <label for="customer_type_id" class="block text-sm font-medium text-gray-700">Customer Type *</label>
-                    <button type="button"
-                            @click="openTypeModal()"
-                            class="text-xs text-indigo-600 hover:text-indigo-800 font-semibold inline-flex items-center gap-1 hover:underline focus:outline-none">
-                        + Create
-                    </button>
+                    <div class="flex items-center gap-3">
+                        <button type="button"
+                                @click="openTypeModal()"
+                                class="text-xs text-indigo-600 hover:text-indigo-800 font-semibold inline-flex items-center gap-1 hover:underline focus:outline-none">
+                            + Create
+                        </button>
+                        <button type="button"
+                                @click="openTypeDeleteModal()"
+                                :disabled="!selectedCustomerTypeId || typeDeleting"
+                                class="text-xs text-rose-600 hover:text-rose-800 font-semibold inline-flex items-center gap-1 hover:underline focus:outline-none disabled:opacity-40 disabled:cursor-not-allowed disabled:no-underline">
+                            Delete
+                        </button>
+                    </div>
                 </div>
                 <select name="customer_type_id"
                         id="customer_type_id"
@@ -1577,6 +1585,58 @@
             <x-ui.button type="submit" variant="primary">Save</x-ui.button>
         </form>
 
+        {{-- Delete Customer Type Modal --}}
+        <div x-show="typeDeleteOpen"
+             x-cloak
+             class="fixed inset-0 z-[60] overflow-y-auto"
+             role="dialog"
+             aria-modal="true"
+             @keydown.escape.window="closeTypeDeleteModal()">
+            <div class="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
+                <div x-show="typeDeleteOpen"
+                     x-transition.opacity
+                     class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm"
+                     @click="closeTypeDeleteModal()"></div>
+                <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+                <div x-show="typeDeleteOpen"
+                     x-transition
+                     class="relative inline-block w-full max-w-md p-6 my-8 overflow-hidden text-left align-middle transition-all transform bg-white rounded-2xl shadow-xl border border-slate-200"
+                     @click.stop>
+                    <div class="flex items-start gap-3 pb-3 border-b border-slate-100">
+                        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
+                            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3m-9 0h12"/>
+                            </svg>
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <h3 class="text-base font-semibold text-slate-900">Delete Customer Type</h3>
+                            <p class="mt-1 text-sm text-slate-600">
+                                Remove
+                                <span class="font-semibold text-slate-900" x-text="typeDeleteName || 'this customer type'"></span>
+                                from the master list? This cannot be undone.
+                            </p>
+                        </div>
+                        <button type="button" @click="closeTypeDeleteModal()" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
+                            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                        </button>
+                    </div>
+
+                    <div x-show="typeDeleteError" x-cloak class="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-medium text-rose-700" x-text="typeDeleteError"></div>
+
+                    <div class="mt-5 flex items-center justify-end gap-3">
+                        <button type="button" @click="closeTypeDeleteModal()" :disabled="typeDeleting"
+                                class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                            Cancel
+                        </button>
+                        <button type="button" @click="confirmDeleteCustomerType()" :disabled="typeDeleting"
+                                class="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-rose-700 disabled:opacity-50">
+                            <span x-text="typeDeleting ? 'Deleting…' : 'Delete'"></span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         {{-- Create Customer Type Modal --}}
         <div x-show="typeModalOpen"
              x-cloak
@@ -1928,6 +1988,11 @@ function priceMasterForm(config) {
         typeModalOpen: false,
         newTypeName: '',
         typeSaving: false,
+        typeDeleting: false,
+        typeDeleteOpen: false,
+        typeDeleteId: '',
+        typeDeleteName: '',
+        typeDeleteError: '',
         typeError: '',
         typeSuccess: '',
         brandCreateOpen: false,
@@ -2828,6 +2893,78 @@ function priceMasterForm(config) {
             this.typeModalOpen = false;
             this.typeError = '';
             this.typeSuccess = '';
+        },
+        selectedCustomerTypeName() {
+            const id = String(this.selectedCustomerTypeId || '');
+            if (!id) return '';
+            const select = this.$refs.typeSelect;
+            if (select) {
+                const opt = Array.from(select.options || []).find((o) => String(o.value) === id);
+                if (opt?.text) return opt.text.trim();
+            }
+            const custom = this.customTypes.find((t) => String(t.id) === id);
+            return custom?.name || '';
+        },
+        openTypeDeleteModal() {
+            const id = String(this.selectedCustomerTypeId || '');
+            if (!id || this.typeDeleting) return;
+            this.typeDeleteId = id;
+            this.typeDeleteName = this.selectedCustomerTypeName() || 'this customer type';
+            this.typeDeleteError = '';
+            this.typeDeleteOpen = true;
+        },
+        closeTypeDeleteModal() {
+            if (this.typeDeleting) return;
+            this.typeDeleteOpen = false;
+            this.typeDeleteError = '';
+            this.typeDeleteId = '';
+            this.typeDeleteName = '';
+        },
+        async confirmDeleteCustomerType() {
+            const id = String(this.typeDeleteId || this.selectedCustomerTypeId || '');
+            if (!id || this.typeDeleting) return;
+
+            const name = this.typeDeleteName || this.selectedCustomerTypeName() || 'this customer type';
+            this.typeDeleting = true;
+            this.typeDeleteError = '';
+
+            try {
+                const url = @js(url('masters/customer-types/__ID__/quick-destroy')).replace('__ID__', encodeURIComponent(id));
+                const response = await fetch(url, {
+                    method: 'DELETE',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                    },
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok || data.success === false) {
+                    this.typeDeleteError = data.message || 'Could not delete this customer type.';
+                    return;
+                }
+
+                const select = this.$refs.typeSelect;
+                if (select) {
+                    const opt = Array.from(select.options || []).find((o) => String(o.value) === id);
+                    if (opt) opt.remove();
+                    select.value = '';
+                    select.dispatchEvent(new Event('input', { bubbles: true }));
+                    select.dispatchEvent(new Event('change', { bubbles: true }));
+                    select.dispatchEvent(new CustomEvent('dms:select-value-updated', { bubbles: false }));
+                }
+
+                this.customTypes = this.customTypes.filter((t) => String(t.id) !== id);
+                this.knownTypeNames = this.knownTypeNames.filter((n) => n !== String(name).toLowerCase().trim());
+                this.selectedCustomerTypeId = '';
+                this.previousCustomerTypeId = '';
+                this.typeDeleting = false;
+                this.closeTypeDeleteModal();
+            } catch (e) {
+                this.typeDeleteError = 'Network error while deleting customer type.';
+            } finally {
+                this.typeDeleting = false;
+            }
         },
         async saveType() {
             const name = (this.newTypeName || '').trim();

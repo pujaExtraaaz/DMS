@@ -210,7 +210,7 @@
                                 {{ rtrim(rtrim(number_format($pendingQty, 4, '.', ''), '0'), '.') ?: '0' }}
                                 <div class="text-[10px] font-normal text-slate-400">of {{ rtrim(rtrim(number_format($orderedQty, 4, '.', ''), '0'), '.') ?: '0' }}</div>
                             </td>
-                            <td class="px-4 py-3 text-right text-slate-900 font-medium">₹{{ number_format($order->grand_total, 2) }}</td>
+                            <td class="px-4 py-3 text-right text-slate-900 font-medium">₹{{ dms_format_total($order->grand_total) }}</td>
                             <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
                                 <x-ui.button variant="secondary" size="sm" :href="route('purchasing.orders.preview', $order)" title="Preview Purchase Order" aria-label="Preview Purchase Order">Preview</x-ui.button>
                                 <x-ui.button variant="secondary" size="sm" :href="route('purchasing.orders.show', $order)" title="View Purchase Order" aria-label="View Purchase Order">View</x-ui.button>

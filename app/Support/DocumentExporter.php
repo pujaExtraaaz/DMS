@@ -20,6 +20,20 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DocumentExporter
 {
+
+    /**
+     * Display totals after nearest-rupee round-off.
+     */
+    private static function formatRoundedTotal(float|int|string|null $amount): string
+    {
+        return number_format(dms_round_total($amount), 2, '.', '');
+    }
+
+    private static function roundedTotal(float|int|string|null $amount): float
+    {
+        return dms_round_total($amount);
+    }
+
     /**
      * Convert a numeric amount into Indian Currency Words.
      * E.g. 154250.50 => "Rupees One Lakh Fifty Four Thousand Two Hundred Fifty and Fifty Paise Only"
@@ -596,8 +610,8 @@ class DocumentExporter
             $totals['Freight Total'] = '₹ ' . number_format((float) $order->freight_total, 2);
         }
 
-        $totals['Grand Total'] = '₹ ' . number_format((float) $order->grand_total, 2);
-        $totals['Amount in Words'] = self::numberToIndianWords($order->grand_total);
+        $totals['Grand Total'] = '₹ ' . number_format(self::roundedTotal($order->grand_total), 2);
+        $totals['Amount in Words'] = self::numberToIndianWords(self::roundedTotal($order->grand_total));
 
         if ($format === 'csv') {
             return self::exportCsv($filename, $headers, $rows, $meta, $totals);
@@ -698,8 +712,8 @@ class DocumentExporter
             $totals['Round Off'] = ((float)$invoice->round_off > 0 ? '+₹ ' : '-₹ ') . number_format(abs((float) $invoice->round_off), 2);
         }
 
-        $totals['Grand Total'] = '₹ ' . number_format((float) $invoice->grand_total, 2);
-        $totals['Amount in Words'] = self::numberToIndianWords($invoice->grand_total);
+        $totals['Grand Total'] = '₹ ' . number_format(self::roundedTotal($invoice->grand_total), 2);
+        $totals['Amount in Words'] = self::numberToIndianWords(self::roundedTotal($invoice->grand_total));
 
         if ($format === 'csv') {
             return self::exportCsv($filename, $headers, $rows, $meta, $totals);
@@ -768,8 +782,8 @@ class DocumentExporter
             'Subtotal (Taxable)' => '₹ ' . number_format((float) $quotation->subtotal, 2),
             'Discount' => '₹ ' . number_format((float) $quotation->discount_amount, 2),
             'Tax Amount' => '₹ ' . number_format((float) $quotation->tax_amount, 2),
-            'Grand Total' => '₹ ' . number_format((float) $quotation->grand_total, 2),
-            'Amount in Words' => self::numberToIndianWords($quotation->grand_total),
+            'Grand Total' => '₹ ' . number_format(self::roundedTotal($quotation->grand_total), 2),
+            'Amount in Words' => self::numberToIndianWords(self::roundedTotal($quotation->grand_total)),
         ];
 
         if ($format === 'csv') {
@@ -841,10 +855,10 @@ class DocumentExporter
             'Subtotal (Taxable)' => '₹ ' . number_format((float) $order->subtotal, 2),
             'Discount' => '₹ ' . number_format((float) $order->discount_amount, 2),
             'Tax Amount' => '₹ ' . number_format((float) $order->tax_amount, 2),
-            'Grand Total' => '₹ ' . number_format((float) $order->grand_total, 2),
+            'Grand Total' => '₹ ' . number_format(self::roundedTotal($order->grand_total), 2),
             'Advance Amount' => '₹ ' . number_format((float) $order->advance_amount, 2),
             'Balance Due' => '₹ ' . number_format((float) ($order->balance_amount ?? ($order->grand_total - $order->advance_amount)), 2),
-            'Amount in Words' => self::numberToIndianWords($order->grand_total),
+            'Amount in Words' => self::numberToIndianWords(self::roundedTotal($order->grand_total)),
         ];
 
         if ($format === 'csv') {
@@ -1003,10 +1017,10 @@ class DocumentExporter
             $totals['Round Off'] = ((float)$invoice->round_off > 0 ? '+₹ ' : '-₹ ') . number_format(abs((float) $invoice->round_off), 2);
         }
 
-        $totals['Grand Total'] = '₹ ' . number_format((float) $invoice->grand_total, 2);
+        $totals['Grand Total'] = '₹ ' . number_format(self::roundedTotal($invoice->grand_total), 2);
         $totals['Paid Amount'] = '₹ ' . number_format((float) $invoice->paid_amount, 2);
         $totals['Balance Due'] = '₹ ' . number_format((float) ($invoice->grand_total - $invoice->paid_amount), 2);
-        $totals['Amount in Words'] = self::numberToIndianWords($invoice->grand_total);
+        $totals['Amount in Words'] = self::numberToIndianWords(self::roundedTotal($invoice->grand_total));
 
         if ($format === 'csv') {
             return self::exportCsv($filename, $headers, $rows, $meta, $totals);
@@ -1041,7 +1055,7 @@ class DocumentExporter
             ];
 
             foreach ($orders as $o) {
-                $totalSum += (float) $o->grand_total;
+                $totalSum += self::roundedTotal($o->grand_total);
                 $deliveryState = $o->companyDeliveryAddress?->state ?? '';
                 $items = $o->items;
 
@@ -1069,7 +1083,7 @@ class DocumentExporter
                         number_format((float) $o->freight_total, 2, '.', ''),
                         number_format((float) $o->subtotal, 2, '.', ''),
                         number_format((float) $o->tax_amount, 2, '.', ''),
-                        number_format((float) $o->grand_total, 2, '.', ''),
+                        self::formatRoundedTotal($o->grand_total),
                         $o->notes ?? '',
                         $o->creator?->name ?? '',
                     ];
@@ -1119,7 +1133,7 @@ class DocumentExporter
                         number_format((float) $o->freight_total, 2, '.', ''),
                         number_format((float) $o->subtotal, 2, '.', ''),
                         number_format((float) $o->tax_amount, 2, '.', ''),
-                        number_format((float) $o->grand_total, 2, '.', ''),
+                        self::formatRoundedTotal($o->grand_total),
                         $o->notes ?? '',
                         $o->creator?->name ?? '',
                     ];
@@ -1129,7 +1143,7 @@ class DocumentExporter
             $headers = ['PO No', 'Date', 'Expected Date', 'Supplier', 'Warehouse', 'Status', 'Subtotal (₹)', 'Tax Amount (₹)', 'Grand Total (₹)'];
 
             foreach ($orders as $o) {
-                $totalSum += (float) $o->grand_total;
+                $totalSum += self::roundedTotal($o->grand_total);
                 $rows[] = [
                     $o->po_no,
                     $o->po_date?->format('d/m/Y') ?? '',
@@ -1139,7 +1153,7 @@ class DocumentExporter
                     ucfirst(str_replace('_', ' ', $o->status)),
                     number_format((float) $o->subtotal, 2, '.', ''),
                     number_format((float) $o->tax_amount, 2, '.', ''),
-                    number_format((float) $o->grand_total, 2, '.', ''),
+                    self::formatRoundedTotal($o->grand_total),
                 ];
             }
         }
@@ -1151,7 +1165,7 @@ class DocumentExporter
         ];
 
         $totals = [
-            'Total Amount' => '₹ ' . number_format($totalSum, 2),
+            'Total Amount' => '₹ ' . number_format(self::roundedTotal($totalSum), 2),
         ];
 
         if ($format === 'csv') {
@@ -1161,7 +1175,7 @@ class DocumentExporter
         if ($format === 'pdf') {
             return ReportExporter::pdf($filename, $detailed ? 'Purchase Orders Detailed Export' : 'Purchase Orders Report', $headers, $rows, [
                 'Generated' => now()->format('d M Y H:i'),
-                'Total Amount' => '₹ ' . number_format($totalSum, 2),
+                'Total Amount' => '₹ ' . number_format(self::roundedTotal($totalSum), 2),
             ]);
         }
 
@@ -1195,7 +1209,7 @@ class DocumentExporter
         $itemRows = [];
 
         foreach ($invoices as $inv) {
-            $totalSum += (float) ($inv->total_amount ?: $inv->grand_total);
+            $totalSum += self::roundedTotal($inv->total_amount ?: $inv->grand_total);
             $invoiceRows[] = [
                 $inv->invoice_no ?: $inv->invoice_number,
                 $inv->supplier_invoice_no ?: $inv->supplier_invoice_number ?? '',
@@ -1225,7 +1239,7 @@ class DocumentExporter
                 number_format((float) ($inv->freight_charge ?: $inv->freight_total), 2, '.', ''),
                 number_format((float) $inv->other_charges, 2, '.', ''),
                 number_format((float) $inv->round_off, 2, '.', ''),
-                number_format((float) ($inv->total_amount ?: $inv->grand_total), 2, '.', ''),
+                self::formatRoundedTotal($inv->total_amount ?: $inv->grand_total),
                 $inv->payment_terms ?? '',
                 $inv->notes ?? '',
                 $inv->created_at?->format('Y-m-d H:i:s') ?? '',
@@ -1289,7 +1303,7 @@ class DocumentExporter
         ];
 
         $totals = [
-            'Total Amount' => '₹ ' . number_format($totalSum, 2),
+            'Total Amount' => '₹ ' . number_format(self::roundedTotal($totalSum), 2),
         ];
 
         if ($format === 'csv') {
@@ -1306,13 +1320,13 @@ class DocumentExporter
                     $inv->supplier?->name ?? '',
                     $inv->warehouse?->name ?? '',
                     ucfirst((string) $inv->status),
-                    number_format((float) ($inv->total_amount ?: $inv->grand_total), 2),
+                    number_format(self::roundedTotal($inv->total_amount ?: $inv->grand_total), 2),
                 ];
             }
 
             return ReportExporter::pdf($filename, 'Purchase Invoices Report', $pdfHeaders, $pdfRows, [
                 'Generated' => now()->format('d M Y H:i'),
-                'Total Amount' => '₹ ' . number_format($totalSum, 2),
+                'Total Amount' => '₹ ' . number_format(self::roundedTotal($totalSum), 2),
                 'Records' => (string) count($pdfRows),
             ]);
         }
@@ -1348,7 +1362,7 @@ class DocumentExporter
         $itemRows = [];
 
         foreach ($invoices as $inv) {
-            $totalSum += (float) $inv->grand_total;
+            $totalSum += self::roundedTotal($inv->grand_total);
             $dueInfo = $inv->getRemainingDaysInfo();
             $invoiceRows[] = [
                 $inv->invoice_no,
@@ -1380,7 +1394,7 @@ class DocumentExporter
                 number_format((float) $inv->igst_amount, 2, '.', ''),
                 number_format((float) $inv->tax_amount, 2, '.', ''),
                 number_format((float) $inv->round_off, 2, '.', ''),
-                number_format((float) $inv->grand_total, 2, '.', ''),
+                self::formatRoundedTotal($inv->grand_total),
                 number_format((float) $inv->paid_amount, 2, '.', ''),
                 number_format((float) ($inv->grand_total - $inv->paid_amount), 2, '.', ''),
                 $inv->notes ?? '',
@@ -1446,7 +1460,7 @@ class DocumentExporter
         ];
 
         $totals = [
-            'Total Amount' => '₹ ' . number_format($totalSum, 2),
+            'Total Amount' => '₹ ' . number_format(self::roundedTotal($totalSum), 2),
         ];
 
         if ($format === 'csv') {
@@ -1464,7 +1478,7 @@ class DocumentExporter
                     $inv->customer?->name ?? '',
                     $inv->salesperson?->name ?? '—',
                     ucfirst((string) $inv->status),
-                    number_format((float) $inv->grand_total, 2),
+                    number_format(self::roundedTotal($inv->grand_total), 2),
                     number_format((float) $inv->paid_amount, 2),
                     number_format((float) ($inv->grand_total - $inv->paid_amount), 2),
                 ];
@@ -1472,7 +1486,7 @@ class DocumentExporter
 
             return ReportExporter::pdf($filename, 'Sales Invoices Report', $pdfHeaders, $pdfRows, [
                 'Generated' => now()->format('d M Y H:i'),
-                'Total Amount' => '₹ ' . number_format($totalSum, 2),
+                'Total Amount' => '₹ ' . number_format(self::roundedTotal($totalSum), 2),
                 'Records' => (string) count($pdfRows),
             ]);
         }

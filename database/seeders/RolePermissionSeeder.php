@@ -24,6 +24,12 @@ class RolePermissionSeeder extends Seeder
                 'reports.view',
             ],
 
+            // Tenant admin: Admin Access toggle (full DMS via Gate / DmsAccess).
+            'client-admin' => [
+                DmsPermissionCatalog::ADMIN_ACCESS,
+                'dashboard.view',
+            ],
+
             'super-admin' => $permissions,
 
             'sales-manager' => [
@@ -355,6 +361,21 @@ class RolePermissionSeeder extends Seeder
             $existing = $role->permissions()->pluck('name')->all();
             $merged = array_values(array_unique(array_merge($existing, $rolePermissions)));
             $role->syncPermissions($merged);
+        }
+
+        // Preserve existing client-admin users: grant direct Admin Access (toggle source of truth).
+        $adminAccess = Permission::firstOrCreate([
+            'name' => DmsPermissionCatalog::ADMIN_ACCESS,
+            'guard_name' => 'web',
+        ]);
+        $clientAdminRole = Role::query()->where('name', 'client-admin')->where('guard_name', 'web')->first();
+        if ($clientAdminRole) {
+            $clientAdminRole->givePermissionTo($adminAccess);
+            foreach ($clientAdminRole->users as $clientAdminUser) {
+                if (! $clientAdminUser->hasDirectPermission(DmsPermissionCatalog::ADMIN_ACCESS)) {
+                    $clientAdminUser->givePermissionTo($adminAccess);
+                }
+            }
         }
 
         // Custom / hand-tuned roles: inherit new voucher module perms from related parents.

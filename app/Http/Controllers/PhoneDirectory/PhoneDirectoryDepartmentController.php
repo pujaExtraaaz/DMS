@@ -114,7 +114,7 @@ class PhoneDirectoryDepartmentController extends Controller
         ]);
 
         $validated['is_active'] = $request->boolean('is_active', true);
-        $validated['color'] = $validated['color'] ?: 'violet';
+        $validated['color'] = ! empty($validated['color']) ? $validated['color'] : 'violet';
         $validated['created_by'] = auth()->id();
 
         $category = PhoneDirectoryCategory::create($validated);
@@ -187,7 +187,7 @@ class PhoneDirectoryDepartmentController extends Controller
             abort(401);
         }
 
-        if ($user->hasAnyRole(['super-admin', 'client-admin'])) {
+        if (\App\Support\DmsAccess::hasAdminAccess($user)) {
             return;
         }
 

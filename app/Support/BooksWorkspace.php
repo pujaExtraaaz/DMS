@@ -108,6 +108,10 @@ class BooksWorkspace
             return false;
         }
 
+        if ($user instanceof \App\Models\User && \App\Support\DmsAccess::hasAdminAccess($user)) {
+            return true;
+        }
+
         if (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['super-admin', 'client-admin'])) {
             return true;
         }
