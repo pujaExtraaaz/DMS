@@ -25,6 +25,9 @@
         @endif
     </x-slot>
 </x-ui.page-header>
+<div class="mb-4">
+    @include('partials.approval-panel', ['approvable' => $order])
+</div>
 <div class="grid grid-cols-1 md:grid-cols-6 gap-4 mb-4">
     <x-ui.card><p class="text-xs text-slate-500">Supplier</p><p class="font-medium">{{ $order->supplier?->name }}</p></x-ui.card>
     <x-ui.card><p class="text-xs text-slate-500">Status</p><p class="font-medium">{{ str_replace('_',' ', $order->status) }}</p></x-ui.card>

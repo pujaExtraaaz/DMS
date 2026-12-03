@@ -435,6 +435,47 @@
         </div>
     </div>
 
+    {{-- Action Top 5 widgets --}}
+    @if(!empty($actionWidgets))
+        <div class="mt-6">
+            <div class="mb-3">
+                <h3 class="text-lg font-semibold text-slate-900">Action Queue</h3>
+                <p class="text-sm text-slate-500">Top items needing attention across approvals, HR, vendors, and compliance.</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
+                @foreach($actionWidgets as $widget)
+                    <div class="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden flex flex-col">
+                        <div class="px-4 py-3 border-b border-slate-100 flex items-start justify-between gap-2">
+                            <div>
+                                <h4 class="text-sm font-semibold text-slate-900">{{ $widget['title'] }}</h4>
+                                <p class="text-xs text-slate-500 mt-0.5">{{ $widget['count'] }} total</p>
+                            </div>
+                            @if(!empty($widget['view_all']))
+                                <a href="{{ $widget['view_all'] }}" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700 whitespace-nowrap">View all →</a>
+                            @endif
+                        </div>
+                        <div class="flex-1 px-4 py-2">
+                            @forelse($widget['rows'] as $row)
+                                <div class="py-2 border-b border-slate-50 last:border-0">
+                                    @if(!empty($row['url']))
+                                        <a href="{{ $row['url'] }}" class="text-sm font-medium text-slate-800 hover:text-indigo-600 block truncate">{{ $row['title'] }}</a>
+                                    @else
+                                        <p class="text-sm font-medium text-slate-800 truncate">{{ $row['title'] }}</p>
+                                    @endif
+                                    <p class="text-xs text-slate-500 mt-0.5 truncate">{{ $row['meta'] }}</p>
+                                </div>
+                            @empty
+                                <div class="py-6 text-center">
+                                    <p class="text-xs text-slate-500">{{ $widget['empty'] }}</p>
+                                </div>
+                            @endforelse
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    @endif
+
     {{-- Activity tables --}}
     <div class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
         <div class="dashboard-panel overflow-hidden rounded-[24px] bg-white border border-slate-200/80 shadow-sm">

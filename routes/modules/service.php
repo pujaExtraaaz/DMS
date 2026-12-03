@@ -27,6 +27,16 @@ Route::prefix('service')->name('service.')->middleware('role_or_permission:super
     Route::post('/tickets/{ticket}/installation', [ServiceTicketController::class, 'updateInstallation'])->name('tickets.installation');
     Route::post('/tickets/{ticket}/charges', [ServiceTicketController::class, 'updateCharges'])->name('tickets.charges');
     Route::post('/tickets/{ticket}/warranty', [ServiceTicketController::class, 'updateWarranty'])->name('tickets.warranty');
+    Route::post('/tickets/{ticket}/replacements', [ServiceTicketController::class, 'storeReplacement'])->name('tickets.replacements.store');
+    Route::post('/tickets/{ticket}/material-returns', [ServiceTicketController::class, 'storeMaterialReturn'])->name('tickets.material-returns.store');
+    Route::post('/tickets/{ticket}/pm-checklist', [ServiceTicketController::class, 'storePmChecklist'])->name('tickets.pm-checklist.store');
+    Route::get('/tickets/{ticket}/print/complaint', [ServiceTicketController::class, 'printComplaint'])->name('tickets.print.complaint');
+    Route::get('/tickets/{ticket}/visits/{visit}/print', [ServiceTicketController::class, 'printVisit'])->name('tickets.visits.print');
+    Route::get('/tickets/{ticket}/print/installation', [ServiceTicketController::class, 'printInstallation'])->name('tickets.print.installation');
+    Route::get('/tickets/{ticket}/print/warranty', [ServiceTicketController::class, 'printWarranty'])->name('tickets.print.warranty');
+    Route::get('/tickets/{ticket}/print/pm', [ServiceTicketController::class, 'printPm'])->name('tickets.print.pm');
+    Route::get('/tickets/{ticket}/replacements/{replacement}/print', [ServiceTicketController::class, 'printReplacement'])->name('tickets.replacements.print');
+    Route::get('/tickets/{ticket}/material-returns/{materialReturn}/print', [ServiceTicketController::class, 'printMaterialReturn'])->name('tickets.material-returns.print');
     Route::post('/tickets/{ticket}/feedback', [ServiceTicketController::class, 'feedback'])->name('tickets.feedback');
     Route::post('/tickets/{ticket}/invoice', [ServiceTicketController::class, 'createInvoice'])->name('tickets.invoice');
     Route::post('/tickets/{ticket}/attachments', [ServiceTicketController::class, 'storeAttachment'])->name('tickets.attachments');

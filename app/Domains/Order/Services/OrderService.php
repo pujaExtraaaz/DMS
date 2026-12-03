@@ -7,6 +7,7 @@ use App\Domains\Inventory\Models\StockReservation;
 use App\Domains\Master\Models\Customer;
 use App\Domains\Master\Models\Product;
 use App\Domains\Master\Models\Uom;
+use App\Domains\Master\Services\GstTaxCalculationService;
 use App\Domains\Master\Services\SalePricingService;
 use App\Domains\Order\Models\Order;
 use App\Domains\Order\Models\OrderItem;
@@ -96,7 +97,12 @@ class OrderService
                 ? $data['shipping_address']
                 : ($shippingAddress ? $shippingAddress->formatSnapshot() : ($billingSnapshot ?: $customer->address));
 
-            $grandTotal = (float) $pricing['total'];
+            $totalBeforeRound = (float) ($pricing['total'] ?? ((float) $pricing['subtotal'] + (float) $pricing['tax']));
+            $roundOff = GstTaxCalculationService::resolveRoundOff(
+                array_merge($data, ['round_off' => $data['round_off'] ?? $pricing['round_off'] ?? null]),
+                $totalBeforeRound
+            );
+            $grandTotal = round(max(0, $totalBeforeRound + $roundOff), 2);
             $advanceAmount = isset($data['advance_amount']) && $data['advance_amount'] !== null && $data['advance_amount'] !== ''
                 ? (float) $data['advance_amount']
                 : 0.0;
@@ -160,6 +166,7 @@ class OrderService
                 'subtotal' => $pricing['subtotal'],
                 'discount_amount' => $pricing['discount'],
                 'tax_amount' => $pricing['tax'],
+                'round_off' => $roundOff,
                 'grand_total' => $grandTotal,
                 'notes' => $data['notes'] ?? null,
             ]);
@@ -289,7 +296,12 @@ class OrderService
                 ? $data['shipping_address']
                 : ($shippingAddress ? $shippingAddress->formatSnapshot() : ($billingSnapshot ?: $lockedOrder->shipping_address));
 
-            $grandTotal = (float) $pricing['total'];
+            $totalBeforeRound = (float) ($pricing['total'] ?? ((float) $pricing['subtotal'] + (float) $pricing['tax']));
+            $roundOff = GstTaxCalculationService::resolveRoundOff(
+                array_merge($data, ['round_off' => $data['round_off'] ?? $pricing['round_off'] ?? null]),
+                $totalBeforeRound
+            );
+            $grandTotal = round(max(0, $totalBeforeRound + $roundOff), 2);
             $advanceAmount = isset($data['advance_amount']) && $data['advance_amount'] !== null && $data['advance_amount'] !== ''
                 ? (float) $data['advance_amount']
                 : (float) ($lockedOrder->advance_amount ?? 0);
@@ -351,6 +363,7 @@ class OrderService
                 'subtotal' => $pricing['subtotal'],
                 'discount_amount' => $pricing['discount'],
                 'tax_amount' => $pricing['tax'],
+                'round_off' => $roundOff,
                 'grand_total' => $grandTotal,
                 'notes' => $data['notes'] ?? null,
             ]);

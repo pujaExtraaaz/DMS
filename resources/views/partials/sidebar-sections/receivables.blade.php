@@ -1,7 +1,7 @@
 @if($can('payments.view', 'payments.create', 'cheques.view', 'credit-notes.view', 'tally.view', 'tally.manage', 'accounting.view'))
     @php
         $sNum = $num();
-        $sectionActive = $is('payments.*', 'cheques.*', 'credit-notes.*', 'outstanding.*', 'reconciliation.*', 'cheque-books.*', 'organization.cheque-books.*')
+        $sectionActive = $is('payments.*', 'cheques.*', 'credit-notes.*', 'outstanding.*', 'overdue-followups.*', 'reconciliation.*', 'cheque-books.*', 'organization.cheque-books.*')
             || (request()->routeIs('books.tally.vouchers.*') && in_array(request('voucher_type'), ['receipt', 'payment', 'contra'], true));
     @endphp
     <div
@@ -80,6 +80,7 @@
                 <a href="{{ route('credit-notes.index') }}" class="{{ $itemClass }} {{ $linkClass(['credit-notes.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Credit Notes</span></a>
             @endif
             <a href="{{ route('outstanding.index') }}" class="{{ $itemClass }} {{ $linkClass(['outstanding.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Outstanding Balances</span></a>
+            <a href="{{ route('overdue-followups.index') }}" class="{{ $itemClass }} {{ $linkClass(['overdue-followups.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Overdue Follow-ups</span></a>
             <a href="{{ route('reconciliation.index') }}" class="{{ $itemClass }} {{ $linkClass(['reconciliation.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Reconciliation</span></a>
             <a href="{{ route('reports.aging') }}" class="{{ $itemClass }} {{ $linkClass(['reports.aging']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Aging Analysis</span></a>
         </div>

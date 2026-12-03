@@ -2,15 +2,21 @@
 
 namespace App\Http\Controllers\Service;
 
+use App\Domains\Approval\Services\ApprovalWorkflowService;
 use App\Domains\Catalog\Models\Brand;
 use App\Domains\Catalog\Models\Category;
 use App\Domains\Hrms\Models\Employee;
 use App\Domains\Master\Models\Customer;
 use App\Domains\Master\Models\PartyType;
 use App\Domains\Master\Models\Product;
+use App\Domains\Service\Models\ServiceMaterialReturn;
 use App\Domains\Service\Models\ServiceOemCentre;
+use App\Domains\Service\Models\ServicePmChecklist;
+use App\Domains\Service\Models\ServiceReplacement;
 use App\Domains\Service\Models\ServiceTicket;
+use App\Domains\Service\Models\ServiceVisit;
 use App\Domains\Service\Services\ServiceTicketService;
+use App\Support\DocumentNumberService;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Service\Concerns\FiltersServiceTickets;
 use App\Support\Traits\SortableAndSearchable;
@@ -142,13 +148,15 @@ class ServiceTicketController extends Controller
         $ticket->load([
             'customer', 'assignedEmployee', 'oemCentre', 'product', 'attachments', 'assignments.employee',
             'assignments.oemCentre', 'activities.user', 'visits.employee', 'installation', 'charges.lines',
-            'warranty.oemCentre', 'salesInvoice', 'creator',
+            'warranty.oemCentre', 'salesInvoice', 'creator', 'replacements.product', 'replacements.replacementProduct',
+            'materialReturns.product', 'pmChecklists',
         ]);
 
         return view('service.tickets.show', [
             'ticket' => $ticket,
             'employees' => Employee::query()->orderBy('name')->limit(300)->get(),
             'oemCentres' => ServiceOemCentre::query()->where('is_active', true)->orderBy('name')->get(),
+            'products' => Product::query()->where('is_active', true)->orderBy('name')->limit(400)->get(['id', 'name', 'sku']),
         ]);
     }
 
@@ -306,6 +314,11 @@ class ServiceTicketController extends Controller
 
     public function updateWarranty(Request $request, ServiceTicket $ticket): RedirectResponse
     {
+        $user = $request->user();
+        if ($user && ! $user->hasRole('super-admin') && ! $user->hasAnyPermission(['service-support.oem', 'service-support.manage', 'service-support.edit'])) {
+            abort(403, 'You do not have permission to update warranty / OEM claims.');
+        }
+
         $validated = $request->validate([
             'oem_centre_id' => 'nullable|exists:service_oem_centres,id',
             'warranty_claim_no' => 'nullable|string|max:80',
@@ -324,6 +337,149 @@ class ServiceTicketController extends Controller
         }
 
         return $this->flashSuccess('Warranty / OEM details saved.');
+    }
+
+    public function storeReplacement(Request $request, ServiceTicket $ticket): RedirectResponse
+    {
+        $validated = $request->validate([
+            'product_id' => 'nullable|exists:products,id',
+            'serial_no' => 'nullable|string|max:120',
+            'replacement_product_id' => 'nullable|exists:products,id',
+            'replacement_serial_no' => 'nullable|string|max:120',
+            'reason' => 'required|string|max:2000',
+        ]);
+
+        $doc = app(DocumentNumberService::class)->next('SRV-RPL', null, 4, $ticket->company_id);
+        $replacement = ServiceReplacement::create([
+            ...$validated,
+            'service_ticket_id' => $ticket->id,
+            'replacement_no' => $doc,
+            'status' => 'submitted',
+            'requested_by' => $request->user()?->id,
+            'submitted_at' => now(),
+            'product_id' => $validated['product_id'] ?? $ticket->product_id,
+            'serial_no' => $validated['serial_no'] ?? $ticket->serial_no,
+        ]);
+
+        if ($request->user()) {
+            app(ApprovalWorkflowService::class)->submitIfConfigured(
+                $replacement,
+                'service_replacement',
+                $request->user(),
+                'Replacement '.$replacement->replacement_no,
+                $ticket->company_id
+            );
+        }
+
+        return $this->flashSuccess('Product replacement approval request saved.');
+    }
+
+    public function storeMaterialReturn(Request $request, ServiceTicket $ticket): RedirectResponse
+    {
+        $validated = $request->validate([
+            'product_id' => 'nullable|exists:products,id',
+            'serial_no' => 'nullable|string|max:120',
+            'quantity' => 'required|numeric|min:0.001',
+            'uom_id' => 'nullable|exists:uoms,id',
+            'reason' => 'required|string|max:2000',
+        ]);
+
+        $doc = app(DocumentNumberService::class)->next('SRV-MRN', null, 4, $ticket->company_id);
+        ServiceMaterialReturn::create([
+            ...$validated,
+            'service_ticket_id' => $ticket->id,
+            'mrn_no' => $doc,
+            'status' => 'recorded',
+            'created_by' => $request->user()?->id,
+            'product_id' => $validated['product_id'] ?? $ticket->product_id,
+            'serial_no' => $validated['serial_no'] ?? $ticket->serial_no,
+        ]);
+
+        return $this->flashSuccess('Service material return note saved.');
+    }
+
+    public function storePmChecklist(Request $request, ServiceTicket $ticket): RedirectResponse
+    {
+        if ($ticket->request_type !== 'pm') {
+            return $this->flashError('PM checklist is only available on preventive maintenance tickets.');
+        }
+
+        $validated = $request->validate([
+            'items' => 'required|array|min:1',
+            'items.*.checklist_item' => 'required|string|max:255',
+            'items.*.is_ok' => 'nullable|boolean',
+            'items.*.remarks' => 'nullable|string|max:1000',
+        ]);
+
+        DB::transaction(function () use ($ticket, $validated) {
+            $ticket->pmChecklists()->delete();
+            foreach (array_values($validated['items']) as $i => $item) {
+                ServicePmChecklist::create([
+                    'service_ticket_id' => $ticket->id,
+                    'checklist_item' => $item['checklist_item'],
+                    'is_ok' => ! empty($item['is_ok']),
+                    'remarks' => $item['remarks'] ?? null,
+                    'sort_order' => $i + 1,
+                ]);
+            }
+        });
+
+        return $this->flashSuccess('Preventive maintenance checklist saved.');
+    }
+
+    public function printComplaint(ServiceTicket $ticket): View
+    {
+        $ticket->load(['customer', 'visits.employee', 'assignedEmployee', 'product']);
+
+        return view('service.prints.complaint', compact('ticket'));
+    }
+
+    public function printVisit(ServiceTicket $ticket, ServiceVisit $visit): View
+    {
+        abort_unless((int) $visit->service_ticket_id === (int) $ticket->id, 404);
+        $ticket->load(['customer', 'product', 'assignedEmployee']);
+        $visit->load('employee');
+
+        return view('service.prints.visit', compact('ticket', 'visit'));
+    }
+
+    public function printInstallation(ServiceTicket $ticket): View
+    {
+        $ticket->load(['customer', 'installation', 'product', 'assignedEmployee']);
+
+        return view('service.prints.installation', compact('ticket'));
+    }
+
+    public function printWarranty(ServiceTicket $ticket): View
+    {
+        $ticket->load(['customer', 'warranty.oemCentre', 'product', 'assignedEmployee']);
+
+        return view('service.prints.warranty', compact('ticket'));
+    }
+
+    public function printPm(ServiceTicket $ticket): View
+    {
+        $ticket->load(['customer', 'pmChecklists', 'product', 'assignedEmployee']);
+
+        return view('service.prints.pm', compact('ticket'));
+    }
+
+    public function printReplacement(ServiceTicket $ticket, ServiceReplacement $replacement): View
+    {
+        abort_unless((int) $replacement->service_ticket_id === (int) $ticket->id, 404);
+        $ticket->load(['customer', 'product']);
+        $replacement->load(['product', 'replacementProduct', 'requester']);
+
+        return view('service.prints.replacement', compact('ticket', 'replacement'));
+    }
+
+    public function printMaterialReturn(ServiceTicket $ticket, ServiceMaterialReturn $materialReturn): View
+    {
+        abort_unless((int) $materialReturn->service_ticket_id === (int) $ticket->id, 404);
+        $ticket->load(['customer', 'product']);
+        $materialReturn->load(['product', 'uom', 'creator']);
+
+        return view('service.prints.material-return', compact('ticket', 'materialReturn'));
     }
 
     public function feedback(Request $request, ServiceTicket $ticket): RedirectResponse

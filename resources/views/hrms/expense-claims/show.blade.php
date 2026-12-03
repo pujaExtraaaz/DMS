@@ -181,5 +181,7 @@
             @endif
         </x-ui.card>
     @endif
+
+    @include('partials.approval-panel', ['approvable' => $item])
 </div>
 @endsection

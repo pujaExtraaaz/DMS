@@ -24,7 +24,7 @@ class ServiceTicket extends Model
         'new', 'assigned', 'visit', 'pending', 'completed', 'confirmed', 'closed', 'cancelled',
     ];
 
-    public const REQUEST_TYPES = ['complaint', 'installation', 'service'];
+    public const REQUEST_TYPES = ['complaint', 'installation', 'service', 'pm'];
 
     public const PRIORITIES = ['critical', 'high', 'normal', 'low'];
 
@@ -133,6 +133,21 @@ class ServiceTicket extends Model
     public function warranty(): HasOne
     {
         return $this->hasOne(ServiceWarranty::class);
+    }
+
+    public function replacements(): HasMany
+    {
+        return $this->hasMany(ServiceReplacement::class);
+    }
+
+    public function materialReturns(): HasMany
+    {
+        return $this->hasMany(ServiceMaterialReturn::class);
+    }
+
+    public function pmChecklists(): HasMany
+    {
+        return $this->hasMany(ServicePmChecklist::class)->orderBy('sort_order');
     }
 
     public function isOpen(): bool

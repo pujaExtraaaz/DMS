@@ -61,6 +61,7 @@ class UpdateContactRequest extends FormRequest
             'is_important' => ['nullable', 'boolean'],
             'status' => ['nullable', 'in:active,inactive'],
             'notes' => ['nullable', 'string', 'max:2000'],
+            'party_id' => ['nullable', 'integer', 'exists:customers,id'],
         ];
     }
 

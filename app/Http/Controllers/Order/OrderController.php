@@ -12,6 +12,7 @@ use App\Domains\Master\Models\Area;
 use App\Domains\Master\Models\Customer;
 use App\Domains\Master\Models\Product;
 use App\Domains\Master\Models\Uom;
+use App\Domains\Master\Services\GstTaxCalculationService;
 use App\Domains\Master\Services\PriceMasterService;
 use App\Domains\Master\Services\SalePricingService;
 use App\Domains\Order\Models\Order;
@@ -147,6 +148,9 @@ class OrderController extends Controller
         $orders = $orders->orderByDesc('orders.id')
             ->paginate(15)
             ->withQueryString();
+        $orders->setCollection(
+            $orders->getCollection()->map(fn (Order $order) => $this->healMissingOrderRoundOff($order))
+        );
 
         return view('orders.index', [
             'orders' => $orders,
@@ -942,11 +946,22 @@ class OrderController extends Controller
             'deliveryChallans',
             'approver',
         ]);
+        $order = $this->healMissingOrderRoundOff($order);
 
         return view(
             'orders.show',
             compact('order')
         );
+    }
+
+    protected function healMissingOrderRoundOff(Order $order): Order
+    {
+        $before = round((float) $order->subtotal + (float) $order->tax_amount, 2);
+
+        /** @var Order $healed */
+        $healed = GstTaxCalculationService::healMissingRoundOffOnDocument($order, $before);
+
+        return $healed;
     }
 
     public function approve(

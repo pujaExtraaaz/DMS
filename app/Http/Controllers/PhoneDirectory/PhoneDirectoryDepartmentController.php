@@ -103,7 +103,12 @@ class PhoneDirectoryDepartmentController extends Controller
         $this->authorizePermission('phone_directory.manage_departments');
 
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255', 'unique:phone_directory_categories,name'],
+            'name' => [
+                'required',
+                'string',
+                'max:255',
+                \Illuminate\Validation\Rule::unique('phone_directory_categories', 'name')->whereNull('deleted_at'),
+            ],
             'color' => ['nullable', 'string', 'max:30'],
             'description' => ['nullable', 'string', 'max:500'],
         ]);
@@ -187,7 +192,16 @@ class PhoneDirectoryDepartmentController extends Controller
         }
 
         $altPermission = str_replace('_', '-', $permission);
-        if ($user->hasAnyPermission([$permission, $altPermission, 'phone_directory.manage', 'phone-directory.manage'])) {
+        if ($user->hasAnyPermission([
+            $permission,
+            $altPermission,
+            'phone_directory.manage',
+            'phone-directory.manage',
+            'phone_directory.create',
+            'phone-directory.create',
+            'phone_directory.edit',
+            'phone-directory.edit',
+        ])) {
             return;
         }
 

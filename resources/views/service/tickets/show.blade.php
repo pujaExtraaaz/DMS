@@ -255,7 +255,10 @@
 
             {{-- Warranty --}}
             <x-ui.card>
-                <h3 class="text-sm font-semibold text-slate-800 mb-3">Warranty / OEM claim</h3>
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-sm font-semibold text-slate-800">Warranty / OEM claim</h3>
+                    <a href="{{ route('service.tickets.print.warranty', $ticket) }}" target="_blank" class="text-xs text-indigo-600 hover:underline">Print claim</a>
+                </div>
                 <form method="POST" action="{{ route('service.tickets.warranty', $ticket) }}" class="grid grid-cols-1 md:grid-cols-2 gap-3">
                     @csrf
                     <div>
@@ -282,6 +285,93 @@
                     <label class="inline-flex items-center gap-2 text-sm"><input type="checkbox" name="chargeable" value="1" @checked($ticket->warranty?->chargeable)> Chargeable to customer</label>
                     <div class="md:col-span-2"><x-ui.button type="submit" variant="primary">Save warranty</x-ui.button></div>
                 </form>
+            </x-ui.card>
+
+            @if($ticket->request_type === 'pm')
+            <x-ui.card>
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-sm font-semibold text-slate-800">Preventive Maintenance Checklist</h3>
+                    <a href="{{ route('service.tickets.print.pm', $ticket) }}" target="_blank" class="text-xs text-indigo-600 hover:underline">Print PM report</a>
+                </div>
+                <form method="POST" action="{{ route('service.tickets.pm-checklist.store', $ticket) }}" class="space-y-2">
+                    @csrf
+                    @php $pmRows = old('items', $ticket->pmChecklists->isNotEmpty() ? $ticket->pmChecklists->map(fn ($r) => ['checklist_item' => $r->checklist_item, 'is_ok' => $r->is_ok, 'remarks' => $r->remarks])->all() : [['checklist_item' => '', 'is_ok' => false, 'remarks' => '']]); @endphp
+                    @foreach($pmRows as $i => $row)
+                        <div class="grid grid-cols-1 md:grid-cols-6 gap-2">
+                            <input type="text" name="items[{{ $i }}][checklist_item]" value="{{ $row['checklist_item'] ?? '' }}" placeholder="Checklist item" class="md:col-span-3 rounded-lg border-slate-300 text-sm" required>
+                            <label class="inline-flex items-center gap-1 text-sm"><input type="checkbox" name="items[{{ $i }}][is_ok]" value="1" @checked(!empty($row['is_ok']))> OK</label>
+                            <input type="text" name="items[{{ $i }}][remarks]" value="{{ $row['remarks'] ?? '' }}" placeholder="Remarks" class="md:col-span-2 rounded-lg border-slate-300 text-sm">
+                        </div>
+                    @endforeach
+                    <x-ui.button type="submit" variant="primary">Save PM checklist</x-ui.button>
+                </form>
+            </x-ui.card>
+            @endif
+
+            <x-ui.card>
+                <h3 class="text-sm font-semibold text-slate-800 mb-3">Product Replacement Approval</h3>
+                <ul class="text-sm space-y-1 mb-3">
+                    @forelse($ticket->replacements as $repl)
+                        <li class="space-y-2">
+                            <div class="flex justify-between gap-2">
+                                <span>{{ $repl->replacement_no }} · {{ $repl->status }}</span>
+                                <a href="{{ route('service.tickets.replacements.print', [$ticket, $repl]) }}" target="_blank" class="text-indigo-600 hover:underline text-xs">Print</a>
+                            </div>
+                            @include('partials.approval-panel', ['approvable' => $repl])
+                        </li>
+                    @empty
+                        <li class="text-slate-500">No replacement requests.</li>
+                    @endforelse
+                </ul>
+                <form method="POST" action="{{ route('service.tickets.replacements.store', $ticket) }}" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    @csrf
+                    <div>
+                        <label class="block text-xs font-medium text-slate-600 mb-1">Replacement product</label>
+                        <select name="replacement_product_id" class="w-full rounded-lg border-slate-300 text-sm">
+                            <option value="">—</option>
+                            @foreach(($products ?? []) as $p)
+                                <option value="{{ $p->id }}">{{ $p->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <x-ui.input name="replacement_serial_no" label="Replacement serial" />
+                    <div class="md:col-span-2"><textarea name="reason" rows="2" required class="w-full rounded-lg border-slate-300 text-sm" placeholder="Reason *"></textarea></div>
+                    <div class="md:col-span-2"><x-ui.button type="submit" variant="primary">Submit replacement request</x-ui.button></div>
+                </form>
+            </x-ui.card>
+
+            <x-ui.card>
+                <h3 class="text-sm font-semibold text-slate-800 mb-3">Service Material Return Note</h3>
+                <ul class="text-sm space-y-1 mb-3">
+                    @forelse($ticket->materialReturns as $mrn)
+                        <li class="flex justify-between gap-2">
+                            <span>{{ $mrn->mrn_no }} · Qty {{ $mrn->quantity }}</span>
+                            <a href="{{ route('service.tickets.material-returns.print', [$ticket, $mrn]) }}" target="_blank" class="text-indigo-600 hover:underline text-xs">Print</a>
+                        </li>
+                    @empty
+                        <li class="text-slate-500">No material returns.</li>
+                    @endforelse
+                </ul>
+                <form method="POST" action="{{ route('service.tickets.material-returns.store', $ticket) }}" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    @csrf
+                    <x-ui.input name="quantity" label="Quantity *" type="number" step="0.001" value="1" />
+                    <x-ui.input name="serial_no" label="Serial" :value="$ticket->serial_no" />
+                    <div class="md:col-span-2"><textarea name="reason" rows="2" required class="w-full rounded-lg border-slate-300 text-sm" placeholder="Reason *"></textarea></div>
+                    <div class="md:col-span-2"><x-ui.button type="submit" variant="primary">Save MRN</x-ui.button></div>
+                </form>
+            </x-ui.card>
+
+            <x-ui.card>
+                <h3 class="text-sm font-semibold text-slate-800 mb-3">Printable forms</h3>
+                <div class="flex flex-wrap gap-2 text-xs">
+                    <a href="{{ route('service.tickets.print.complaint', $ticket) }}" target="_blank" class="rounded-lg border px-2.5 py-1.5 hover:bg-slate-50">Complaint form</a>
+                    @if($ticket->installation)
+                        <a href="{{ route('service.tickets.print.installation', $ticket) }}" target="_blank" class="rounded-lg border px-2.5 py-1.5 hover:bg-slate-50">Installation report</a>
+                    @endif
+                    @foreach($ticket->visits as $visit)
+                        <a href="{{ route('service.tickets.visits.print', [$ticket, $visit]) }}" target="_blank" class="rounded-lg border px-2.5 py-1.5 hover:bg-slate-50">Call report #{{ $visit->id }}</a>
+                    @endforeach
+                </div>
             </x-ui.card>
 
             {{-- Attachments --}}

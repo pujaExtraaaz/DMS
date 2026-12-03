@@ -405,7 +405,43 @@ class PurchaseInvoice extends Model
 
     public function isEditable(): bool
     {
-        return ! in_array($this->status, ['paid', 'cancelled'], true);
+        if (in_array($this->status, ['paid', 'cancelled'], true)) {
+            return false;
+        }
+
+        // Line edits are blocked once stock has been posted via material receipt.
+        if (in_array($this->material_receipt_status, [
+            self::MATERIAL_PARTIALLY_RECEIVED,
+            self::MATERIAL_RECEIVED,
+        ], true)) {
+            return false;
+        }
+
+        if ((float) $this->items()->sum('received_qty') > 0) {
+            return false;
+        }
+
+        return true;
+    }
+
+    public function editBlockReason(): ?string
+    {
+        if ($this->status === 'paid') {
+            return 'Paid purchase invoices cannot be edited.';
+        }
+
+        if ($this->status === 'cancelled') {
+            return 'Cancelled purchase invoices cannot be edited.';
+        }
+
+        if (in_array($this->material_receipt_status, [
+            self::MATERIAL_PARTIALLY_RECEIVED,
+            self::MATERIAL_RECEIVED,
+        ], true) || (float) $this->items()->sum('received_qty') > 0) {
+            return 'This invoice has material receipt activity. Edit is blocked so stock stays accurate. Use Receive Material / returns instead.';
+        }
+
+        return null;
     }
 
     public function getDeleteBlockReason(): ?string

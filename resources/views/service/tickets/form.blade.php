@@ -287,6 +287,7 @@ function serviceTicketForm(cfg) {
             { value: 'complaint', label: 'Complaint' },
             { value: 'installation', label: 'Installation' },
             { value: 'service', label: 'Service' },
+            { value: 'pm', label: 'Preventive Maintenance' },
         ],
         handlerOptions: [
             { value: 'avit', label: 'Avit' },

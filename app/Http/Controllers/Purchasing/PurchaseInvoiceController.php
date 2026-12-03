@@ -92,6 +92,9 @@ class PurchaseInvoiceController extends Controller
         }
 
         $invoices = $query->paginate(15)->withQueryString();
+        $invoices->setCollection(
+            $invoices->getCollection()->map(fn (PurchaseInvoice $invoice) => $this->service->healMissingInvoiceRoundOff($invoice))
+        );
 
         return view('purchasing.invoices.index', [
             'invoices' => $invoices,
@@ -412,6 +415,7 @@ class PurchaseInvoiceController extends Controller
             'debitNotes',
             'supplierPayments',
         ]);
+        $invoice = $this->service->healMissingInvoiceRoundOff($invoice);
 
         return view('purchasing.invoices.show', compact('invoice'));
     }
