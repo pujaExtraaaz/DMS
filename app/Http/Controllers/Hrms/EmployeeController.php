@@ -46,14 +46,14 @@ class EmployeeController extends Controller
         $this->applySearch(
             $query,
             $request->input('search'),
-            ['name', 'employee_code', 'email', 'phone'],
+            ['employees.name', 'employees.employee_code', 'employees.email', 'employees.phone'],
             ['department' => ['name'], 'designation' => ['name'], 'branch' => ['name']]
         );
 
         $allowedSorts = [
-            'name' => 'name',
-            'employee_code' => 'employee_code',
-            'status' => 'status',
+            'name' => 'employees.name',
+            'employee_code' => 'employees.employee_code',
+            'status' => 'employees.status',
             'department' => function ($q, $dir) {
                 $q->leftJoin('departments', 'employees.department_id', '=', 'departments.id')
                   ->orderBy('departments.name', $dir)
@@ -70,7 +70,7 @@ class EmployeeController extends Controller
             $query,
             $request,
             $allowedSorts,
-            defaultSort: 'name',
+            defaultSort: 'employees.name',
             defaultDirection: 'asc'
         );
 
@@ -92,7 +92,8 @@ class EmployeeController extends Controller
     public function create(Request $request): View
     {
         $companyId = auth()->user()?->company_id ?? Company::defaultCompanyId();
-        $isSalesperson = $request->boolean('is_salesperson') || $request->query('return_to') === 'invoices.create';
+        $isSalesperson = $request->boolean('is_salesperson')
+            || in_array($request->query('return_to'), ['invoices.create', 'sales-targets.create'], true);
 
         return view('hrms.employees.form', [
             'item' => new Employee([
@@ -123,7 +124,12 @@ class EmployeeController extends Controller
             }
         }
 
-        $data = $this->ensureSalespersonUserLinkage($data);
+        try {
+            $data = $this->ensureSalespersonUserLinkage($data);
+        } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+            report($e);
+            $data['user_id'] = $this->findUserByEmailIncludingTrashed($data['email'] ?? null)?->id;
+        }
 
         $employee = Employee::create($data);
         $this->storeEmployeeFiles($request, $employee);
@@ -160,6 +166,26 @@ class EmployeeController extends Controller
             ])
                 ->with('status', "Salesperson '{$employee->name}' created successfully. Continue with the tax invoice.")
                 ->with('success', "Salesperson '{$employee->name}' created successfully.");
+        }
+
+        if (in_array($returnTo, ['sales-targets.create', 'sales-targets.edit'], true)) {
+            $salespersonUserId = $employee->user_id;
+            $params = [
+                'salesperson_id' => $salespersonUserId,
+                'new_salesperson_id' => $salespersonUserId,
+                'returned_from' => 'salesperson_create',
+            ];
+            if ($returnTo === 'sales-targets.edit' && filled($request->input('sales_target_id'))) {
+                return redirect()->route('sales-targets.edit', array_merge($params, [
+                    'sales_target' => $request->input('sales_target_id'),
+                ]))
+                    ->with('status', "Salesperson '{$employee->name}' created. Continue assigning the target.")
+                    ->with('success', "Salesperson '{$employee->name}' created. Continue assigning the target.");
+            }
+
+            return redirect()->route('sales-targets.create', $params)
+                ->with('status', "Salesperson '{$employee->name}' created. Continue assigning the target.")
+                ->with('success', "Salesperson '{$employee->name}' created. Continue assigning the target.");
         }
 
         $returnUrl = $this->safeInternalReturnUrl($request->input('return_url'));
@@ -495,6 +521,8 @@ class EmployeeController extends Controller
 
     public function edit(Employee $employee): View
     {
+        $employee->load(['documents' => fn ($q) => $q->latest()]);
+
         return view('hrms.employees.form', [
             'item' => $employee,
             'companies' => Company::orderBy('name')->get(),
@@ -508,7 +536,16 @@ class EmployeeController extends Controller
 
     public function update(Request $request, Employee $employee): RedirectResponse
     {
-        $data = $this->ensureSalespersonUserLinkage($this->validated($request, $employee), $employee);
+        try {
+            $data = $this->ensureSalespersonUserLinkage($this->validated($request, $employee), $employee);
+        } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+            // Shared mailbox already exists — never 500 on employee save.
+            report($e);
+            $validated = $this->validated($request, $employee);
+            $validated['user_id'] = $this->findUserByEmailIncludingTrashed($validated['email'] ?? null)?->id
+                ?? $employee->user_id;
+            $data = $validated;
+        }
         $employee->update($data);
         $this->storeEmployeeFiles($request, $employee);
         $this->auditLogService->record($employee, 'updated');
@@ -600,6 +637,9 @@ class EmployeeController extends Controller
             'bank_ifsc' => 'nullable|string|max:20',
             'photo' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:4096',
             'cancelled_cheque' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:8192',
+            'aadhaar_card' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:8192',
+            'pan_card' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:8192',
+            'driving_license' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:8192',
             'education_certificates' => 'nullable|array',
             'education_certificates.*' => 'file|mimes:pdf,jpg,jpeg,png,doc,docx|max:10240',
         ], [
@@ -657,6 +697,9 @@ class EmployeeController extends Controller
             $data['same_as_present_address'],
             $data['photo'],
             $data['cancelled_cheque'],
+            $data['aadhaar_card'],
+            $data['pan_card'],
+            $data['driving_license'],
             $data['education_certificates']
         );
 
@@ -682,16 +725,38 @@ class EmployeeController extends Controller
             }
             $updates['cancelled_cheque_path'] = $request->file('cancelled_cheque')->store($base.'/cheque', 'local');
 
-            \App\Domains\Hrms\Models\EmployeeDocument::create([
-                'employee_id' => $employee->id,
-                'document_type' => 'Cancelled Cheque',
-                'file_path' => $updates['cancelled_cheque_path'],
-                'notes' => 'Uploaded with employee profile',
-            ]);
+            $this->storeIdentityDocument($employee, 'Cancelled Cheque', $updates['cancelled_cheque_path'], 'Uploaded with employee profile');
         }
 
         if (! empty($updates)) {
             $employee->forceFill($updates)->save();
+        }
+
+        $singleDocs = [
+            'aadhaar_card' => 'Aadhaar Card',
+            'pan_card' => 'PAN Card',
+            'driving_license' => 'Driving License',
+        ];
+
+        foreach ($singleDocs as $field => $documentType) {
+            if (! $request->hasFile($field)) {
+                continue;
+            }
+            $file = $request->file($field);
+            $folder = match ($field) {
+                'aadhaar_card' => 'aadhaar',
+                'pan_card' => 'pan',
+                'driving_license' => 'driving-license',
+                default => 'misc',
+            };
+            $path = $file->store($base.'/'.$folder, 'local');
+            $this->storeIdentityDocument(
+                $employee,
+                $documentType,
+                $path,
+                $file->getClientOriginalName(),
+                replaceExisting: true
+            );
         }
 
         foreach ($request->file('education_certificates', []) as $file) {
@@ -706,6 +771,35 @@ class EmployeeController extends Controller
                 'notes' => $file->getClientOriginalName(),
             ]);
         }
+    }
+
+    protected function storeIdentityDocument(
+        Employee $employee,
+        string $documentType,
+        string $path,
+        ?string $notes = null,
+        bool $replaceExisting = false
+    ): void {
+        if ($replaceExisting) {
+            $existing = \App\Domains\Hrms\Models\EmployeeDocument::query()
+                ->where('employee_id', $employee->id)
+                ->where('document_type', $documentType)
+                ->get();
+
+            foreach ($existing as $doc) {
+                if ($doc->file_path && Storage::disk('local')->exists($doc->file_path)) {
+                    Storage::disk('local')->delete($doc->file_path);
+                }
+                $doc->delete();
+            }
+        }
+
+        \App\Domains\Hrms\Models\EmployeeDocument::create([
+            'employee_id' => $employee->id,
+            'document_type' => $documentType,
+            'file_path' => $path,
+            'notes' => $notes,
+        ]);
     }
 
     protected function authorizeEmployeeFileAccess(Employee $employee): void

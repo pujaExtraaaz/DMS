@@ -72,10 +72,22 @@
         </form>
     </x-ui.card>
 
-    <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-600 px-0.5">
-        <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Physical = On-hand</span>
-        <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-indigo-500"></span> In-Transit = Incoming PO/PI</span>
-        <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-sky-500"></span> Total = Physical + In-Transit</span>
+    <div class="flex flex-wrap items-center justify-between gap-3 text-[11px] text-slate-600 px-0.5">
+        <div class="flex flex-wrap items-center gap-3">
+            <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Physical = On-hand</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-indigo-500"></span> In-Transit = Incoming PO/PI</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-sky-500"></span> Total = Physical + In-Transit</span>
+        </div>
+        <div x-show="selectedCount > 0" x-cloak
+             class="inline-flex items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5">
+            <span class="text-xs font-semibold text-indigo-800" x-text="selectedCount + ' selected'"></span>
+            <button type="button"
+                    @click="openReceiveConfirm()"
+                    class="inline-flex items-center rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700 shadow-sm">
+                Mark as Received
+            </button>
+            <button type="button" @click="clearSelection()" class="text-xs font-medium text-slate-500 hover:text-slate-700">Clear</button>
+        </div>
     </div>
 
     {{-- Stock Register Table --}}
@@ -84,6 +96,15 @@
             <table class="w-full text-left text-xs border-collapse">
                 <thead class="bg-slate-50 text-slate-600 tracking-wider border-b">
                     <tr>
+                        <th class="px-3 py-2 w-10 text-center">
+                            <input type="checkbox"
+                                   class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                   title="Select all in-transit rows"
+                                   :checked="allSelectableSelected"
+                                   x-effect="$el.indeterminate = selectedCount > 0 && !allSelectableSelected"
+                                   @change="toggleSelectAll($event.target.checked)"
+                                   :disabled="selectableKeys.length === 0">
+                        </th>
                         <x-ui.sortable-th column="product" label="Product Name" :current-sort="$sort ?? request('sort', 'product')" :current-direction="$direction ?? request('direction', 'asc')" />
                         <x-ui.sortable-th column="sku" label="Part Number / SKU" :current-sort="$sort ?? request('sort', 'product')" :current-direction="$direction ?? request('direction', 'asc')" />
                         <x-ui.sortable-th column="warehouse" label="Warehouse" :current-sort="$sort ?? request('sort', 'product')" :current-direction="$direction ?? request('direction', 'asc')" />
@@ -124,8 +145,21 @@
                             $deliveryDate = $deliveryDateRaw ? \Carbon\Carbon::parse($deliveryDateRaw) : null;
                             $isOverdue = $deliveryDate && $deliveryDate->isPast() && $inTransit > 0;
                             $invoiceCount = (int) ($record->incoming_invoices_count ?? 0);
+                            $rowKey = $record->product_id.':'.$record->warehouse_id;
                         @endphp
-                        <tr class="hover:bg-slate-50/60 transition-colors">
+                        <tr class="hover:bg-slate-50/60 transition-colors"
+                            :class="isSelected('{{ $rowKey }}') ? 'bg-indigo-50/40' : ''">
+                            <td class="p-3 text-center">
+                                @if($inTransit > 0)
+                                    <input type="checkbox"
+                                           class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                           value="{{ $rowKey }}"
+                                           :checked="isSelected('{{ $rowKey }}')"
+                                           @change="toggleRow('{{ $rowKey }}', {{ (int) $record->product_id }}, {{ (int) $record->warehouse_id }}, $event.target.checked)">
+                                @else
+                                    <input type="checkbox" disabled class="rounded border-slate-200 text-slate-300 opacity-40 cursor-not-allowed">
+                                @endif
+                            </td>
                             <td class="p-3 font-semibold text-slate-900">
                                 <div class="flex items-center gap-2">
                                     <a href="{{ route('masters.products.show', $record->product_id) }}" class="hover:text-indigo-600 hover:underline">
@@ -200,7 +234,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="p-8 text-center text-slate-400">
+                            <td colspan="8" class="p-8 text-center text-slate-400">
                                 <div class="py-6">
                                     <svg class="mx-auto h-10 w-10 text-slate-300 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
                                     <p class="font-medium text-slate-600">No stock records found</p>
@@ -219,6 +253,56 @@
             </div>
         @endif
     </x-ui.card>
+
+    {{-- Confirm receive dialog --}}
+    <div x-show="receiveConfirmOpen"
+         x-cloak
+         class="fixed inset-0 z-[60] overflow-y-auto"
+         role="dialog"
+         aria-modal="true"
+         @keydown.escape.window="receiveConfirmOpen = false">
+        <div class="flex items-center justify-center min-h-screen px-4">
+            <div class="fixed inset-0 bg-slate-900/60" @click="receiveConfirmOpen = false"></div>
+            <div class="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-xl" @click.stop>
+                <h3 class="text-base font-bold text-slate-800">Mark In-Transit as Received</h3>
+                <p class="mt-1 text-xs text-slate-500">
+                    Selected rows will move remaining in-transit quantity into physical stock.
+                </p>
+                <div class="mt-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">
+                        Receipt Date <span class="text-red-500">*</span>
+                    </label>
+                    <input type="date" x-model="receiptDate"
+                           class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
+                </div>
+                <div class="mt-5 flex justify-end gap-2">
+                    <button type="button" @click="receiveConfirmOpen = false"
+                            class="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50">
+                        Cancel
+                    </button>
+                    <button type="button" @click="submitReceive()"
+                            :disabled="receiving || !receiptDate"
+                            class="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50">
+                        <span x-text="receiving ? 'Receiving…' : 'Confirm Received'"></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <form id="stock-register-receive-form" method="POST" action="{{ route('inventory.stock-register.receive-in-transit') }}" class="hidden">
+        @csrf
+        <input type="hidden" name="actual_material_receipt_date" :value="receiptDate">
+        <template x-for="(row, index) in selectedRows" :key="row.key">
+            <div>
+                <input type="hidden" :name="'rows[' + index + '][product_id]'" :value="row.product_id">
+                <input type="hidden" :name="'rows[' + index + '][warehouse_id]'" :value="row.warehouse_id">
+            </div>
+        </template>
+        <template x-for="(itemId, index) in modalSelectedItemIds" :key="'item_' + itemId">
+            <input type="hidden" :name="'item_ids[' + index + ']'" :value="itemId">
+        </template>
+    </form>
 
     {{-- Modal: In-Transit Incoming Purchase Invoices Breakdown --}}
     <div x-show="modalOpen"
@@ -247,7 +331,7 @@
                  x-transition:leave="ease-in duration-200"
                  x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
                  x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-                 class="relative inline-block w-full max-w-2xl p-6 my-8 overflow-hidden text-left align-middle transition-all transform bg-white rounded-2xl shadow-xl sm:my-8"
+                 class="relative inline-block w-full max-w-3xl p-6 my-8 overflow-hidden text-left align-middle transition-all transform bg-white rounded-2xl shadow-xl sm:my-8"
                  @click.stop>
 
                 <div class="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -259,7 +343,7 @@
                             <span>Incoming In-Transit Deliveries</span>
                         </h3>
                         <p class="text-xs text-slate-500 mt-1">
-                            <strong class="text-slate-700" x-text="currentProductName"></strong> — 
+                            <strong class="text-slate-700" x-text="currentProductName"></strong> —
                             <span x-text="currentWarehouseName"></span>
                         </p>
                     </div>
@@ -268,59 +352,81 @@
                     </button>
                 </div>
 
-                {{-- Loading Spinner --}}
                 <div x-show="loading" class="py-12 text-center text-slate-400">
                     <svg class="w-6 h-6 animate-spin mx-auto text-indigo-600 mb-2" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
                     <span>Loading in-transit details...</span>
                 </div>
 
-                {{-- Invoices Table --}}
                 <div x-show="!loading" class="mt-4">
                     <template x-if="invoices.length > 0">
-                        <div class="border border-slate-200 rounded-xl overflow-hidden">
-                            <table class="w-full text-left text-xs border-collapse">
-                                <thead class="bg-slate-50 text-slate-600 border-b">
-                                    <tr>
-                                        <th class="p-2.5">Invoice #</th>
-                                        <th class="p-2.5">Supplier</th>
-                                        <th class="p-2.5 text-right">Ordered</th>
-                                        <th class="p-2.5 text-right">Received</th>
-                                        <th class="p-2.5 text-right font-bold text-indigo-700">In Transit</th>
-                                        <th class="p-2.5">Expected Delivery</th>
-                                    </tr>
-                                </thead>
-                                <tbody class="divide-y divide-slate-100">
-                                    <template x-for="inv in invoices" :key="inv.item_id">
-                                        <tr class="hover:bg-slate-50/60">
-                                            <td class="p-2.5 font-mono">
-                                                <a :href="'{{ url('purchasing/invoices') }}/' + inv.invoice_id"
-                                                   target="_blank"
-                                                   class="text-indigo-600 font-semibold hover:underline flex items-center gap-1">
-                                                    <span x-text="inv.invoice_no"></span>
-                                                    <svg class="w-3 h-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
-                                                </a>
-                                            </td>
-                                            <td class="p-2.5 text-slate-700 font-medium" x-text="inv.supplier_name"></td>
-                                            <td class="p-2.5 text-right font-mono" x-text="Number(inv.ordered_qty).toFixed(2)"></td>
-                                            <td class="p-2.5 text-right font-mono text-emerald-700" x-text="Number(inv.received_qty).toFixed(2)"></td>
-                                            <td class="p-2.5 text-right font-mono font-bold text-indigo-700 bg-indigo-50/30" x-text="Number(inv.in_transit_qty).toFixed(2)"></td>
-                                            <td class="p-2.5 whitespace-nowrap">
-                                                <div class="flex items-center gap-1">
-                                                    <span :class="inv.is_overdue ? 'text-rose-600 font-semibold' : 'text-slate-800'" x-text="inv.expected_delivery_date"></span>
-                                                    <span x-show="inv.is_overdue" class="px-1 py-0.2 rounded text-[9px] font-bold bg-rose-100 text-rose-700 uppercase" x-cloak>Overdue</span>
-                                                </div>
-                                            </td>
+                        <div class="space-y-3">
+                            <div class="flex items-center justify-between gap-2">
+                                <p class="text-xs text-slate-500">Select invoice lines to receive, or select the row on the main table to receive all.</p>
+                                <button type="button"
+                                        x-show="modalSelectedItemIds.length > 0"
+                                        x-cloak
+                                        @click="openReceiveConfirmFromModal()"
+                                        class="inline-flex items-center rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700">
+                                    Receive Selected (<span x-text="modalSelectedItemIds.length"></span>)
+                                </button>
+                            </div>
+                            <div class="border border-slate-200 rounded-xl overflow-hidden">
+                                <table class="w-full text-left text-xs border-collapse">
+                                    <thead class="bg-slate-50 text-slate-600 border-b">
+                                        <tr>
+                                            <th class="p-2.5 w-10 text-center">
+                                                <input type="checkbox"
+                                                       class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                                       :checked="modalAllSelected"
+                                                       @change="toggleModalSelectAll($event.target.checked)">
+                                            </th>
+                                            <th class="p-2.5">Invoice #</th>
+                                            <th class="p-2.5">Supplier</th>
+                                            <th class="p-2.5 text-right">Ordered</th>
+                                            <th class="p-2.5 text-right">Received</th>
+                                            <th class="p-2.5 text-right font-bold text-indigo-700">In Transit</th>
+                                            <th class="p-2.5">Expected Delivery</th>
                                         </tr>
-                                    </template>
-                                </tbody>
-                                <tfoot class="bg-slate-50 border-t border-slate-200 font-semibold text-slate-800">
-                                    <tr>
-                                        <td colspan="4" class="p-2.5 text-right">Total In-Transit:</td>
-                                        <td class="p-2.5 text-right font-mono font-bold text-indigo-700" x-text="totalInTransit.toFixed(2)"></td>
-                                        <td></td>
-                                    </tr>
-                                </tfoot>
-                            </table>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100">
+                                        <template x-for="inv in invoices" :key="inv.item_id">
+                                            <tr class="hover:bg-slate-50/60">
+                                                <td class="p-2.5 text-center">
+                                                    <input type="checkbox"
+                                                           class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                                           :checked="modalSelectedItemIds.includes(Number(inv.item_id))"
+                                                           @change="toggleModalItem(Number(inv.item_id), $event.target.checked)">
+                                                </td>
+                                                <td class="p-2.5 font-mono">
+                                                    <a :href="'{{ url('purchasing/invoices') }}/' + inv.invoice_id"
+                                                       target="_blank"
+                                                       class="text-indigo-600 font-semibold hover:underline flex items-center gap-1">
+                                                        <span x-text="inv.invoice_no"></span>
+                                                        <svg class="w-3 h-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                                                    </a>
+                                                </td>
+                                                <td class="p-2.5 text-slate-700 font-medium" x-text="inv.supplier_name"></td>
+                                                <td class="p-2.5 text-right font-mono" x-text="Number(inv.ordered_qty).toFixed(2)"></td>
+                                                <td class="p-2.5 text-right font-mono text-emerald-700" x-text="Number(inv.received_qty).toFixed(2)"></td>
+                                                <td class="p-2.5 text-right font-mono font-bold text-indigo-700 bg-indigo-50/30" x-text="Number(inv.in_transit_qty).toFixed(2)"></td>
+                                                <td class="p-2.5 whitespace-nowrap">
+                                                    <div class="flex items-center gap-1">
+                                                        <span :class="inv.is_overdue ? 'text-rose-600 font-semibold' : 'text-slate-800'" x-text="inv.expected_delivery_date"></span>
+                                                        <span x-show="inv.is_overdue" class="px-1 py-0.2 rounded text-[9px] font-bold bg-rose-100 text-rose-700 uppercase" x-cloak>Overdue</span>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                    <tfoot class="bg-slate-50 border-t border-slate-200 font-semibold text-slate-800">
+                                        <tr>
+                                            <td colspan="5" class="p-2.5 text-right">Total In-Transit:</td>
+                                            <td class="p-2.5 text-right font-mono font-bold text-indigo-700" x-text="totalInTransit.toFixed(2)"></td>
+                                            <td></td>
+                                        </tr>
+                                    </tfoot>
+                                </table>
+                            </div>
                         </div>
                     </template>
 
@@ -331,7 +437,7 @@
                     </template>
                 </div>
 
-                <div class="mt-5 flex justify-end">
+                <div class="mt-5 flex justify-end gap-2">
                     <button type="button" @click="closeModal()" class="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition">
                         Close
                     </button>
@@ -341,6 +447,18 @@
     </div>
 </div>
 
+@php
+    $selectableRows = collect($stockRecords->items())
+        ->filter(fn ($r) => (float) ($r->in_transit_quantity ?? 0) > 0)
+        ->map(fn ($r) => [
+            'key' => $r->product_id.':'.$r->warehouse_id,
+            'product_id' => (int) $r->product_id,
+            'warehouse_id' => (int) $r->warehouse_id,
+        ])
+        ->values()
+        ->all();
+@endphp
+
 <script>
 function stockRegisterPage() {
     return {
@@ -348,16 +466,104 @@ function stockRegisterPage() {
         loading: false,
         currentProductName: '',
         currentWarehouseName: '',
+        currentProductId: null,
+        currentWarehouseId: null,
         invoices: [],
         totalInTransit: 0,
+        selectableKeys: @js(collect($selectableRows)->pluck('key')->values()->all()),
+        selectableMap: @js(collect($selectableRows)->keyBy('key')->all()),
+        selected: {},
+        receiveConfirmOpen: false,
+        receiptDate: @js(now()->toDateString()),
+        receiving: false,
+        modalSelectedItemIds: [],
+
+        get selectedRows() {
+            return Object.values(this.selected);
+        },
+        get selectedCount() {
+            return this.selectedRows.length;
+        },
+        get allSelectableSelected() {
+            return this.selectableKeys.length > 0
+                && this.selectableKeys.every((key) => !!this.selected[key]);
+        },
+        get modalAllSelected() {
+            return this.invoices.length > 0
+                && this.invoices.every((inv) => this.modalSelectedItemIds.includes(Number(inv.item_id)));
+        },
+
+        isSelected(key) {
+            return !!this.selected[key];
+        },
+
+        toggleRow(key, productId, warehouseId, checked) {
+            if (checked) {
+                this.selected[key] = { key, product_id: productId, warehouse_id: warehouseId };
+            } else {
+                delete this.selected[key];
+            }
+            this.selected = { ...this.selected };
+            this.modalSelectedItemIds = [];
+        },
+
+        toggleSelectAll(checked) {
+            if (!checked) {
+                this.selected = {};
+                this.modalSelectedItemIds = [];
+                return;
+            }
+            const next = {};
+            this.selectableKeys.forEach((key) => {
+                const row = this.selectableMap[key];
+                if (row) next[key] = { ...row };
+            });
+            this.selected = next;
+            this.modalSelectedItemIds = [];
+        },
+
+        clearSelection() {
+            this.selected = {};
+            this.modalSelectedItemIds = [];
+        },
+
+        openReceiveConfirm() {
+            if (this.selectedCount === 0) return;
+            this.modalSelectedItemIds = [];
+            this.receiveConfirmOpen = true;
+        },
+
+        openReceiveConfirmFromModal() {
+            if (!this.currentProductId || !this.currentWarehouseId || this.modalSelectedItemIds.length === 0) return;
+            const key = `${this.currentProductId}:${this.currentWarehouseId}`;
+            this.selected = {
+                [key]: {
+                    key,
+                    product_id: this.currentProductId,
+                    warehouse_id: this.currentWarehouseId,
+                },
+            };
+            this.receiveConfirmOpen = true;
+        },
+
+        submitReceive() {
+            if (!this.receiptDate || this.selectedCount === 0) return;
+            this.receiving = true;
+            this.$nextTick(() => {
+                document.getElementById('stock-register-receive-form')?.submit();
+            });
+        },
 
         async openInTransitModal(productId, warehouseId, productName, warehouseName) {
             this.modalOpen = true;
             this.loading = true;
             this.currentProductName = productName;
             this.currentWarehouseName = warehouseName;
+            this.currentProductId = productId;
+            this.currentWarehouseId = warehouseId;
             this.invoices = [];
             this.totalInTransit = 0;
+            this.modalSelectedItemIds = [];
 
             try {
                 const url = `{{ url('inventory/stock-register') }}/${productId}/${warehouseId}/in-transit-details`;
@@ -372,6 +578,24 @@ function stockRegisterPage() {
             } finally {
                 this.loading = false;
             }
+        },
+
+        toggleModalItem(itemId, checked) {
+            if (checked) {
+                if (!this.modalSelectedItemIds.includes(itemId)) {
+                    this.modalSelectedItemIds = [...this.modalSelectedItemIds, itemId];
+                }
+            } else {
+                this.modalSelectedItemIds = this.modalSelectedItemIds.filter((id) => id !== itemId);
+            }
+        },
+
+        toggleModalSelectAll(checked) {
+            if (!checked) {
+                this.modalSelectedItemIds = [];
+                return;
+            }
+            this.modalSelectedItemIds = this.invoices.map((inv) => Number(inv.item_id));
         },
 
         closeModal() {

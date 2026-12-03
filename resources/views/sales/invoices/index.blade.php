@@ -247,7 +247,7 @@
                             @endif
                         </div>
                     </td>
-                    <td class="px-6 py-4 text-sm text-right font-medium text-slate-900">₹{{ number_format($invoice->grand_total, 2) }}</td>
+                    <td class="px-6 py-4 text-sm text-right font-medium text-slate-900">₹{{ dms_format_total($invoice->grand_total) }}</td>
                     <td class="px-6 py-4 text-right whitespace-nowrap space-x-1">
                         <x-ui.button variant="secondary" size="sm" :href="route('invoices.preview', $invoice)">Preview</x-ui.button>
                         <x-ui.button variant="secondary" size="sm" :href="route('invoices.show', $invoice)">View</x-ui.button>

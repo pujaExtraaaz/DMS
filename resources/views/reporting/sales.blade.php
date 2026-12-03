@@ -41,7 +41,7 @@
     <x-ui.stat-card label="Total Invoices" value="{{ $summary['count'] }}" accent="indigo" />
     <x-ui.stat-card label="Subtotal" value="₹{{ number_format($summary['subtotal'], 2) }}" accent="blue" />
     <x-ui.stat-card label="Tax" value="₹{{ number_format($summary['tax'], 2) }}" accent="purple" />
-    <x-ui.stat-card label="Gross Total" value="₹{{ number_format($summary['total'], 2) }}" accent="violet" />
+    <x-ui.stat-card label="Gross Total" value="₹{{ dms_format_total($summary['total']) }}" accent="violet" />
     <x-ui.stat-card label="Collected" value="₹{{ number_format($summary['collected'], 2) }}" change="{{ ($summary['percentage_collected'] ?? 0).'% collected' }}" change-type="positive" accent="emerald" />
     <x-ui.stat-card label="Outstanding" value="₹{{ number_format($summary['outstanding'], 2) }}" accent="rose" />
 </div>
@@ -79,7 +79,7 @@
                         <p class="text-xs text-slate-500">{{ $row['count'] }} invoice{{ $row['count'] != 1 ? 's' : '' }}</p>
                     </div>
                     <div class="text-right">
-                        <p class="text-sm font-semibold text-slate-900">₹{{ number_format($row['total'], 2) }}</p>
+                        <p class="text-sm font-semibold text-slate-900">₹{{ dms_format_total($row['total']) }}</p>
                         <p class="text-xs text-emerald-600">{{ round(($row['collected'] / $row['total']) * 100) }}% collected</p>
                     </div>
                 </div>
@@ -113,12 +113,12 @@
                 @php $totalItems = 0; $totalSubtotalCol = 0; $totalTaxCol = 0; $totalGrandCol = 0; $totalPaidCol = 0; $totalOutstandingCol = 0; @endphp
                 @forelse($invoices as $invoice)
                     @php
-                        $outstanding = $invoice->grand_total - $invoice->paid_amount;
+                        $outstanding = dms_round_total($invoice->grand_total) - (float) $invoice->paid_amount;
                         $itemCount = $invoice->items->count();
                         $totalItems += $itemCount;
                         $totalSubtotalCol += $invoice->subtotal;
                         $totalTaxCol += $invoice->tax_amount;
-                        $totalGrandCol += $invoice->grand_total;
+                        $totalGrandCol += dms_round_total($invoice->grand_total);
                         $totalPaidCol += $invoice->paid_amount;
                         $totalOutstandingCol += $outstanding;
                         $rowSearch = trim(($invoice->invoice_no ?? '').' '.($invoice->customer?->name ?? '').' '.($invoice->salesperson?->name ?? '').' '.($invoice->status ?? ''));
@@ -139,9 +139,9 @@
                         <td class="px-4 py-3 text-right text-slate-700">{{ $itemCount }}</td>
                         <td class="px-4 py-3 text-right text-slate-700">₹{{ number_format($invoice->subtotal, 2) }}</td>
                         <td class="px-4 py-3 text-right text-slate-700">₹{{ number_format($invoice->tax_amount, 2) }}</td>
-                        <td class="px-4 py-3 text-right font-semibold text-slate-900">₹{{ number_format($invoice->grand_total, 2) }}</td>
+                        <td class="px-4 py-3 text-right font-semibold text-slate-900">₹{{ dms_format_total($invoice->grand_total) }}</td>
                         <td class="px-4 py-3 text-right {{ $invoice->paid_amount > 0 ? 'text-emerald-600 font-semibold' : 'text-slate-700' }}">₹{{ number_format($invoice->paid_amount, 2) }}</td>
-                        <td class="px-4 py-3 text-right {{ $outstanding > 0 ? 'text-rose-600 font-semibold' : 'text-emerald-600' }}">₹{{ number_format($outstanding, 2) }}</td>
+                        <td class="px-4 py-3 text-right {{ $outstanding > 0 ? 'text-rose-600 font-semibold' : 'text-emerald-600' }}">₹{{ dms_format_total($outstanding) }}</td>
                     </tr>
                 @empty
                     <tr>
@@ -156,9 +156,9 @@
                         <td class="px-4 py-4 text-right">{{ $totalItems }}</td>
                         <td class="px-4 py-4 text-right">₹{{ number_format($totalSubtotalCol, 2) }}</td>
                         <td class="px-4 py-4 text-right">₹{{ number_format($totalTaxCol, 2) }}</td>
-                        <td class="px-4 py-4 text-right">₹{{ number_format($totalGrandCol, 2) }}</td>
-                        <td class="px-4 py-4 text-right text-emerald-600">₹{{ number_format($totalPaidCol, 2) }}</td>
-                        <td class="px-4 py-4 text-right text-rose-600">₹{{ number_format($totalOutstandingCol, 2) }}</td>
+                        <td class="px-4 py-4 text-right">₹{{ dms_format_total($totalGrandCol) }}</td>
+                        <td class="px-4 py-4 text-right text-emerald-600">₹{{ dms_format_total($totalPaidCol) }}</td>
+                        <td class="px-4 py-4 text-right text-rose-600">₹{{ dms_format_total($totalOutstandingCol) }}</td>
                     </tr>
                 @endif
             </tbody>

@@ -7,22 +7,22 @@ use Illuminate\Support\Facades\Route;
 use Tally\Http\Controllers\TallyConnectorAdminController;
 
 Route::get('/dashboard', [DashboardController::class, 'index'])
-    ->middleware(['auth', 'verified'])
+    ->middleware(['auth', 'verified', 'role_or_permission:super-admin|dashboard.view|dashboard.manage'])
     ->name('dashboard');
 
 Route::get('/group-dashboard', [\App\Http\Controllers\Reporting\GroupDashboardController::class, 'index'])
-    ->middleware(['auth', 'verified'])
+    ->middleware(['auth', 'verified', 'role_or_permission:super-admin|dashboard.view|group_dashboard.view|group_dashboard.combined.view|dashboard.manage'])
     ->name('group-dashboard');
 
 Route::get('/group-dashboard/drilldown', [\App\Http\Controllers\Reporting\GroupDashboardController::class, 'drilldown'])
-    ->middleware(['auth', 'verified'])
+    ->middleware(['auth', 'verified', 'role_or_permission:super-admin|dashboard.view|group_dashboard.view|group_dashboard.combined.view|dashboard.manage'])
     ->name('group-dashboard.drilldown');
 
 Route::get('/group-dashboard/export', [\App\Http\Controllers\Reporting\GroupDashboardController::class, 'export'])
-    ->middleware(['auth', 'verified'])
+    ->middleware(['auth', 'verified', 'role_or_permission:super-admin|group_dashboard.export|reports.export|dashboard.manage'])
     ->name('group-dashboard.export');
 
-Route::prefix('reports')->name('reports.')->middleware('role_or_permission:super-admin|reports.view|reports.create|reports.edit|reports.manage')->group(function () {
+Route::prefix('reports')->name('reports.')->middleware('role_or_permission:super-admin|reports.view|reports.create|reports.edit|reports.manage|reports.export|reports.print')->group(function () {
     Route::get('/quotations', [ReportController::class, 'quotations'])->name('quotations');
     Route::get('/sales', [ReportController::class, 'sales'])->name('sales');
     Route::get('/purchase-orders', [ReportController::class, 'purchaseOrders'])->name('purchase-orders');

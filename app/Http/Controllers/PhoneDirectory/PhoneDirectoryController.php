@@ -597,7 +597,7 @@ class PhoneDirectoryController extends Controller
             abort(401);
         }
 
-        if ($user->hasAnyRole(['super-admin', 'client-admin'])) {
+        if (\App\Support\DmsAccess::hasAdminAccess($user)) {
             return;
         }
 

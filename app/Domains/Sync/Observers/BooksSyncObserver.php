@@ -28,7 +28,7 @@ class BooksSyncObserver
 
     private function later(string $method, Model $model): void
     {
-        if (SyncGuard::isSyncing() || ! SyncRegistry::handlerClass($model)) {
+        if (SyncGuard::isSyncing() || SyncGuard::observersMuted() || ! SyncRegistry::handlerClass($model)) {
             return;
         }
 
@@ -37,7 +37,7 @@ class BooksSyncObserver
         $key = SyncRegistry::entityKey($model);
 
         DB::afterCommit(function () use ($method, $class, $id, $key, $model) {
-            if (SyncGuard::isSyncing()) {
+            if (SyncGuard::isSyncing() || SyncGuard::observersMuted()) {
                 return;
             }
 

@@ -15,6 +15,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => \Spatie\Permission\Middleware\RoleMiddleware::class,
             'permission' => \Spatie\Permission\Middleware\PermissionMiddleware::class,
             'role_or_permission' => \Spatie\Permission\Middleware\RoleOrPermissionMiddleware::class,
+            'dms.module' => \App\Http\Middleware\EnforceDmsModuleAction::class,
             'branch.scope' => \App\Http\Middleware\SetUserBranchScope::class,
             'tally.workspace' => \App\Http\Middleware\BindTallyWorkspace::class,
         ]);
@@ -24,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\SyncBooksWorkspace::class,
             \App\Http\Middleware\UppercaseNameInputs::class,
             \App\Http\Middleware\RememberListingFilters::class,
+            \App\Http\Middleware\EnforceDmsModuleAction::class,
         ]);
 
         $middleware->appendToGroup('api', [

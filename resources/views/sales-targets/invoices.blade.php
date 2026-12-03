@@ -151,7 +151,7 @@
                             {{ $inv->salesperson?->name ?? 'Unassigned' }}
                         </td>
                         <td class="px-3.5 py-3 text-right font-medium text-slate-800">
-                            ₹ {{ number_format($inv->grand_total, 2) }}
+                            ₹ {{ dms_format_total($inv->grand_total) }}
                         </td>
                         <td class="px-3.5 py-3 text-right font-medium {{ $cnTotal > 0 ? 'text-rose-600' : 'text-slate-400' }}">
                             {{ $cnTotal > 0 ? '₹ ' . number_format($cnTotal, 2) : '—' }}

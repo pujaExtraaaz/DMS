@@ -1,7 +1,7 @@
 @if($can('orders.view', 'orders.create', 'orders.edit', 'orders.book', 'orders.manage', 'create orders', 'sales.view', 'invoices.view', 'quotations.view', 'tally.view', 'tally.manage', 'warranty_status.view', 'warranty_status.search', 'warranty_status.manage'))
     @php
         $sNum = $num();
-        $sectionActive = $is('orders.*', 'quotations.*', 'invoices.*', 'region-policies.*', 'books.tally.recurring-invoices.*', 'delivery-challans.*', 'sales.warranty-status.*');
+        $sectionActive = $is('orders.*', 'quotations.*', 'proforma-invoices.*', 'invoices.*', 'region-policies.*', 'books.tally.recurring-invoices.*', 'delivery-challans.*', 'sales.warranty-status.*');
         $primaryRoute = $can('orders.view', 'orders.create', 'orders.book', 'orders.manage', 'create orders')
             ? route('orders.index')
             : ($can('quotations.view', 'quotations.create', 'sales.view') ? route('quotations.index') : route('invoices.index'));
@@ -77,6 +77,7 @@
                 <a href="{{ route('quotations.index') }}" class="{{ $itemClass }} {{ $linkClass(['quotations.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Quotations</span></a>
             @endif
             @if($can('sales.view', 'invoices.view', 'sales.create', 'invoices.create'))
+                <a href="{{ route('proforma-invoices.index') }}" class="{{ $itemClass }} {{ $linkClass(['proforma-invoices.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Proforma Invoices</span></a>
                 <a href="{{ route('invoices.index') }}" class="{{ $itemClass }} {{ $linkClass(['invoices.index', 'invoices.show', 'invoices.create']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Tax Invoices</span></a>
                 <a href="{{ route('delivery-challans.index') }}" class="{{ $itemClass }} {{ $linkClass(['delivery-challans.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Delivery Challans</span></a>
             @endif

@@ -39,7 +39,7 @@
                 <td class="px-6 py-4 text-sm">
                     <a href="{{ route('masters.customers.show', $row['customer']) }}" class="text-indigo-600 hover:underline">{{ $row['customer']->name }}</a>
                 </td>
-                <td class="px-6 py-4 text-sm text-right font-medium">₹{{ number_format($row['balance'], 2) }}</td>
+                <td class="px-6 py-4 text-sm text-right font-medium">₹{{ dms_format_total($row['balance']) }}</td>
                 <td class="px-6 py-4 text-sm text-right">
                     <a href="{{ route('reports.party-statement', ['customer_id' => $row['customer']->id, 'date_from' => $dateFrom, 'date_to' => $dateTo]) }}"
                        class="inline-flex rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">

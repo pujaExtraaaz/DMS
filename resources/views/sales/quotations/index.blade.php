@@ -100,7 +100,7 @@
                             <td class="px-3 py-2">
                                 <x-ui.badge variant="info">{{ ucfirst($item->status) }}</x-ui.badge>
                             </td>
-                            <td class="px-3 py-2 text-right font-medium text-slate-900">₹{{ number_format($item->grand_total, 2) }}</td>
+                            <td class="px-3 py-2 text-right font-medium text-slate-900">₹{{ dms_format_total($item->grand_total) }}</td>
                             <td class="px-3 py-2 text-right whitespace-nowrap space-x-1">
                                 <x-ui.button variant="secondary" size="sm" :href="route('quotations.show', $item)">View</x-ui.button>
                                 <x-ui.button variant="secondary" size="sm" :href="route('quotations.preview', $item)" target="_blank">Preview</x-ui.button>

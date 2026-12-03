@@ -289,6 +289,46 @@ class InTransitStockTrackingTest extends TestCase
         $this->assertCount(0, $detailsResponse->json('invoices'));
     }
 
+    public function test_stock_register_bulk_receive_moves_selected_in_transit_to_physical(): void
+    {
+        $invoice = $this->createPurchaseInvoice(
+            warehouse: $this->warehouseA,
+            quantity: 12.0,
+            expectedDeliveryDate: now()->addDays(2),
+            materialReceiptStatus: PurchaseInvoice::MATERIAL_IN_TRANSIT
+        );
+
+        $response = $this->actingAs($this->user)->post(route('inventory.stock-register.receive-in-transit'), [
+            'actual_material_receipt_date' => now()->toDateString(),
+            'rows' => [
+                [
+                    'product_id' => $this->product->id,
+                    'warehouse_id' => $this->warehouseA->id,
+                ],
+            ],
+        ]);
+
+        $response->assertRedirect(route('inventory.stock-register.index'));
+
+        $invoice->refresh();
+        $this->assertEquals(PurchaseInvoice::MATERIAL_RECEIVED, $invoice->material_receipt_status);
+
+        $stockLevel = StockLevel::where('product_id', $this->product->id)
+            ->where('warehouse_id', $this->warehouseA->id)
+            ->first();
+        $this->assertNotNull($stockLevel);
+        $this->assertEquals(12.0, (float) $stockLevel->quantity);
+
+        $detailsResponse = $this->actingAs($this->user)->getJson(
+            route('inventory.stock-register.in-transit-details', [
+                'product' => $this->product->id,
+                'warehouse' => $this->warehouseA->id,
+            ])
+        );
+        $detailsResponse->assertOk();
+        $this->assertEquals(0, $detailsResponse->json('total_in_transit'));
+    }
+
     public function test_partial_material_receipt_splits_stock_between_physical_and_in_transit(): void
     {
         $deliveryDate = now()->addDays(7);

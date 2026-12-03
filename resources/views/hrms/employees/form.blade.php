@@ -255,8 +255,12 @@
     </div>
 </x-ui.card>
 
-{{-- Documents / Photo / Education --}}
-<x-ui.card title="Photograph & Education Certificates">
+{{-- Documents / Photo / Identity / Education --}}
+@php
+    $existingDocs = $item->exists ? $item->documents->groupBy('document_type') : collect();
+    $latestDoc = fn (string $type) => $existingDocs->get($type)?->first();
+@endphp
+<x-ui.card title="Photograph & Identity Documents">
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">Employee Photograph</label>
@@ -270,10 +274,64 @@
                 </div>
             </div>
         </div>
-        <div class="lg:col-span-2">
+
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Aadhaar Card</label>
+            <input type="file" name="aadhaar_card" accept=".jpg,.jpeg,.png,.webp,.pdf" class="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-indigo-700">
+            @if($doc = $latestDoc('Aadhaar Card'))
+                <p class="mt-1 text-xs text-slate-500">
+                    On file —
+                    <a href="{{ route('hrms.documents.download', $doc) }}" class="font-medium text-indigo-600 hover:underline">Download</a>
+                    <span class="text-slate-400">(new upload replaces it)</span>
+                </p>
+            @else
+                <p class="mt-1 text-xs text-slate-400">JPG/PNG/PDF up to 8MB.</p>
+            @endif
+        </div>
+
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">PAN Card</label>
+            <input type="file" name="pan_card" accept=".jpg,.jpeg,.png,.webp,.pdf" class="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-indigo-700">
+            @if($doc = $latestDoc('PAN Card'))
+                <p class="mt-1 text-xs text-slate-500">
+                    On file —
+                    <a href="{{ route('hrms.documents.download', $doc) }}" class="font-medium text-indigo-600 hover:underline">Download</a>
+                    <span class="text-slate-400">(new upload replaces it)</span>
+                </p>
+            @else
+                <p class="mt-1 text-xs text-slate-400">JPG/PNG/PDF up to 8MB.</p>
+            @endif
+        </div>
+
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Driving License</label>
+            <input type="file" name="driving_license" accept=".jpg,.jpeg,.png,.webp,.pdf" class="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-indigo-700">
+            @if($doc = $latestDoc('Driving License'))
+                <p class="mt-1 text-xs text-slate-500">
+                    On file —
+                    <a href="{{ route('hrms.documents.download', $doc) }}" class="font-medium text-indigo-600 hover:underline">Download</a>
+                    <span class="text-slate-400">(new upload replaces it)</span>
+                </p>
+            @else
+                <p class="mt-1 text-xs text-slate-400">JPG/PNG/PDF up to 8MB.</p>
+            @endif
+        </div>
+
+        <div class="sm:col-span-2 lg:col-span-2">
             <label class="block text-sm font-medium text-gray-700 mb-1">Education Certificates</label>
             <input type="file" name="education_certificates[]" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" multiple class="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-indigo-700">
-            <p class="mt-1 text-xs text-slate-400">Upload one or more certificates (PDF/DOC/JPG). Stored in the secure document vault.</p>
+            <p class="mt-1 text-xs text-slate-400">Upload one or more certificates (PDF/DOC/JPG). New files are added; existing ones stay.</p>
+            @if(($educationDocs = $existingDocs->get('Education Certificate')) && $educationDocs->isNotEmpty())
+                <ul class="mt-2 space-y-1">
+                    @foreach($educationDocs as $eduDoc)
+                        <li class="text-xs text-slate-600">
+                            <a href="{{ route('hrms.documents.download', $eduDoc) }}" class="font-medium text-indigo-600 hover:underline">
+                                {{ $eduDoc->notes ?: ('Certificate #'.$eduDoc->id) }}
+                            </a>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
         </div>
     </div>
     @if($item->exists)

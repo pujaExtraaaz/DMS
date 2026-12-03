@@ -161,21 +161,44 @@
                     @enderror
                 </div>
 
-                {{-- Individual Salesman Dropdown --}}
+                {{-- Individual Salesman Dropdown (employee-linked users) --}}
                 <div x-show="ownerType === 'individual'" x-cloak>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">
-                        Select Salesman <span class="text-rose-500">*</span>
-                    </label>
+                    @php
+                        $employeeCreateUrl = route('hrms.employees.create', [
+                            'is_salesperson' => 1,
+                            'return_to' => 'sales-targets.create',
+                            'return_url' => route('sales-targets.create'),
+                        ]);
+                        $selectedSp = $selectedSalespersonId ?? old('salesperson_id', $target->salesperson_id ?? null);
+                    @endphp
+                    <div class="mb-1 flex items-center justify-between gap-2">
+                        <label class="block text-xs font-semibold text-slate-700">
+                            Select Salesman <span class="text-rose-500">*</span>
+                        </label>
+                        <a href="{{ $employeeCreateUrl }}"
+                           class="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800">
+                            + Create Employee
+                        </a>
+                    </div>
                     <select name="salesperson_id"
                             :required="ownerType === 'individual'"
                             class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
                         <option value="">Choose Salesman...</option>
                         @foreach($salespeople as $sp)
-                            <option value="{{ $sp->id }}" @selected(old('salesperson_id', $target->salesperson_id) == $sp->id)>
-                                {{ $sp->name }} ({{ $sp->email }})
+                            @php
+                                $label = $sp->employee?->name ?: $sp->name;
+                                if ($sp->employee?->employee_code) {
+                                    $label .= ' ('.$sp->employee->employee_code.')';
+                                }
+                            @endphp
+                            <option value="{{ $sp->id }}" @selected((string) $selectedSp === (string) $sp->id)>
+                                {{ $label }}
                             </option>
                         @endforeach
                     </select>
+                    <p class="mt-1 text-[11px] text-slate-500">
+                        Linked to Employees marked as Salesperson (and users with salesperson role).
+                    </p>
                 </div>
 
                 {{-- Team Dropdown --}}

@@ -84,7 +84,7 @@ class ReportController extends Controller
 
         $summary = [
             'count' => $quotations->count(),
-            'total' => (float) $quotations->sum('grand_total'),
+            'total' => dms_round_total($quotations->sum('grand_total')),
             'converted' => $quotations->whereNotNull('converted_order_id')->count(),
             'open' => $quotations->whereIn('status', ['draft', 'sent', 'accepted'])->count(),
         ];
@@ -100,11 +100,11 @@ class ReportController extends Controller
                 $q->status,
                 number_format((float) $q->subtotal, 2, '.', ''),
                 number_format((float) $q->tax_amount, 2, '.', ''),
-                number_format((float) $q->grand_total, 2, '.', ''),
+                dms_format_total($q->grand_total),
                 $q->convertedOrder?->order_no ?: ($q->converted_order_id ? '#'.$q->converted_order_id : ''),
             ])->all();
             $filename = 'quotations-'.$dateFrom.'-to-'.$dateTo.'.'.$export;
-            $meta = ['Period' => "{$dateFrom} → {$dateTo}", 'Quotations' => $summary['count'], 'Grand Total' => '₹ '.number_format($summary['total'], 2)];
+            $meta = ['Period' => "{$dateFrom} → {$dateTo}", 'Quotations' => $summary['count'], 'Grand Total' => '₹ '.dms_format_total($summary['total'])];
 
             return $export === 'csv'
                 ? ReportExporter::csv($filename, $headers, $rows)
@@ -193,7 +193,7 @@ class ReportController extends Controller
 
         $totalSubtotal = $invoices->sum('subtotal');
         $totalTax = $invoices->sum('tax_amount');
-        $totalGross = $invoices->sum('grand_total');
+        $totalGross = dms_round_total($invoices->sum('grand_total'));
         $totalCollected = $invoices->sum('paid_amount');
         $totalOutstanding = $totalGross - $totalCollected;
 
@@ -211,8 +211,8 @@ class ReportController extends Controller
         $byCustomer = $invoices->groupBy('customer_id')->map(fn ($group) => [
             'customer' => $group->first()->customer->name,
             'count' => $group->count(),
-            'total' => $group->sum('grand_total'),
-            'collected' => $group->sum('paid_amount'),
+            'total' => dms_round_total($group->sum(fn ($inv) => dms_round_total($inv->grand_total))),
+            'collected' => (float) $group->sum('paid_amount'),
         ]);
 
         $export = strtolower((string) $request->input('export'));
@@ -225,13 +225,13 @@ class ReportController extends Controller
                 $i->salesperson?->name,
                 number_format((float) $i->subtotal, 2, '.', ''),
                 number_format((float) $i->tax_amount, 2, '.', ''),
-                number_format((float) $i->grand_total, 2, '.', ''),
+                dms_format_total($i->grand_total),
                 number_format((float) $i->paid_amount, 2, '.', ''),
-                number_format(((float) $i->grand_total) - ((float) $i->paid_amount), 2, '.', ''),
+                dms_format_total(((float) $i->grand_total) - ((float) $i->paid_amount)),
                 $i->status,
             ])->all();
             $filename = 'sales-'.$dateFrom.'-to-'.$dateTo.'.'.$export;
-            $meta = ['Period' => "{$dateFrom} → {$dateTo}", 'Invoices' => $summary['count'], 'Grand Total' => '₹ '.number_format($summary['total'], 2)];
+            $meta = ['Period' => "{$dateFrom} → {$dateTo}", 'Invoices' => $summary['count'], 'Grand Total' => '₹ '.dms_format_total($summary['total'])];
 
             return $export === 'csv'
                 ? ReportExporter::csv($filename, $headers, $rows)
@@ -407,7 +407,7 @@ class ReportController extends Controller
                 ? ReportExporter::csv($filename, $headers, $rows)
                 : ReportExporter::pdf($filename, 'Payments Report', $headers, $rows, [
                     'Period' => "{$dateFrom} → {$dateTo}",
-                    'Total' => '₹ '.number_format((float) $payments->sum('amount'), 2),
+                    'Total' => '₹ '.dms_format_total($payments->sum('amount')),
                 ]);
         }
 
@@ -447,7 +447,7 @@ class ReportController extends Controller
 
             return $export === 'csv'
                 ? ReportExporter::csv($filename, $headers, $rows)
-                : ReportExporter::pdf($filename, 'Outstanding Report', $headers, $rows, ['Total' => '₹ '.number_format($balances->sum('balance'), 2)]);
+                : ReportExporter::pdf($filename, 'Outstanding Report', $headers, $rows, ['Total' => '₹ '.dms_format_total($balances->sum('balance'))]);
         }
 
         return view('reporting.outstanding', array_merge(compact('balances', 'dateFrom', 'dateTo'), [
@@ -859,7 +859,7 @@ class ReportController extends Controller
                 ? ReportExporter::csv($filename, $headers, $rows)
                 : ReportExporter::pdf($filename, 'Salesman Outstanding', $headers, $rows, [
                     'Period' => "{$dateFrom} → {$dateTo}",
-                    'Total' => '₹ '.number_format((float) $invoices->sum('outstanding'), 2),
+                    'Total' => '₹ '.dms_format_total($invoices->sum('outstanding')),
                 ]);
         }
 
@@ -1101,7 +1101,7 @@ class ReportController extends Controller
                 $row->invoice_no,
                 $row->supplier->name ?? '',
                 $row->warehouse ?? '',
-                number_format((float) $row->grand_total, 2, '.', ''),
+                dms_format_total($row->grand_total),
                 $row->status,
             ])->all();
             $filename = 'purchase-register-'.$dateFrom.'-to-'.$dateTo.'.'.$export;

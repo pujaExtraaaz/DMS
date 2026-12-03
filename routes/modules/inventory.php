@@ -15,6 +15,7 @@ Route::prefix('inventory')->name('inventory.')->middleware('role_or_permission:s
 
     Route::get('/stock-register', [\App\Http\Controllers\Inventory\StockRegisterController::class, 'index'])->name('stock-register.index');
     Route::get('/stock-register/{product}/{warehouse?}/in-transit-details', [\App\Http\Controllers\Inventory\StockRegisterController::class, 'inTransitDetails'])->name('stock-register.in-transit-details');
+    Route::post('/stock-register/receive-in-transit', [\App\Http\Controllers\Inventory\StockRegisterController::class, 'receiveInTransit'])->name('stock-register.receive-in-transit');
     Route::resource('purchases', PurchaseController::class)->only(['index', 'create', 'store', 'show']);
 
     Route::get('transfers', [StockTransferController::class, 'index'])->name('transfers.index');

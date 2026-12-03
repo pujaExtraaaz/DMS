@@ -173,8 +173,12 @@ class GstTaxCalculationService
      * Resolve round-off from form/API input.
      * Forms often default round_off to 0, which previously skipped auto nearest-rupee rounding.
      */
-    public static function resolveRoundOff(array $data, float $totalBeforeRound, string $key = 'round_off'): float
-    {
+    public static function resolveRoundOff(
+        array $data,
+        float $totalBeforeRound,
+        string $key = 'round_off',
+        bool $treatExplicitZeroAsAuto = true,
+    ): float {
         $auto = static::computeRoundOff($totalBeforeRound);
         $hasProvided = array_key_exists($key, $data)
             && $data[$key] !== null
@@ -187,7 +191,7 @@ class GstTaxCalculationService
         $provided = round((float) $data[$key], 2);
 
         // Treat explicit 0 as "use auto" whenever the total still has paise.
-        if (abs($provided) < 0.00001 && abs($auto) >= 0.005) {
+        if ($treatExplicitZeroAsAuto && abs($provided) < 0.00001 && abs($auto) >= 0.005) {
             return $auto;
         }
 

@@ -9,6 +9,23 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ExpenseClaim extends Model
 {
+    public const EXPENSE_TYPES = [
+        'employee' => 'Employee',
+        'company' => 'Company',
+    ];
+
+    public const EXPENSE_CATEGORIES = [
+        'Travel',
+        'Food',
+        'Lodging',
+        'Fuel',
+        'Client Meeting',
+        'Office Supplies',
+        'Communication',
+        'Conveyance',
+        'Other',
+    ];
+
     public const TRAVEL_MODES = [
         'Bus',
         'Train',
@@ -19,8 +36,9 @@ class ExpenseClaim extends Model
     ];
 
     protected $fillable = [
-        'employee_id', 'claim_date', 'claim_type', 'amount', 'description', 'receipt_path',
-        'is_travel_related', 'travel_date', 'travel_from_to', 'travel_mode', 'travel_purpose',
+        'employee_id', 'expense_type', 'claim_date', 'claim_type', 'amount', 'description', 'receipt_path',
+        'is_travel_related', 'travel_date', 'travel_from_to', 'distance_km', 'petrol_cost_per_km',
+        'travel_mode', 'travel_purpose',
         'status', 'approved_by', 'approved_at', 'approval_notes',
         'settlement_amount', 'settlement_reference', 'settlement_notes', 'settled_by', 'settled_at',
     ];
@@ -31,6 +49,8 @@ class ExpenseClaim extends Model
             'claim_date' => 'date',
             'travel_date' => 'date',
             'is_travel_related' => 'boolean',
+            'distance_km' => 'decimal:2',
+            'petrol_cost_per_km' => 'decimal:2',
             'amount' => 'decimal:2',
             'settlement_amount' => 'decimal:2',
             'approved_at' => 'datetime',

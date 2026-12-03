@@ -16,8 +16,20 @@ if (! function_exists('tally_super_admin')) {
     {
         $user ??= auth()->user();
 
-        return $user
-            && method_exists($user, 'hasAnyRole')
+        if (! $user) {
+            return false;
+        }
+
+        // Prefer Admin Access helper when available (super-admin or admin.access).
+        if ($user instanceof \App\Models\User && method_exists($user, 'hasAdminAccess')) {
+            return $user->hasAdminAccess();
+        }
+
+        if (class_exists(\App\Support\DmsAccess::class) && $user instanceof \App\Models\User) {
+            return \App\Support\DmsAccess::hasAdminAccess($user);
+        }
+
+        return method_exists($user, 'hasAnyRole')
             && $user->hasAnyRole(['super-admin', 'client-admin']);
     }
 }

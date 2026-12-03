@@ -7,28 +7,25 @@
         'return_url' => route('hrms.expense-claims.create'),
     ]);
     $selectedEmployee = old('employee_id', $selectedEmployeeId ?? '');
+    $expenseType = old('expense_type', 'employee');
     $travelModeOptions = collect($travelModes ?? \App\Domains\Hrms\Models\ExpenseClaim::TRAVEL_MODES)
         ->map(fn ($mode) => ['id' => $mode, 'name' => $mode])
         ->values()
         ->all();
-    $customerOptions = collect($customers ?? [])->map(fn ($c) => [
-        'id' => (string) $c->id,
-        'name' => $c->name,
-        'code' => $c->code,
-        'phone' => $c->phone,
-        'customer_type' => $c->customerType?->name ?? '',
-    ])->values()->all();
-    $customerTypeOptions = collect($customerTypes ?? [])->pluck('name')->filter()->values()->all();
-    $oldVisits = old('visits', []);
+    $categoryOptions = collect($expenseCategories ?? \App\Domains\Hrms\Models\ExpenseClaim::EXPENSE_CATEGORIES)
+        ->map(fn ($c) => ['id' => $c, 'name' => $c])
+        ->values()
+        ->all();
 @endphp
 
 @section('content')
 <div
     x-data="expenseClaimForm({
+        expenseType: @js($expenseType === 'company' ? 'company' : 'employee'),
         isTravel: {{ (string) old('is_travel_related', '0') === '1' ? 'true' : 'false' }},
-        customers: @js($customerOptions),
-        customerTypes: @js($customerTypeOptions),
-        oldVisits: @js($oldVisits)
+        amount: @js(old('amount', '')),
+        distanceKm: @js(old('distance_km', '')),
+        petrolCostPerKm: @js(old('petrol_cost_per_km', ''))
     })"
     class="space-y-4"
 >
@@ -45,7 +42,7 @@
     @endif
 
     <x-ui.card>
-        <form method="POST" action="{{ route('hrms.expense-claims.store') }}" enctype="multipart/form-data" class="space-y-4">
+        <form method="POST" action="{{ route('hrms.expense-claims.store') }}" enctype="multipart/form-data" class="space-y-5">
             @csrf
 
             @if ($errors->any())
@@ -59,19 +56,55 @@
                 </div>
             @endif
 
-            {{-- Row 1: Employee | Claim Date | Amount --}}
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
+            {{-- 1. Expense Type --}}
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">
+                    Expense Type <span class="text-red-500">*</span>
+                </label>
+                <input type="hidden" name="expense_type" :value="expenseType">
+                <div class="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+                    <button type="button"
+                            @click="expenseType = 'employee'"
+                            :class="expenseType === 'employee' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-white'"
+                            class="rounded-lg px-4 py-2 text-sm font-semibold transition">
+                        Employee
+                    </button>
+                    <button type="button"
+                            @click="expenseType = 'company'"
+                            :class="expenseType === 'company' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-white'"
+                            class="rounded-lg px-4 py-2 text-sm font-semibold transition">
+                        Company
+                    </button>
+                </div>
+                <p class="mt-1.5 text-xs text-slate-500" x-text="expenseType === 'company'
+                    ? 'Company-borne expense — no employee linkage required.'
+                    : 'Employee expense claim for reimbursement.'"></p>
+                @error('expense_type')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+            </div>
+
+            {{--
+              Employee: Employee | Claim Date | Amount  (+ category full-width)
+              Company: Claim Date | Amount | Expense Category (one row)
+              When travel: Amount moves into travel block
+            --}}
+            <div class="grid grid-cols-1 gap-4"
+                 :class="isTravel
+                    ? (expenseType === 'company' ? 'md:grid-cols-2' : 'md:grid-cols-2')
+                    : 'md:grid-cols-3'">
+
+                <div x-show="expenseType === 'employee'" x-cloak>
                     <div class="mb-1 flex items-center justify-between gap-2">
                         <label for="employee_id" class="block text-sm font-medium text-gray-700">
                             Employee <span class="text-red-500">*</span>
                         </label>
                         <a href="{{ $employeeCreateUrl }}"
                            class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">
-                            + Create Employee
+                            + Create
                         </a>
                     </div>
-                    <select id="employee_id" name="employee_id" required
+                    <select id="employee_id" name="employee_id"
+                            x-bind:required="expenseType === 'employee'"
+                            x-bind:disabled="expenseType !== 'employee'"
                             class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
                         <option value="">Select Employee</option>
                         @foreach($employees as $e)
@@ -83,34 +116,79 @@
                     @error('employee_id')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
-                <x-ui.input name="claim_date" label="Claim Date" type="date" :value="old('claim_date', now()->toDateString())" required />
-                <x-ui.input name="amount" label="Amount (₹)" type="number" step="0.01" :value="old('amount')" required placeholder="0.00" />
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">
+                        Claim Date <span class="text-red-500">*</span>
+                    </label>
+                    <input type="date" name="claim_date" required
+                           value="{{ old('claim_date', now()->toDateString()) }}"
+                           class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
+                    @error('claim_date')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                </div>
+
+                <div x-show="!isTravel" x-cloak>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">
+                        Amount (₹) <span class="text-red-500">*</span>
+                    </label>
+                    <input type="number" step="0.01" min="0.01"
+                           x-model="amount"
+                           x-bind:name="!isTravel ? 'amount' : null"
+                           x-bind:required="!isTravel"
+                           x-bind:disabled="isTravel"
+                           placeholder="0.00"
+                           class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
+                    @error('amount')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                </div>
+
+                {{-- Company: free-text category in the same row --}}
+                <template x-if="expenseType === 'company'">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">
+                            Expense Category <span class="text-red-500">*</span>
+                        </label>
+                        <input type="text"
+                               name="claim_type"
+                               required
+                               value="{{ old('claim_type') }}"
+                               maxlength="80"
+                               placeholder="Type expense category"
+                               class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
+                        @error('claim_type')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                    </div>
+                </template>
+
+                {{-- Employee: category list on its own full-width row --}}
+                <template x-if="expenseType === 'employee'">
+                    <div class="md:col-span-full">
+                        <x-ui.searchable-select
+                            name="claim_type"
+                            label="Expense Category"
+                            :options="$categoryOptions"
+                            :value="old('claim_type')"
+                            placeholder="Select expense category"
+                            search-placeholder="Search Travel, Food, Fuel..."
+                            :required="true"
+                        />
+                        @error('claim_type')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                    </div>
+                </template>
             </div>
 
-            {{-- Row 2: Expense Category --}}
-            <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">Expense Type / Category *</label>
-                <input type="text" name="claim_type" value="{{ old('claim_type') }}" required
-                       placeholder="E.G. Travel, Food, Lodging, Client Meeting, Fuel"
-                       class="block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                @error('claim_type')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
-            </div>
-
-            {{-- Row 3: Travel Related toggle --}}
-            <div class="rounded-lg border border-slate-200 bg-slate-50/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            {{-- Travel Related --}}
+            <div class="rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <p class="text-sm font-medium text-slate-800">Travel Related</p>
-                    <p class="text-xs text-slate-500 mt-0.5">Turn on if this claim is for travel expenses.</p>
+                    <p class="text-xs text-slate-500 mt-0.5">Turn on if this claim includes travel.</p>
                 </div>
                 <div class="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
                     <button type="button"
-                            @click="isTravel = true; ensureVisit()"
+                            @click="setTravel(true)"
                             :class="isTravel ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-50'"
                             class="rounded-md px-3 py-1.5 text-xs font-semibold transition">
                         Yes
                     </button>
                     <button type="button"
-                            @click="isTravel = false"
+                            @click="setTravel(false)"
                             :class="!isTravel ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-50'"
                             class="rounded-md px-3 py-1.5 text-xs font-semibold transition">
                         No
@@ -119,207 +197,118 @@
                 <input type="hidden" name="is_travel_related" :value="isTravel ? 1 : 0">
             </div>
 
-            {{-- Row 4: Date of Travel | From–To --}}
-            <div x-show="isTravel" x-cloak class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <x-ui.input name="travel_date" label="Date of Travel" type="date"
-                            :value="old('travel_date')"
-                            x-bind:required="isTravel" />
-
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">
-                        From – To <span class="text-red-500">*</span>
-                    </label>
-                    <input type="text" name="travel_from_to" value="{{ old('travel_from_to') }}"
-                           placeholder="E.G. Delhi To Mumbai"
-                           x-bind:required="isTravel"
-                           class="block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                    @error('travel_from_to')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
-                </div>
-            </div>
-
-            {{-- Row 5: Travel Mode | Purpose | Attachment --}}
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div x-show="isTravel" x-cloak>
-                    <x-ui.searchable-select
-                        name="travel_mode"
-                        label="Travel Mode"
-                        :options="$travelModeOptions"
-                        :value="old('travel_mode')"
-                        placeholder="Select travel mode"
-                        search-placeholder="Search Bus, Train, Air..."
-                        :required="false"
-                    />
-                    @error('travel_mode')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
-                </div>
-
-                <div x-show="isTravel" x-cloak>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">
-                        Purpose <span class="text-red-500">*</span>
-                    </label>
-                    <input type="text" name="travel_purpose" value="{{ old('travel_purpose') }}"
-                           placeholder="E.G. Client Visit, Site Inspection"
-                           x-bind:required="isTravel"
-                           maxlength="500"
-                           class="block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                    @error('travel_purpose')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
-                </div>
-
-                <div :class="isTravel ? '' : 'md:col-span-3'">
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Attach Receipt / Bill</label>
-                    <input type="file" name="receipt_file" accept=".pdf,.jpg,.jpeg,.png"
-                           class="block w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100">
-                    <p class="mt-1 text-[11px] text-slate-500">PDF, JPG, PNG up to 10MB</p>
-                </div>
-            </div>
-
-            {{-- Customer visits (optional, multiple) --}}
-            <div x-show="isTravel" x-cloak class="space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/30 p-4">
-                <div class="flex flex-wrap items-center justify-between gap-2">
+            <div x-show="isTravel" x-cloak class="space-y-4 rounded-xl border border-indigo-100 bg-indigo-50/20 p-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <x-ui.input name="travel_date" label="Date of Travel" type="date"
+                                :value="old('travel_date')"
+                                x-bind:required="isTravel" />
                     <div>
-                        <h3 class="text-sm font-semibold text-slate-800">Customer Visits <span class="font-normal text-slate-500">(optional)</span></h3>
-                        <p class="text-xs text-slate-500 mt-0.5">Add one or more outlets visited on this travel (e.g. Gadget Store, AV World).</p>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">
+                            From – To <span class="text-red-500">*</span>
+                        </label>
+                        <input type="text" name="travel_from_to" value="{{ old('travel_from_to') }}"
+                               placeholder="E.G. Delhi To Mumbai"
+                               x-bind:required="isTravel"
+                               class="block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                        @error('travel_from_to')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
                     </div>
-                    <button type="button" @click="addVisit()"
-                            class="inline-flex items-center rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 border border-indigo-100">
-                        + Add Visit
-                    </button>
                 </div>
 
-                <template x-for="(visit, index) in visits" :key="visit._key">
-                    <div class="rounded-lg border border-slate-200 bg-white p-4 space-y-3 shadow-sm">
-                        <div class="flex items-center justify-between gap-2">
-                            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                                Visit <span x-text="index + 1"></span>
-                            </p>
-                            <button type="button" @click="removeVisit(index)"
-                                    class="text-xs font-semibold text-rose-600 hover:text-rose-800"
-                                    x-show="visits.length > 1">
-                                Remove
-                            </button>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">
+                            Distance Travelled <span class="text-red-500">*</span>
+                        </label>
+                        <div class="relative">
+                            <input type="number" name="distance_km" step="0.01" min="0.01"
+                                   x-model="distanceKm"
+                                   @input="recalcAmount()"
+                                   x-bind:required="isTravel"
+                                   x-bind:disabled="!isTravel"
+                                   placeholder="e.g. 2"
+                                   class="block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500 pr-12">
+                            <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs font-medium text-slate-400">km</span>
                         </div>
-
-                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                            {{-- Outlet / Customer searchable --}}
-                            <div class="relative lg:col-span-1">
-                                <label class="block text-sm font-medium text-gray-700 mb-1">Outlet / Customer Name</label>
-                                <input type="hidden" :name="`visits[${index}][customer_id]`" :value="visit.customer_id">
-                                <input type="text"
-                                       :name="`visits[${index}][outlet_name]`"
-                                       x-model="visit.outlet_name"
-                                       @focus="visit.open = true"
-                                       @input="visit.open = true; visit.customer_id = ''"
-                                       @click.outside="visit.open = false"
-                                       placeholder="Search or type outlet name..."
-                                       class="block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                                <div x-show="visit.open && filteredCustomers(visit).length"
-                                     class="absolute z-40 mt-1 max-h-48 w-full overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg">
-                                    <template x-for="c in filteredCustomers(visit)" :key="c.id">
-                                        <button type="button"
-                                                class="block w-full px-3 py-2 text-left text-xs hover:bg-indigo-50"
-                                                @click="selectCustomer(visit, c)">
-                                            <span class="font-medium text-slate-800" x-text="c.name"></span>
-                                            <span class="block text-[10px] text-slate-400" x-text="(c.code || '') + (c.customer_type ? ' · ' + c.customer_type : '')"></span>
-                                        </button>
-                                    </template>
-                                </div>
-                            </div>
-
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">Customer Type</label>
-                                <input type="text" list="expense-customer-types"
-                                       :name="`visits[${index}][customer_type]`"
-                                       x-model="visit.customer_type"
-                                       placeholder="Dealer, Retailer..."
-                                       class="block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                            </div>
-
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">Contact Person</label>
-                                <input type="text"
-                                       :name="`visits[${index}][contact_person]`"
-                                       x-model="visit.contact_person"
-                                       placeholder="Contact name"
-                                       class="block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                            </div>
-
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">Mobile Number</label>
-                                <input type="text"
-                                       :name="`visits[${index}][mobile]`"
-                                       x-model="visit.mobile"
-                                       placeholder="10-digit mobile"
-                                       class="block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                            </div>
-
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">Visit In-Time</label>
-                                <input type="time"
-                                       :name="`visits[${index}][visit_in_time]`"
-                                       x-model="visit.visit_in_time"
-                                       class="block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                            </div>
-
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">Visit Out-Time</label>
-                                <input type="time"
-                                       :name="`visits[${index}][visit_out_time]`"
-                                       x-model="visit.visit_out_time"
-                                       class="block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                            </div>
-
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">Visit Purpose</label>
-                                <input type="text"
-                                       :name="`visits[${index}][visit_purpose]`"
-                                       x-model="visit.visit_purpose"
-                                       placeholder="Demo, collection, follow-up..."
-                                       class="block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                            </div>
-
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">Remarks</label>
-                                <input type="text"
-                                       :name="`visits[${index}][remarks]`"
-                                       x-model="visit.remarks"
-                                       placeholder="Optional notes"
-                                       class="block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                            </div>
-
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">Next Follow-up Date</label>
-                                <input type="date"
-                                       :name="`visits[${index}][next_follow_up_date]`"
-                                       x-model="visit.next_follow_up_date"
-                                       class="block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                            </div>
-
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">Visit Photo <span class="text-slate-400 font-normal">(optional)</span></label>
-                                <input type="file"
-                                       :name="`visits[${index}][photo]`"
-                                       accept=".jpg,.jpeg,.png,.webp"
-                                       class="block w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200">
-                            </div>
-                        </div>
+                        @error('distance_km')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
                     </div>
-                </template>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">
+                            Petrol Cost / km <span class="text-red-500">*</span>
+                        </label>
+                        <div class="relative">
+                            <input type="number" name="petrol_cost_per_km" step="0.01" min="0.01"
+                                   x-model="petrolCostPerKm"
+                                   @input="recalcAmount()"
+                                   x-bind:required="isTravel"
+                                   x-bind:disabled="!isTravel"
+                                   placeholder="e.g. 3"
+                                   class="block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500 pr-14">
+                            <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs font-medium text-slate-400">₹/km</span>
+                        </div>
+                        @error('petrol_cost_per_km')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">
+                            Amount (₹) <span class="text-red-500">*</span>
+                        </label>
+                        <input type="number" step="0.01" min="0.01"
+                               x-model="amount"
+                               x-bind:name="isTravel ? 'amount' : null"
+                               x-bind:required="isTravel"
+                               x-bind:disabled="!isTravel"
+                               readonly
+                               class="block w-full rounded-md border-gray-300 bg-slate-50 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                        <p class="mt-1 text-xs text-slate-500">Auto: Distance × Petrol cost / km</p>
+                        @error('amount')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <x-ui.searchable-select
+                            name="travel_mode"
+                            label="Travel Mode"
+                            :options="$travelModeOptions"
+                            :value="old('travel_mode')"
+                            placeholder="Select travel mode"
+                            search-placeholder="Search Bus, Train, Air..."
+                            :required="false"
+                        />
+                        @error('travel_mode')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">
+                            Purpose <span class="text-red-500">*</span>
+                        </label>
+                        <input type="text" name="travel_purpose" value="{{ old('travel_purpose') }}"
+                               placeholder="E.G. Client Visit, Site Inspection"
+                               x-bind:required="isTravel"
+                               maxlength="500"
+                               class="block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                        @error('travel_purpose')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                    </div>
+                </div>
             </div>
 
-            <datalist id="expense-customer-types">
-                @foreach($customerTypeOptions as $typeName)
-                    <option value="{{ $typeName }}"></option>
-                @endforeach
-            </datalist>
+            {{-- Attach Bill --}}
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Attach Bill</label>
+                <input type="file" name="receipt_file" accept=".pdf,.jpg,.jpeg,.png"
+                       class="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100">
+                <p class="mt-1 text-xs text-slate-500">PDF, JPG, PNG up to 10MB</p>
+                @error('receipt_file')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+            </div>
 
             {{-- Description --}}
             <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">Description / Purpose</label>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Description</label>
                 <textarea name="description" rows="3"
                           class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500"
-                          placeholder="Details Of The Incurred Expense...">{{ old('description') }}</textarea>
+                          placeholder="Details of the incurred expense...">{{ old('description') }}</textarea>
+                @error('description')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
             </div>
 
-            <div class="flex items-center gap-3 pt-2">
+            <div class="flex items-center gap-3 pt-1">
                 <x-ui.button type="submit" variant="primary">Submit Expense Claim</x-ui.button>
                 <x-ui.button variant="secondary" :href="route('hrms.expense-claims.index')">Cancel</x-ui.button>
             </div>
@@ -330,70 +319,29 @@
 
 @push('scripts')
 <script>
-function expenseClaimForm({ isTravel, customers, customerTypes, oldVisits }) {
-    const blankVisit = () => ({
-        _key: 'v_' + Math.random().toString(36).slice(2, 9),
-        customer_id: '',
-        outlet_name: '',
-        customer_type: '',
-        contact_person: '',
-        mobile: '',
-        visit_in_time: '',
-        visit_out_time: '',
-        visit_purpose: '',
-        remarks: '',
-        next_follow_up_date: '',
-        open: false,
-    });
-
-    const mappedOld = (Array.isArray(oldVisits) ? oldVisits : []).map((v) => ({
-        ...blankVisit(),
-        customer_id: v.customer_id ? String(v.customer_id) : '',
-        outlet_name: v.outlet_name || '',
-        customer_type: v.customer_type || '',
-        contact_person: v.contact_person || '',
-        mobile: v.mobile || '',
-        visit_in_time: v.visit_in_time || '',
-        visit_out_time: v.visit_out_time || '',
-        visit_purpose: v.visit_purpose || '',
-        remarks: v.remarks || '',
-        next_follow_up_date: v.next_follow_up_date || '',
-    }));
-
+function expenseClaimForm({ expenseType, isTravel, amount, distanceKm, petrolCostPerKm }) {
     return {
+        expenseType: expenseType === 'company' ? 'company' : 'employee',
         isTravel: !!isTravel,
-        customers: customers || [],
-        customerTypes: customerTypes || [],
-        visits: mappedOld.length ? mappedOld : [blankVisit()],
+        amount: amount === null || amount === undefined ? '' : String(amount),
+        distanceKm: distanceKm === null || distanceKm === undefined ? '' : String(distanceKm),
+        petrolCostPerKm: petrolCostPerKm === null || petrolCostPerKm === undefined ? '' : String(petrolCostPerKm),
 
-        ensureVisit() {
-            if (!this.visits.length) this.visits = [blankVisit()];
+        setTravel(on) {
+            this.isTravel = !!on;
+            if (this.isTravel) {
+                this.recalcAmount();
+            }
         },
-        addVisit() {
-            this.visits.push(blankVisit());
-        },
-        removeVisit(index) {
-            if (this.visits.length <= 1) {
-                this.visits = [blankVisit()];
+
+        recalcAmount() {
+            const distance = parseFloat(this.distanceKm);
+            const rate = parseFloat(this.petrolCostPerKm);
+            if (!Number.isFinite(distance) || !Number.isFinite(rate) || distance <= 0 || rate <= 0) {
+                this.amount = '';
                 return;
             }
-            this.visits.splice(index, 1);
-        },
-        filteredCustomers(visit) {
-            const q = (visit.outlet_name || '').toLowerCase().trim();
-            const list = this.customers || [];
-            if (!q) return list.slice(0, 40);
-            return list.filter((c) => {
-                return (c.name && c.name.toLowerCase().includes(q))
-                    || (c.code && String(c.code).toLowerCase().includes(q));
-            }).slice(0, 40);
-        },
-        selectCustomer(visit, customer) {
-            visit.customer_id = String(customer.id);
-            visit.outlet_name = customer.name || '';
-            visit.customer_type = customer.customer_type || visit.customer_type || '';
-            if (!visit.mobile && customer.phone) visit.mobile = customer.phone;
-            visit.open = false;
+            this.amount = (Math.round(distance * rate * 100) / 100).toFixed(2);
         },
     };
 }

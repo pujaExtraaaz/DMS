@@ -34,7 +34,7 @@
     <x-ui.card><p class="text-xs text-slate-500">PO Date</p><p class="font-medium">{{ $order->po_date?->format('d M Y') ?? '—' }}</p></x-ui.card>
     <x-ui.card><p class="text-xs text-slate-500">Due Date</p><p class="font-medium">{{ $order->due_date?->format('d M Y') ?? '—' }} @if($order->credit_days) <span class="text-xs text-slate-400">({{ $order->credit_days }} days)</span> @endif</p></x-ui.card>
     <x-ui.card><p class="text-xs text-slate-500">Warehouse</p><p class="font-medium">{{ $order->warehouse?->name ?? '—' }}</p></x-ui.card>
-    <x-ui.card><p class="text-xs text-slate-500">Grand Total</p><p class="font-medium">₹{{ number_format($order->grand_total, 2) }}</p></x-ui.card>
+    <x-ui.card><p class="text-xs text-slate-500">Grand Total</p><p class="font-medium">₹{{ dms_format_total($order->grand_total) }}</p></x-ui.card>
 </div>
 <x-ui.card class="mb-4">
     <h4 class="text-xs font-bold tracking-wider text-slate-500 mb-2">Addresses</h4>
@@ -145,7 +145,7 @@
             @endif
             <div class="pt-2 border-t border-slate-200 flex justify-between text-base font-bold text-slate-900">
                 <span>Grand Total:</span>
-                <span class="font-mono text-indigo-600">₹{{ number_format($order->grand_total, 2) }}</span>
+                <span class="font-mono text-indigo-600">₹{{ dms_format_total($order->grand_total) }}</span>
             </div>
         </div>
     </x-ui.card>
