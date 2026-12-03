@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Purchasing;
 
+use App\Domains\Master\Models\Customer;
+use App\Domains\Organization\Models\Company;
 use App\Domains\Purchasing\Models\FreightBill;
 use App\Domains\Purchasing\Models\FreightBillAllocation;
 use App\Domains\Purchasing\Models\PurchaseInvoice;
@@ -10,10 +12,13 @@ use App\Support\DocumentNumberService;
 use App\Support\DocumentExporter;
 use App\Support\ReportExporter;
 use App\Support\Traits\SortableAndSearchable;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -26,18 +31,42 @@ class FreightBillController extends Controller
 
     public function index(Request $request): View|Response|StreamedResponse
     {
-        $query = FreightBill::query()
-            ->with('creator')
-            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
-            ->when($request->filled('date_from'), fn ($q) => $q->whereDate('bill_date', '>=', $request->date_from))
-            ->when($request->filled('date_to'), fn ($q) => $q->whereDate('bill_date', '<=', $request->date_to));
+        $companyId = $this->resolveCompanyId($request);
 
-        $this->applySearch($query, $request->input('search'), ['freight_no', 'transporter_name', 'vehicle_no', 'lr_no']);
+        $query = FreightBill::query()
+            ->with(['creator', 'party'])
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
+            ->when($request->filled('party_id'), fn ($q) => $q->where('party_id', $request->integer('party_id')))
+            ->when($request->filled('date_from'), fn ($q) => $q->whereDate('bill_date', '>=', $request->date_from))
+            ->when($request->filled('date_to'), fn ($q) => $q->whereDate('bill_date', '<=', $request->date_to))
+            ->when($request->filled('purchase_date_from'), fn ($q) => $q->whereDate('purchase_date', '>=', $request->purchase_date_from))
+            ->when($request->filled('purchase_date_to'), fn ($q) => $q->whereDate('purchase_date', '<=', $request->purchase_date_to));
+
+        $this->applySearch(
+            $query,
+            $request->input('search'),
+            ['freight_no', 'transporter_name', 'vehicle_no', 'lr_no'],
+            ['party' => ['name', 'code']]
+        );
 
         $sortData = $this->applySorting(
             $query,
             $request,
-            ['freight_no', 'bill_date', 'transporter_name', 'status', 'total_amount', 'created_at'],
+            [
+                'freight_no' => 'freight_no',
+                'bill_date' => 'bill_date',
+                'purchase_date' => 'purchase_date',
+                'party_name' => fn ($q, $dir) => $q->orderBy(
+                    Customer::select('name')->whereColumn('customers.id', 'freight_bills.party_id')->limit(1),
+                    $dir
+                ),
+                'transporter_name' => 'transporter_name',
+                'vehicle_no' => 'vehicle_no',
+                'status' => 'status',
+                'amount' => 'amount',
+                'total_amount' => 'total_amount',
+                'created_at' => 'created_at',
+            ],
             defaultSort: 'bill_date',
             defaultDirection: 'desc'
         );
@@ -50,6 +79,7 @@ class FreightBillController extends Controller
 
         return view('purchasing.freight-bills.index', [
             'items' => $items,
+            'parties' => $this->eligiblePartiesQuery($companyId)->get(['id', 'name', 'code']),
             'search' => $request->string('search'),
             'status' => $request->string('status'),
             'sort' => $sortData['sort'],
@@ -57,17 +87,24 @@ class FreightBillController extends Controller
         ]);
     }
 
-    public function create(): View
+    public function create(Request $request): View
     {
+        $companyId = $this->resolveCompanyId($request);
+
         return view('purchasing.freight-bills.create', [
-            'invoices' => PurchaseInvoice::with('supplier')->where('status', 'posted')->latest()->limit(100)->get(),
+            'parties' => $this->eligiblePartiesQuery($companyId)->get(['id', 'name', 'code']),
+            'invoices' => $this->eligibleInvoicesQuery($companyId, ['posted'])->get(),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
+        $companyId = $this->resolveCompanyId($request);
+
         $validated = $request->validate([
             'bill_date' => 'required|date',
+            'party_id' => 'required_without:purchase_invoice_id|nullable|integer|exists:customers,id',
+            'purchase_date' => 'required_without:purchase_invoice_id|nullable|date',
             'transporter_name' => 'nullable|string|max:255',
             'vehicle_no' => 'nullable|string|max:40',
             'lr_no' => 'nullable|string|max:60',
@@ -75,16 +112,20 @@ class FreightBillController extends Controller
             'tax_amount' => 'nullable|numeric|min:0',
             'allocation_basis' => 'required|in:qty,value,weight,volume,equal,manual',
             'notes' => 'nullable|string',
-            'purchase_invoice_id' => 'nullable|exists:purchase_invoices,id',
+            'purchase_invoice_id' => 'nullable|integer|exists:purchase_invoices,id',
         ]);
 
-        $bill = DB::transaction(function () use ($validated, $request) {
+        [$partyId, $purchaseDate, $invoice] = $this->resolvePartyAndPurchaseDate($validated, $companyId);
+
+        $bill = DB::transaction(function () use ($validated, $request, $partyId, $purchaseDate, $invoice) {
             $tax = (float) ($validated['tax_amount'] ?? 0);
             $amount = (float) $validated['amount'];
 
             $bill = FreightBill::create([
                 'freight_no' => $this->documentNumberService->nextDocument('FRT'),
                 'bill_date' => $validated['bill_date'],
+                'party_id' => $partyId,
+                'purchase_date' => $purchaseDate,
                 'transporter_name' => $validated['transporter_name'] ?? null,
                 'vehicle_no' => $validated['vehicle_no'] ?? null,
                 'lr_no' => $validated['lr_no'] ?? null,
@@ -97,8 +138,7 @@ class FreightBillController extends Controller
                 'created_by' => $request->user()->id,
             ]);
 
-            if (! empty($validated['purchase_invoice_id'])) {
-                $invoice = PurchaseInvoice::findOrFail($validated['purchase_invoice_id']);
+            if ($invoice) {
                 FreightBillAllocation::create([
                     'freight_bill_id' => $bill->id,
                     'allocatable_type' => $invoice->getMorphClass(),
@@ -115,14 +155,14 @@ class FreightBillController extends Controller
 
     public function show(FreightBill $freightBill): View
     {
-        $freightBill->load(['allocations', 'creator', 'landedCosts']);
+        $freightBill->load(['party', 'allocations.allocatable', 'creator', 'landedCosts']);
 
         return view('purchasing.freight-bills.show', compact('freightBill'));
     }
 
-    public function edit(FreightBill $freightBill): View|RedirectResponse
+    public function edit(Request $request, FreightBill $freightBill): View|RedirectResponse
     {
-        $freightBill->load(['allocations', 'landedCosts']);
+        $freightBill->load(['party', 'allocations', 'landedCosts']);
 
         // Check if already allocated to landed costs
         if ($freightBill->status === 'allocated' || $freightBill->landedCosts()->exists()) {
@@ -130,12 +170,20 @@ class FreightBillController extends Controller
                 ->with('error', "Cannot edit freight bill '{$freightBill->freight_no}' because it has already been allocated to landed cost records. Reversing the landed cost allocation is required before modifying this bill.");
         }
 
+        $companyId = $this->resolveCompanyId($request);
+        $parties = $this->eligiblePartiesQuery($companyId)->get(['id', 'name', 'code']);
+
+        if ($freightBill->party && ! $parties->contains('id', $freightBill->party_id)) {
+            $parties->push($freightBill->party);
+        }
+
         $linkedInvoiceId = $freightBill->allocations->first()?->allocatable_id;
 
         return view('purchasing.freight-bills.edit', [
             'freightBill' => $freightBill,
             'linkedInvoiceId' => $linkedInvoiceId,
-            'invoices' => PurchaseInvoice::with('supplier')->whereIn('status', ['posted', 'draft'])->latest()->limit(100)->get(),
+            'parties' => $parties,
+            'invoices' => $this->eligibleInvoicesQuery($companyId, ['posted', 'draft'])->get(),
         ]);
     }
 
@@ -158,9 +206,13 @@ class FreightBillController extends Controller
                 ->with('error', "Cannot edit freight bill '{$freightBill->freight_no}' because it has already been allocated to landed costs.");
         }
 
+        $companyId = $this->resolveCompanyId($request);
+
         $validated = $request->validate([
             'freight_no' => 'required|string|max:40|unique:freight_bills,freight_no,' . $freightBill->id,
             'bill_date' => 'required|date',
+            'party_id' => 'required_without:purchase_invoice_id|nullable|integer|exists:customers,id',
+            'purchase_date' => 'required_without:purchase_invoice_id|nullable|date',
             'transporter_name' => 'nullable|string|max:255',
             'vehicle_no' => 'nullable|string|max:40',
             'lr_no' => 'nullable|string|max:60',
@@ -169,10 +221,12 @@ class FreightBillController extends Controller
             'allocation_basis' => 'required|in:qty,value,weight,volume,equal,manual',
             'status' => 'required|in:draft,posted',
             'notes' => 'nullable|string',
-            'purchase_invoice_id' => 'nullable|exists:purchase_invoices,id',
+            'purchase_invoice_id' => 'nullable|integer|exists:purchase_invoices,id',
         ]);
 
-        DB::transaction(function () use ($validated, $freightBill) {
+        [$partyId, $purchaseDate, $invoice] = $this->resolvePartyAndPurchaseDate($validated, $companyId);
+
+        DB::transaction(function () use ($validated, $freightBill, $partyId, $purchaseDate, $invoice) {
             $amount = (float) $validated['amount'];
             $tax = (float) ($validated['tax_amount'] ?? 0);
             $total = $amount + $tax;
@@ -180,6 +234,8 @@ class FreightBillController extends Controller
             $freightBill->update([
                 'freight_no' => $validated['freight_no'],
                 'bill_date' => $validated['bill_date'],
+                'party_id' => $partyId,
+                'purchase_date' => $purchaseDate,
                 'transporter_name' => $validated['transporter_name'] ?? null,
                 'vehicle_no' => $validated['vehicle_no'] ?? null,
                 'lr_no' => $validated['lr_no'] ?? null,
@@ -191,8 +247,7 @@ class FreightBillController extends Controller
                 'notes' => $validated['notes'] ?? null,
             ]);
 
-            if (! empty($validated['purchase_invoice_id'])) {
-                $invoice = PurchaseInvoice::findOrFail($validated['purchase_invoice_id']);
+            if ($invoice) {
                 $allocation = $freightBill->allocations()->first();
 
                 if ($allocation) {
@@ -298,11 +353,11 @@ class FreightBillController extends Controller
         }
 
         $records = (clone $query)
-            ->with(['creator', 'allocations.allocatable'])
+            ->with(['creator', 'party', 'allocations.allocatable'])
             ->get();
 
         $headers = [
-            'Freight No', 'Bill Date', 'Transporter Name', 'Vehicle No', 'LR No',
+            'Freight No', 'Bill Date', 'Party Name', 'Purchase Date', 'Transporter Name', 'Vehicle No', 'LR No',
             'Amount (₹)', 'Tax Amount (₹)', 'Total Amount (₹)', 'Allocation Basis',
             'Status', 'Notes', 'Created At'
         ];
@@ -311,6 +366,8 @@ class FreightBillController extends Controller
             return [
                 'Freight No' => $fb->freight_no,
                 'Bill Date' => optional($fb->bill_date)->format('Y-m-d'),
+                'Party Name' => $fb->party?->name ?? '',
+                'Purchase Date' => optional($fb->purchase_date)->format('Y-m-d'),
                 'Transporter Name' => $fb->transporter_name ?? '',
                 'Vehicle No' => $fb->vehicle_no ?? '',
                 'LR No' => $fb->lr_no ?? '',
@@ -326,7 +383,7 @@ class FreightBillController extends Controller
 
         if ($format === 'xlsx') {
             $allocHeaders = [
-                'Freight No', 'Bill Date', 'Transporter', 'Document Type', 'Document No', 'Allocated Amount (₹)'
+                'Freight No', 'Bill Date', 'Party Name', 'Purchase Date', 'Transporter', 'Document Type', 'Document No', 'Allocated Amount (₹)'
             ];
 
             $allocRows = [];
@@ -336,6 +393,8 @@ class FreightBillController extends Controller
                     $allocRows[] = [
                         'Freight No' => $fb->freight_no,
                         'Bill Date' => optional($fb->bill_date)->format('Y-m-d'),
+                        'Party Name' => $fb->party?->name ?? '',
+                        'Purchase Date' => optional($fb->purchase_date)->format('Y-m-d'),
                         'Transporter' => $fb->transporter_name ?? '',
                         'Document Type' => class_basename((string) $alloc->allocatable_type),
                         'Document No' => $docNo,
@@ -357,9 +416,85 @@ class FreightBillController extends Controller
         }
 
         if ($format === 'csv') {
-            return ReportExporter::csv($billRows, $headers, 'freight-bills-' . now()->format('Y-m-d') . '.csv');
+            return ReportExporter::csv('freight-bills-' . now()->format('Y-m-d') . '.csv', $headers, $billRows);
         }
 
-        return ReportExporter::pdf($billRows, array_combine($headers, $headers), 'Freight Bills Report', 'freight-bills-' . now()->format('Y-m-d') . '.pdf');
+        return ReportExporter::pdf('freight-bills-' . now()->format('Y-m-d') . '.pdf', 'Freight Bills Report', $headers, $billRows);
+    }
+
+    protected function resolveCompanyId(Request $request): ?int
+    {
+        return $request->user()?->company_id ?? Company::defaultCompanyId();
+    }
+
+    protected function eligiblePartiesQuery(?int $companyId): Builder
+    {
+        return Customer::query()
+            ->where('is_active', true)
+            ->when($companyId, fn ($q) => $q->where(fn ($sub) => $sub
+                ->where('company_id', $companyId)
+                ->orWhereNull('company_id')))
+            ->orderBy('name');
+    }
+
+    protected function eligibleInvoicesQuery(?int $companyId, array $statuses = ['posted']): Builder
+    {
+        return PurchaseInvoice::query()
+            ->with('supplier:id,name,code,company_id')
+            ->whereIn('status', $statuses)
+            ->when($companyId, fn ($q) => $q->where('company_id', $companyId))
+            ->latest()
+            ->limit(100);
+    }
+
+    /**
+     * Resolve and validate party_id and purchase_date, keeping them synchronized
+     * when a Purchase Invoice is linked.
+     *
+     * @return array{0:int, 1:string, 2:PurchaseInvoice|null}
+     */
+    protected function resolvePartyAndPurchaseDate(array $validated, ?int $companyId): array
+    {
+        if (! empty($validated['purchase_invoice_id'])) {
+            $invoice = PurchaseInvoice::with('supplier')->findOrFail($validated['purchase_invoice_id']);
+
+            if ($companyId && $invoice->company_id && (int) $invoice->company_id !== (int) $companyId) {
+                throw ValidationException::withMessages([
+                    'purchase_invoice_id' => 'Selected purchase invoice does not belong to the current company.',
+                ]);
+            }
+
+            if (! empty($validated['party_id']) && (int) $validated['party_id'] !== (int) $invoice->supplier_id) {
+                throw ValidationException::withMessages([
+                    'party_id' => 'Party Name must match the supplier of the linked Purchase Invoice.',
+                ]);
+            }
+
+            $invoiceDate = $invoice->invoice_date?->toDateString();
+
+            if (! empty($validated['purchase_date']) && $invoiceDate && Carbon::parse($validated['purchase_date'])->toDateString() !== $invoiceDate) {
+                throw ValidationException::withMessages([
+                    'purchase_date' => 'Purchase Date must match the date of the linked Purchase Invoice.',
+                ]);
+            }
+
+            $partyId = (int) $invoice->supplier_id;
+            $purchaseDate = $invoiceDate ?? Carbon::parse($validated['purchase_date'])->toDateString();
+
+            return [$partyId, $purchaseDate, $invoice];
+        }
+
+        $partyId = (int) $validated['party_id'];
+        $party = $this->eligiblePartiesQuery($companyId)->find($partyId);
+
+        if (! $party) {
+            throw ValidationException::withMessages([
+                'party_id' => 'Selected party is not an active eligible party for the current company.',
+            ]);
+        }
+
+        $purchaseDate = Carbon::parse($validated['purchase_date'])->toDateString();
+
+        return [$partyId, $purchaseDate, null];
     }
 }
