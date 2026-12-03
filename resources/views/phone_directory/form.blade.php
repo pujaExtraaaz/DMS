@@ -49,12 +49,15 @@
         storeDeptUrl: @js(route('phone-directory.departments.store')),
         storeCatUrl: @js(route('phone-directory.categories.store')),
         storeDesignationUrl: @js(route('masters.designations.quick-store')),
+        partySearchUrl: @js(route('masters.parties.autocomplete')),
+        selectedPartyId: @js((string) old('party_id', request('party_id', $preselectedPartyId ?? ''))),
+        selectedPartyName: @js((string) old('party_name', $preselectedPartyName ?? '')),
         csrf: @js(csrf_token()),
     })"
 >
     @php
         $returnTo = request('return_to', old('return_to'));
-        $partyId = request('party_id', old('party_id'));
+        $partyId = request('party_id', old('party_id', $preselectedPartyId ?? null));
         $partyReturnUrl = $partyId ? route('masters.customers.edit', $partyId) : route('masters.customers.create');
     @endphp
 
@@ -103,7 +106,7 @@
             @method('PUT')
         @endif
         <input type="hidden" name="return_to" value="{{ $returnTo }}">
-        <input type="hidden" name="party_id" value="{{ $partyId }}">
+        <input type="hidden" name="party_id" x-model="selectedPartyId">
 
         <div class="border-b border-slate-200 bg-slate-50 px-6 py-4 flex items-center justify-between gap-3">
             <div>
@@ -146,6 +149,28 @@
                                     </label>
                                 @endif
                             </div>
+                        </div>
+                    </div>
+
+                    <div class="relative" @click.outside="partyOpen = false">
+                        <label class="pd-label">Linked Party / Customer</label>
+                        <input type="text"
+                               x-model="partyQuery"
+                               @focus="partyOpen = true; searchParties()"
+                               @input.debounce.300ms="searchParties()"
+                               placeholder="Search all parties..."
+                               class="pd-field"
+                               autocomplete="off">
+                        <div x-show="partyOpen" x-cloak class="absolute z-30 mt-1 w-full max-h-56 overflow-auto rounded-xl border border-slate-200 bg-white shadow-lg">
+                            <button type="button" class="w-full text-left px-3 py-2 text-xs text-slate-500 hover:bg-slate-50" @click="selectParty(null)">— None —</button>
+                            <template x-for="opt in partyResults" :key="opt.id">
+                                <button type="button" class="w-full text-left px-3 py-2 text-sm hover:bg-indigo-50" @click="selectParty(opt)">
+                                    <span class="font-medium text-slate-800" x-text="opt.name"></span>
+                                    <span class="block text-[11px] text-slate-500" x-text="(opt.code ? opt.code + ' · ' : '') + (opt.party_type_label || '')"></span>
+                                </button>
+                            </template>
+                            <p x-show="partySearching" class="px-3 py-2 text-xs text-slate-400">Searching…</p>
+                            <p x-show="!partySearching && partyResults.length === 0 && partyQuery.trim()" class="px-3 py-2 text-xs text-slate-400">No parties found.</p>
                         </div>
                     </div>
 
@@ -542,6 +567,13 @@ function contactFormHandler(config) {
         countryHi: -1, stateHi: -1, cityHi: -1,
         createModal: false, createKind: '', createName: '', createError: '', createSaving: false,
         storeDeptUrl: config.storeDeptUrl, storeCatUrl: config.storeCatUrl, storeDesignationUrl: config.storeDesignationUrl, csrf: config.csrf,
+        partySearchUrl: config.partySearchUrl || '',
+        selectedPartyId: config.selectedPartyId || '',
+        selectedPartyName: config.selectedPartyName || '',
+        partyQuery: config.selectedPartyName || '',
+        partyResults: [],
+        partyOpen: false,
+        partySearching: false,
 
         init() {
             this.deptQuery = (this.departments.find(d => String(d.id) === String(this.selectedDepartmentId)) || {}).name || '';
@@ -550,6 +582,9 @@ function contactFormHandler(config) {
             const matchedDesig = this.designations.find(d => String(d.id) === String(this.selectedDesignationId));
             this.desigQuery = matchedDesig?.name || this.selectedDesignationName || '';
             if (matchedDesig) this.selectedDesignationName = matchedDesig.name;
+            if (this.selectedPartyName) {
+                this.partyQuery = this.selectedPartyName;
+            }
 
             const matchedCompany = this.companies.find(c => String(c.id) === String(this.selectedCompanyId));
             if (matchedCompany) {
@@ -699,6 +734,29 @@ function contactFormHandler(config) {
             reader.readAsDataURL(file);
         },
 
+        async searchParties() {
+            if (!this.partySearchUrl) return;
+            this.partySearching = true;
+            try {
+                const q = encodeURIComponent(String(this.partyQuery || '').trim());
+                const res = await fetch(`${this.partySearchUrl}?q=${q}&limit=25`, {
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                const data = await res.json();
+                this.partyResults = Array.isArray(data) ? data : (data.data || data.results || []);
+            } catch (e) {
+                this.partyResults = [];
+            } finally {
+                this.partySearching = false;
+            }
+        },
+        selectParty(opt) {
+            this.selectedPartyId = opt ? String(opt.id) : '';
+            this.selectedPartyName = opt ? (opt.name || '') : '';
+            this.partyQuery = this.selectedPartyName;
+            this.partyOpen = false;
+        },
+
         get createTitle() {
             return ({
                 department: 'Create Department',
@@ -731,7 +789,11 @@ function contactFormHandler(config) {
                     headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': this.csrf, 'X-Requested-With': 'XMLHttpRequest' },
                     body: JSON.stringify({ name: this.createName }),
                 });
-                const data = await res.json();
+                if (res.status === 403) {
+                    this.createError = 'You do not have permission to create this. Ask an admin for Phone Directory create/manage access.';
+                    return;
+                }
+                const data = await res.json().catch(() => ({}));
                 if (!res.ok || !data.success) {
                     this.createError = data.message || Object.values(data.errors || {}).flat().join(' ') || 'Could not save.';
                     return;

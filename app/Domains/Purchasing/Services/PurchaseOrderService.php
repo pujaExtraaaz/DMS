@@ -142,13 +142,24 @@ class PurchaseOrderService
         });
     }
 
-    public function submitForApproval(PurchaseOrder $order): PurchaseOrder
+    public function submitForApproval(PurchaseOrder $order, ?\App\Models\User $actor = null): PurchaseOrder
     {
         if ($order->status !== 'draft') {
             throw new InvalidArgumentException('Only draft purchase orders can be submitted.');
         }
 
         $order->update(['status' => 'pending_approval']);
+
+        $actor = $actor ?? auth()->user();
+        if ($actor) {
+            app(\App\Domains\Approval\Services\ApprovalWorkflowService::class)->submitIfConfigured(
+                $order,
+                'purchase_order',
+                $actor,
+                'PO '.($order->po_no ?? $order->po_number ?? $order->id),
+                $order->company_id
+            );
+        }
 
         return $order->fresh(['items.product', 'items.uom', 'supplier']);
     }
@@ -607,9 +618,7 @@ class PurchaseOrderService
             $freightCharge = $commercial['freight_charge'];
             $otherCharges = $commercial['other_charges'];
             $totalBeforeRound = round($subtotal + $taxAmount + $freightCharge + $otherCharges, 2);
-            $roundOff = isset($data['round_off']) && $data['round_off'] !== null && $data['round_off'] !== ''
-                ? round((float) $data['round_off'], 2)
-                : \App\Domains\Master\Services\GstTaxCalculationService::computeRoundOff($totalBeforeRound);
+            $roundOff = GstTaxCalculationService::resolveRoundOff($data, $totalBeforeRound);
             $grandTotal = round(max(0, $totalBeforeRound + $roundOff), 2);
 
             $warehouse = !empty($data['warehouse_id']) ? Warehouse::find($data['warehouse_id']) : null;
@@ -929,9 +938,7 @@ class PurchaseOrderService
             $freightCharge = $commercial['freight_charge'];
             $otherCharges = $commercial['other_charges'];
             $totalBeforeRound = round($subtotal + $taxAmount + $freightCharge + $otherCharges, 2);
-            $roundOff = isset($data['round_off']) && $data['round_off'] !== null && $data['round_off'] !== ''
-                ? round((float) $data['round_off'], 2)
-                : \App\Domains\Master\Services\GstTaxCalculationService::computeRoundOff($totalBeforeRound);
+            $roundOff = GstTaxCalculationService::resolveRoundOff($data, $totalBeforeRound);
             $grandTotal = round(max(0, $totalBeforeRound + $roundOff), 2);
 
             $warehouse = ! empty($data['warehouse_id']) ? Warehouse::find($data['warehouse_id']) : null;
@@ -1659,23 +1666,7 @@ class PurchaseOrderService
      */
     protected function resolvePurchaseOrderRoundOff(array $data, float $totalBeforeRound): float
     {
-        $auto = GstTaxCalculationService::computeRoundOff($totalBeforeRound);
-        $hasProvided = array_key_exists('round_off', $data)
-            && $data['round_off'] !== null
-            && $data['round_off'] !== '';
-
-        if (! $hasProvided) {
-            return $auto;
-        }
-
-        $provided = round((float) $data['round_off'], 2);
-
-        // Treat explicit 0 as "use auto" whenever the total still has paise.
-        if (abs($provided) < 0.00001 && abs($auto) >= 0.005) {
-            return $auto;
-        }
-
-        return $provided;
+        return GstTaxCalculationService::resolveRoundOff($data, $totalBeforeRound);
     }
 
     /**
@@ -1688,28 +1679,30 @@ class PurchaseOrderService
             (float) $order->subtotal + (float) $order->tax_amount + (float) ($order->freight_total ?? 0),
             2
         );
-        $auto = GstTaxCalculationService::computeRoundOff($before);
-        $currentRound = round((float) ($order->round_off ?? 0), 2);
-        $expectedGrand = round(max(0, $before + $auto), 2);
 
-        if (abs($auto) < 0.005) {
-            return $order;
-        }
+        /** @var PurchaseOrder $healed */
+        $healed = GstTaxCalculationService::healMissingRoundOffOnDocument($order, $before);
 
-        if (abs($currentRound) >= 0.005) {
-            return $order;
-        }
+        return $healed;
+    }
 
-        if (abs((float) $order->grand_total - $expectedGrand) < 0.005 && abs($currentRound - $auto) < 0.005) {
-            return $order;
-        }
+    /**
+     * Heal purchase invoices saved with round_off=0 while grand_total still has paise.
+     */
+    public function healMissingInvoiceRoundOff(PurchaseInvoice $invoice): PurchaseInvoice
+    {
+        $before = round(
+            (float) $invoice->subtotal
+            + (float) $invoice->tax_amount
+            + (float) ($invoice->freight_charge ?? 0)
+            + (float) ($invoice->other_charges ?? 0),
+            2
+        );
 
-        $order->forceFill([
-            'round_off' => $auto,
-            'grand_total' => $expectedGrand,
-        ])->save();
+        /** @var PurchaseInvoice $healed */
+        $healed = GstTaxCalculationService::healMissingRoundOffOnDocument($invoice, $before);
 
-        return $order->fresh(array_keys($order->getRelations())) ?? $order;
+        return $healed;
     }
 
     protected function freightCharges(array $data, float $subtotal): array

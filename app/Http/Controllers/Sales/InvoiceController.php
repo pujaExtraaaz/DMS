@@ -11,6 +11,7 @@ use App\Domains\Master\Models\Product;
 use App\Domains\Master\Models\Uom;
 use App\Domains\Master\Services\PriceMasterService;
 use App\Domains\Master\Services\ProductDiscountService;
+use App\Domains\Master\Services\GstTaxCalculationService;
 use App\Domains\Master\Services\SalePricingService;
 use App\Domains\Organization\Services\FinancialYearService;
 use App\Domains\Organization\Models\Company;
@@ -266,15 +267,49 @@ class InvoiceController extends Controller
                 };
 
                 if ($dueFilter === 'due_today') {
-                    $q->where($openUnpaid)->whereDate('due_date', '=', $today);
+                    $q->where($openUnpaid)->where(function ($dueQ) use ($today) {
+                        $dueQ->whereDate('due_date', '=', $today)
+                            ->orWhere(function ($implied) use ($today) {
+                                $implied->whereNull('due_date')
+                                    ->whereNotNull('invoice_date')
+                                    ->whereRaw(
+                                        \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'sqlite'
+                                            ? "date(invoice_date, '+' || COALESCE(credit_days, 0) || ' days') = ?"
+                                            : 'DATE_ADD(invoice_date, INTERVAL COALESCE(credit_days, 0) DAY) = ?',
+                                        [$today]
+                                    );
+                            });
+                    });
                 } elseif ($dueFilter === 'due_soon') {
-                    $q->where($openUnpaid)
-                        ->whereDate('due_date', '>=', now()->addDay()->toDateString())
-                        ->whereDate('due_date', '<=', now()->addDays(15)->toDateString());
+                    $soonEnd = now()->addDays(15)->toDateString();
+                    $q->where($openUnpaid)->where(function ($dueQ) use ($today, $soonEnd) {
+                        $dueQ->where(function ($explicit) use ($today, $soonEnd) {
+                            $explicit->whereNotNull('due_date')
+                                ->whereDate('due_date', '>', $today)
+                                ->whereDate('due_date', '<=', $soonEnd);
+                        })->orWhere(function ($implied) use ($today, $soonEnd) {
+                            $expr = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'sqlite'
+                                ? "date(invoice_date, '+' || COALESCE(credit_days, 0) || ' days')"
+                                : 'DATE_ADD(invoice_date, INTERVAL COALESCE(credit_days, 0) DAY)';
+                            $implied->whereNull('due_date')
+                                ->whereNotNull('invoice_date')
+                                ->whereRaw("{$expr} > ?", [$today])
+                                ->whereRaw("{$expr} <= ?", [$soonEnd]);
+                        });
+                    });
                 } elseif ($dueFilter === 'overdue') {
-                    $q->where($openUnpaid)
-                        ->whereNotNull('due_date')
-                        ->whereDate('due_date', '<', $today);
+                    $q->where($openUnpaid)->where(function ($dueQ) use ($today) {
+                        $dueQ->where(function ($explicit) use ($today) {
+                            $explicit->whereNotNull('due_date')->whereDate('due_date', '<', $today);
+                        })->orWhere(function ($implied) use ($today) {
+                            $expr = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'sqlite'
+                                ? "date(invoice_date, '+' || COALESCE(credit_days, 0) || ' days')"
+                                : 'DATE_ADD(invoice_date, INTERVAL COALESCE(credit_days, 0) DAY)';
+                            $implied->whereNull('due_date')
+                                ->whereNotNull('invoice_date')
+                                ->whereRaw("{$expr} < ?", [$today]);
+                        });
+                    });
                 }
             });
 
@@ -324,6 +359,9 @@ class InvoiceController extends Controller
         }
 
         $invoices = $query->paginate(15)->withQueryString();
+        $invoices->setCollection(
+            $invoices->getCollection()->map(fn (Invoice $invoice) => $this->healMissingInvoiceRoundOff($invoice))
+        );
 
         return view('sales.invoices.index', [
             'invoices' => $invoices,
@@ -1022,9 +1060,10 @@ class InvoiceController extends Controller
                 $totalDiscount = round($itemDiscountTotal + $universalDiscount, 2);
 
                 $totalBeforeRound = round($taxableAmount + $totalTax, 2);
-                $roundOff = isset($validated['round_off']) && $validated['round_off'] !== null && $validated['round_off'] !== ''
-                    ? round((float) $validated['round_off'], 2)
-                    : (float) $pricing['round_off'];
+                $roundOff = GstTaxCalculationService::resolveRoundOff(
+                    array_merge($validated, ['round_off' => $validated['round_off'] ?? $pricing['round_off'] ?? null]),
+                    $totalBeforeRound
+                );
                 $adjustedTotal = round(max(0, $totalBeforeRound + $roundOff), 2);
 
                 // Scheme evaluation
@@ -1847,9 +1886,10 @@ class InvoiceController extends Controller
                     $totalDiscount = round($itemDiscountTotal + $universalDiscount, 2);
 
                     $totalBeforeRound = round($taxableAmount + $totalTax, 2);
-                    $roundOff = isset($validated['round_off']) && $validated['round_off'] !== null && $validated['round_off'] !== ''
-                        ? round((float) $validated['round_off'], 2)
-                        : (float) $pricing['round_off'];
+                    $roundOff = GstTaxCalculationService::resolveRoundOff(
+                        array_merge($validated, ['round_off' => $validated['round_off'] ?? $pricing['round_off'] ?? null]),
+                        $totalBeforeRound
+                    );
                     $adjustedTotal = round(max(0, $totalBeforeRound + $roundOff), 2);
 
                     if ($adjustedTotal < (float) $invoice->paid_amount) {
@@ -2104,6 +2144,7 @@ class InvoiceController extends Controller
             'billingAddress',
             'shippingAddress',
         ]);
+        $invoice = $this->healMissingInvoiceRoundOff($invoice);
 
         $company = $invoice->selling_company
             ?? $invoice->company
@@ -2114,6 +2155,20 @@ class InvoiceController extends Controller
         $eWayBillEligibility = $this->complianceService->evaluateEWayBillEligibility($invoice);
 
         return view('sales.invoices.show', compact('invoice', 'company', 'eInvoiceEligibility', 'eWayBillEligibility'));
+    }
+
+    protected function healMissingInvoiceRoundOff(Invoice $invoice): Invoice
+    {
+        $before = round(
+            (float) ($invoice->taxable_amount ?? $invoice->subtotal)
+            + (float) $invoice->tax_amount,
+            2
+        );
+
+        /** @var Invoice $healed */
+        $healed = GstTaxCalculationService::healMissingRoundOffOnDocument($invoice, $before);
+
+        return $healed;
     }
 
     /**

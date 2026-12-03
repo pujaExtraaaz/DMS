@@ -150,7 +150,9 @@ class CreateSalespersonFromDirectBillingInvoiceTest extends TestCase
         $response = $this->actingAs($this->user)->get(route('invoices.create'));
         $response->assertStatus(200);
         $response->assertSee('Neha Kapoor');
-        $response->assertSee('value="'.$employee->user_id.'"', false);
+        // Salesperson options are Alpine JSON (`id`/`name`), not classic <option value=""> markup.
+        $response->assertSee('"id":"'.$employee->user_id.'"', false);
+        $response->assertSee('"name":"Neha Kapoor"', false);
     }
 
     public function test_quick_add_salesperson_creates_employee_and_user_and_returns_json(): void

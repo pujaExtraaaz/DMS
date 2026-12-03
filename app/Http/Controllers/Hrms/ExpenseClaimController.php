@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Hrms;
 
+use App\Domains\Approval\Services\ApprovalWorkflowService;
 use App\Domains\Hrms\Models\Employee;
 use App\Domains\Hrms\Models\ExpenseClaim;
 use App\Domains\Hrms\Models\ExpenseClaimVisit;
@@ -144,6 +145,17 @@ class ExpenseClaimController extends Controller
 
         if ($isTravel) {
             $this->storeVisits($request, $claim);
+        }
+
+        if ($request->user()) {
+            $claim->loadMissing('employee');
+            app(ApprovalWorkflowService::class)->submitIfConfigured(
+                $claim,
+                'expense_claim',
+                $request->user(),
+                'Expense Claim #'.$claim->id,
+                $claim->employee?->company_id
+            );
         }
 
         return $this->flashSuccess('Expense claim submitted.', 'hrms.expense-claims.index');

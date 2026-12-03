@@ -209,6 +209,22 @@ class Company extends Model
             return 'Cannot delete the default company. Please set another company as default first.';
         }
 
+        if ($this->branches()->exists()) {
+            return 'Cannot delete company because branches are linked to it.';
+        }
+
+        if ($this->warehouses()->exists()) {
+            return 'Cannot delete company because warehouses are linked to it.';
+        }
+
+        if ($this->financialYears()->exists()) {
+            return 'Cannot delete company because financial years are linked to it.';
+        }
+
+        if ($this->users()->exists()) {
+            return 'Cannot delete company because active users are associated with it.';
+        }
+
         return null;
     }
 

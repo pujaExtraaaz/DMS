@@ -2,7 +2,12 @@
 
 namespace App\Http\Controllers\Reporting;
 
+use App\Domains\Approval\Models\ApprovalInstance;
 use App\Domains\Delivery\Models\Delivery;
+use App\Domains\Hrms\Models\AttendanceRegularisation;
+use App\Domains\Hrms\Models\EmployeeDocument;
+use App\Domains\Hrms\Models\ExpenseClaim;
+use App\Domains\Hrms\Models\LeaveRequest;
 use App\Domains\Inventory\Models\StockLevel;
 use App\Domains\Master\Models\Customer;
 use App\Domains\Order\Models\Order;
@@ -11,6 +16,7 @@ use App\Domains\Payment\Models\Cheque;
 use App\Domains\Payment\Models\OutstandingLedger;
 use App\Domains\Payment\Models\Payment;
 use App\Domains\Purchasing\Models\PurchaseInvoice;
+use App\Domains\Purchasing\Models\PurchaseOrder;
 use App\Domains\Purchasing\Models\SupplierPayable;
 use App\Domains\Sales\Models\Invoice;
 use App\Domains\Target\Models\TargetAchievement;
@@ -19,6 +25,7 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
@@ -416,6 +423,7 @@ class DashboardController extends Controller
         })->toArray();
 
         $dateRange = $canonicalRange;
+        $actionWidgets = $this->buildActionWidgets($companyId);
 
         if ($request->ajax() || $request->wantsJson()) {
             return response()->json([
@@ -429,6 +437,7 @@ class DashboardController extends Controller
                 'topCustomers' => $formattedTopCustomers,
                 'recentOrders' => $formattedRecentOrders,
                 'recentInvoices' => $formattedRecentInvoices,
+                'actionWidgets' => $actionWidgets,
                 'dateRange' => $dateRange,
                 'dateRangeLabel' => $dateRangeLabel,
                 'from' => $from,
@@ -451,6 +460,7 @@ class DashboardController extends Controller
             'formattedRecentOrders',
             'recentInvoices',
             'formattedRecentInvoices',
+            'actionWidgets',
             'dateRange',
             'dateRangeLabel',
             'from',
@@ -458,6 +468,252 @@ class DashboardController extends Controller
             'showingText',
             'dateRangeOptions'
         ));
+    }
+
+    /**
+     * Seven Top-5 action widgets for the main dashboard.
+     *
+     * @return list<array{key:string,title:string,count:int,view_all:?string,empty:string,rows:list<array{title:string,meta:string,url:?string}>}>
+     */
+    protected function buildActionWidgets(?int $companyId): array
+    {
+        $safeRoute = function (string $name, mixed $params = []): ?string {
+            if (! \Illuminate\Support\Facades\Route::has($name)) {
+                return null;
+            }
+
+            return route($name, $params);
+        };
+
+        // 1. Pending Approvals
+        $approvalRows = collect();
+        if (Schema::hasTable('approval_instances')) {
+            $approvalQuery = ApprovalInstance::query()
+                ->whereIn('status', ['pending', 'submitted', 'checked', 'approved'])
+                ->orderBy('submitted_at')
+                ->orderBy('id');
+            $approvalCount = (clone $approvalQuery)->count();
+            $approvalRows = (clone $approvalQuery)->limit(5)->get()->map(fn (ApprovalInstance $row) => [
+                'title' => $row->title ?: ('Approval #'.$row->id),
+                'meta' => $row->statusLabel().' · '.($row->submitted_at?->format('d M Y') ?: '—'),
+                'url' => $safeRoute('organization.approvals.show', $row),
+            ]);
+        } else {
+            $approvalCount = 0;
+        }
+
+        $pendingPoCount = PurchaseOrder::query()
+            ->when($companyId, fn ($q) => $q->where('company_id', $companyId))
+            ->where('status', 'pending_approval')
+            ->count();
+        if ($approvalCount === 0 && $pendingPoCount > 0) {
+            $approvalCount = $pendingPoCount;
+            $approvalRows = PurchaseOrder::query()
+                ->when($companyId, fn ($q) => $q->where('company_id', $companyId))
+                ->where('status', 'pending_approval')
+                ->orderBy('updated_at')
+                ->limit(5)
+                ->get()
+                ->map(fn (PurchaseOrder $po) => [
+                    'title' => $po->po_no ?: ('PO #'.$po->id),
+                    'meta' => 'Pending approval',
+                    'url' => $safeRoute('purchasing.orders.show', $po),
+                ]);
+        }
+
+        // 2. Employee Requests (leave + regularisation + expense)
+        $leavePending = LeaveRequest::query()->where('status', 'pending')->latest('id')->limit(5)->get()
+            ->map(fn (LeaveRequest $r) => [
+                'title' => 'Leave #'.$r->id,
+                'meta' => ($r->from_date?->format('d M').'–'.$r->to_date?->format('d M Y')).' · pending',
+                'url' => $safeRoute('hrms.leave-requests.index'),
+                'sort' => optional($r->created_at)->timestamp ?? $r->id,
+            ]);
+        $regPending = AttendanceRegularisation::query()->where('status', 'pending')->latest('id')->limit(5)->get()
+            ->map(fn (AttendanceRegularisation $r) => [
+                'title' => 'Regularisation #'.$r->id,
+                'meta' => 'Attendance · pending',
+                'url' => $safeRoute('hrms.regularisations.index'),
+                'sort' => optional($r->created_at)->timestamp ?? $r->id,
+            ]);
+        $expensePending = ExpenseClaim::query()->where('status', 'pending')->latest('id')->limit(5)->get()
+            ->map(fn (ExpenseClaim $r) => [
+                'title' => 'Expense #'.$r->id,
+                'meta' => '₹'.number_format((float) $r->amount, 2).' · pending',
+                'url' => $safeRoute('hrms.expense-claims.show', $r),
+                'sort' => optional($r->created_at)->timestamp ?? $r->id,
+            ]);
+        $employeeMerged = $leavePending->concat($regPending)->concat($expensePending)->sortByDesc('sort')->values();
+        $employeeCount = LeaveRequest::query()->where('status', 'pending')->count()
+            + AttendanceRegularisation::query()->where('status', 'pending')->count()
+            + ExpenseClaim::query()->where('status', 'pending')->count();
+        $employeeRows = $employeeMerged->take(5)->map(fn ($r) => [
+            'title' => $r['title'],
+            'meta' => $r['meta'],
+            'url' => $r['url'],
+        ]);
+
+        // 3. Vendor Registrations → suppliers (creditors/both)
+        $vendorQuery = Customer::query()
+            ->when($companyId, fn ($q) => $q->where('company_id', $companyId))
+            ->where('is_active', true)
+            ->whereIn('party_type', [
+                Customer::PARTY_TYPE_SUNDRY_CREDITORS,
+                Customer::PARTY_TYPE_BOTH,
+            ])
+            ->latest('id');
+        $vendorCount = (clone $vendorQuery)->count();
+        $vendorRows = (clone $vendorQuery)->limit(5)->get()->map(fn (Customer $c) => [
+            'title' => $c->name,
+            'meta' => ($c->code ? $c->code.' · ' : '').str_replace('_', ' ', (string) $c->party_type),
+            'url' => $safeRoute('masters.customers.show', $c) ?? $safeRoute('masters.parties.index'),
+        ]);
+
+        // 4. Advance Requests (Books employee advances if table exists)
+        $advanceRows = collect();
+        $advanceCount = 0;
+        $advanceEmpty = 'No open employee advances.';
+        $advanceViewAll = $safeRoute('books.tally.employee-advances.index');
+        if (Schema::hasTable('acct_employee_advances')) {
+            try {
+                $advanceBase = DB::table('acct_employee_advances')
+                    ->when($companyId, fn ($q) => $q->where('company_id', $companyId))
+                    ->where(function ($q) {
+                        $q->whereNull('status')->orWhereNotIn('status', ['settled', 'cancelled', 'closed']);
+                    })
+                    ->orderBy('advance_date')
+                    ->orderBy('id');
+                $advanceCount = (clone $advanceBase)->count();
+                $advanceRows = (clone $advanceBase)->limit(5)->get()->map(fn ($row) => [
+                    'title' => 'Advance #'.$row->id,
+                    'meta' => '₹'.number_format((float) ($row->amount ?? 0), 2).' · '.($row->advance_date ?? '—'),
+                    'url' => $advanceViewAll,
+                ]);
+            } catch (\Throwable) {
+                $advanceEmpty = 'Employee advances module unavailable.';
+            }
+        } else {
+            $advanceEmpty = 'Open Books → Employee Advances to manage requests.';
+        }
+
+        // 5. Asset Returns → rejection-out register
+        $assetRows = collect();
+        $assetCount = 0;
+        $assetViewAll = $safeRoute('books.tally.stock.rejection_out.index');
+        $assetEmpty = 'No rejection-out returns pending.';
+        if (Schema::hasTable('acct_stock_transactions')) {
+            try {
+                $assetBase = DB::table('acct_stock_transactions')
+                    ->when($companyId, fn ($q) => $q->where('company_id', $companyId))
+                    ->where('type', 'rejection_out')
+                    ->where(function ($q) {
+                        $q->whereNull('status')->orWhere('status', '!=', 'cancelled');
+                    })
+                    ->orderByDesc('transaction_date')
+                    ->orderByDesc('id');
+                $assetCount = (clone $assetBase)->count();
+                $assetRows = (clone $assetBase)->limit(5)->get()->map(fn ($row) => [
+                    'title' => $row->number ?: ('Rejection Out #'.$row->id),
+                    'meta' => ($row->party_name ?: '—').' · '.($row->transaction_date ?? '—'),
+                    'url' => $assetViewAll,
+                ]);
+            } catch (\Throwable) {
+                $assetEmpty = 'Rejection-out register unavailable.';
+            }
+        } else {
+            $assetEmpty = 'Mapped to Books rejection-out register.';
+        }
+
+        // 6. Leave Requests pending/upcoming
+        $leaveQuery = LeaveRequest::query()
+            ->where(function ($q) {
+                $q->where('status', 'pending')
+                    ->orWhere(function ($inner) {
+                        $inner->where('status', 'approved')
+                            ->whereDate('from_date', '>=', now()->toDateString())
+                            ->whereDate('from_date', '<=', now()->addDays(14)->toDateString());
+                    });
+            })
+            ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
+            ->orderBy('from_date');
+        $leaveCount = (clone $leaveQuery)->count();
+        $leaveRows = (clone $leaveQuery)->limit(5)->get()->map(fn (LeaveRequest $r) => [
+            'title' => 'Leave #'.$r->id.' · '.$r->status,
+            'meta' => ($r->from_date?->format('d M Y') ?: '—').' → '.($r->to_date?->format('d M Y') ?: '—'),
+            'url' => $safeRoute('hrms.leave-requests.index'),
+        ]);
+
+        // 7. Expiring Documents
+        $docQuery = EmployeeDocument::query()
+            ->whereNotNull('expires_on')
+            ->whereDate('expires_on', '>=', now()->toDateString())
+            ->whereDate('expires_on', '<=', now()->addDays(60)->toDateString())
+            ->orderBy('expires_on');
+        $docCount = (clone $docQuery)->count();
+        $docRows = (clone $docQuery)->with('employee')->limit(5)->get()->map(fn (EmployeeDocument $d) => [
+            'title' => ($d->employee?->name ?: 'Employee').' · '.($d->document_type ?: 'Document'),
+            'meta' => 'Expires '.$d->expires_on?->format('d M Y'),
+            'url' => $d->employee_id ? $safeRoute('hrms.employees.show', $d->employee_id) : $safeRoute('hrms.employees.index'),
+        ]);
+
+        return [
+            [
+                'key' => 'pending_approvals',
+                'title' => 'Pending Approvals',
+                'count' => $approvalCount,
+                'view_all' => $safeRoute('organization.approvals.index') ?? $safeRoute('purchasing.orders.index', ['status' => 'pending_approval']),
+                'empty' => 'No pending approvals.',
+                'rows' => $approvalRows->values()->all(),
+            ],
+            [
+                'key' => 'employee_requests',
+                'title' => 'Employee Requests',
+                'count' => $employeeCount,
+                'view_all' => $safeRoute('hrms.dashboard'),
+                'empty' => 'No pending employee requests.',
+                'rows' => $employeeRows->values()->all(),
+            ],
+            [
+                'key' => 'vendor_registrations',
+                'title' => 'Vendor Registrations',
+                'count' => $vendorCount,
+                'view_all' => $safeRoute('masters.parties.index', ['party_type' => Customer::PARTY_TYPE_SUNDRY_CREDITORS]),
+                'empty' => 'No vendor / supplier parties yet.',
+                'rows' => $vendorRows->values()->all(),
+            ],
+            [
+                'key' => 'advance_requests',
+                'title' => 'Advance Requests',
+                'count' => $advanceCount,
+                'view_all' => $advanceViewAll,
+                'empty' => $advanceEmpty,
+                'rows' => $advanceRows->values()->all(),
+            ],
+            [
+                'key' => 'asset_returns',
+                'title' => 'Asset Returns',
+                'count' => $assetCount,
+                'view_all' => $assetViewAll,
+                'empty' => $assetEmpty,
+                'rows' => $assetRows->values()->all(),
+            ],
+            [
+                'key' => 'leave_requests',
+                'title' => 'Leave Requests',
+                'count' => $leaveCount,
+                'view_all' => $safeRoute('hrms.leave-requests.index'),
+                'empty' => 'No pending or upcoming leave.',
+                'rows' => $leaveRows->values()->all(),
+            ],
+            [
+                'key' => 'expiring_documents',
+                'title' => 'Expiring Documents',
+                'count' => $docCount,
+                'view_all' => $safeRoute('hrms.employees.index'),
+                'empty' => 'No documents expiring in the next 60 days.',
+                'rows' => $docRows->values()->all(),
+            ],
+        ];
     }
 
     /**

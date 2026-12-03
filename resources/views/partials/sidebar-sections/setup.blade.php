@@ -74,6 +74,8 @@
                 <a href="{{ route('organization.warehouses.index') }}" class="{{ $itemClass }} {{ $linkClass(['organization.warehouses.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Warehouses</span></a>
                 <a href="{{ route('organization.financial-years.index') }}" class="{{ $itemClass }} {{ $linkClass(['organization.financial-years.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Financial Years</span></a>
                 <a href="{{ route('organization.document-number-series.index') }}" class="{{ $itemClass }} {{ $linkClass(['organization.document-number-series.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Voucher Numbering</span></a>
+                <a href="{{ route('organization.approval-routes.index') }}" class="{{ $itemClass }} {{ $linkClass(['organization.approval-routes.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Approval Routes</span></a>
+                <a href="{{ route('organization.approvals.index') }}" class="{{ $itemClass }} {{ $linkClass(['organization.approvals.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Approval Inbox</span></a>
                 <a href="{{ route('organization.sister-concerns.dashboard') }}" class="{{ $itemClass }} {{ $linkClass(['organization.sister-concerns.*', 'organization.business-groups.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Sister Concerns</span></a>
             @endif
             @if($can('document_vault.view', 'document_vault.manage', 'document_vault.upload', 'organization.view', 'organization.manage'))

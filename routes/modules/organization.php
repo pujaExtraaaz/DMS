@@ -3,6 +3,8 @@
 use App\Http\Controllers\Catalog\BrandController;
 use App\Http\Controllers\Catalog\CategoryController;
 use App\Http\Controllers\Catalog\SubCategoryController;
+use App\Http\Controllers\Organization\ApprovalInboxController;
+use App\Http\Controllers\Organization\ApprovalRouteController;
 use App\Http\Controllers\Organization\BranchController;
 use App\Http\Controllers\Organization\BusinessGroupController;
 use App\Http\Controllers\Organization\CompanyController;
@@ -58,6 +60,16 @@ Route::prefix('organization')->name('organization.')->middleware('role_or_permis
     Route::post('financial-years/{financial_year}/close', [FinancialYearController::class, 'close'])->name('financial-years.close');
     Route::post('financial-years/{financial_year}/reopen', [FinancialYearController::class, 'reopen'])->name('financial-years.reopen');
     Route::resource('document-number-series', DocumentNumberSeriesController::class)->except(['show']);
+
+    Route::get('approval-routes', [ApprovalRouteController::class, 'index'])->name('approval-routes.index');
+    Route::get('approval-routes/create', [ApprovalRouteController::class, 'create'])->name('approval-routes.create');
+    Route::post('approval-routes', [ApprovalRouteController::class, 'store'])->name('approval-routes.store');
+    Route::get('approval-routes/{template}/edit', [ApprovalRouteController::class, 'edit'])->name('approval-routes.edit');
+    Route::put('approval-routes/{template}', [ApprovalRouteController::class, 'update'])->name('approval-routes.update');
+
+    Route::get('approvals', [ApprovalInboxController::class, 'index'])->name('approvals.index');
+    Route::get('approvals/{approval}', [ApprovalInboxController::class, 'show'])->name('approvals.show');
+    Route::post('approvals/{approval}/decide', [ApprovalInboxController::class, 'decide'])->name('approvals.decide');
 
     Route::get('sister-concerns', [\App\Http\Controllers\Organization\SisterConcernController::class, 'dashboard'])->name('sister-concerns.dashboard');
     Route::get('sister-concerns/dashboard', [\App\Http\Controllers\Organization\SisterConcernController::class, 'dashboard'])->name('sister-concerns.dashboard.redirect');

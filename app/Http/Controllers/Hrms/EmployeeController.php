@@ -277,23 +277,38 @@ class EmployeeController extends Controller
                         throw $e;
                     }
 
-                    // Race / soft-deleted row: reuse the existing account instead of 500.
-                    $user = $this->findUserByEmailIncludingTrashed($generatedEmail);
+                    // Race / soft-deleted / collation miss: reuse existing account — never 500.
+                    $user = $this->findUserByEmailIncludingTrashed($generatedEmail)
+                        ?? $this->findUserByEmailExact($generatedEmail);
+
                     if (! $user) {
-                        throw $e;
+                        // Shared mailbox already owned under a slightly different stored email —
+                        // create a unique local login so salesperson linkage still succeeds.
+                        $fallbackEmail = \Illuminate\Support\Str::slug($name).'.'.uniqid('', false).'@salesperson.local';
+                        $user = User::create([
+                            'name' => $name,
+                            'email' => $fallbackEmail,
+                            'password' => bcrypt(\Illuminate\Support\Str::random(16)),
+                            'company_id' => $companyId,
+                            'branch_id' => $branchId,
+                            'phone' => $phone,
+                        ]);
+                        $created = true;
                     }
                 }
             }
         }
 
+        $wasRestored = false;
         if (method_exists($user, 'trashed') && $user->trashed()) {
             $user->restore();
+            $wasRestored = true;
         }
 
         $updates = [];
-        // Only overwrite profile when we just created the login — shared emails
-        // (e.g. sales@…) must keep the existing user name/identity.
-        if ($created && filled($name) && $user->name !== $name) {
+        // Refresh identity when creating or restoring a soft-deleted login.
+        // Active shared mailboxes (e.g. sales@…) keep their existing name.
+        if (($created || $wasRestored) && filled($name) && $user->name !== $name) {
             $updates['name'] = $name;
         }
         if ($phone !== null && $phone !== '' && blank($user->phone)) {
@@ -325,6 +340,16 @@ class EmployeeController extends Controller
         $normalized = strtolower(trim($email));
 
         $user = User::withTrashed()
+            ->where('email', $normalized)
+            ->orderByRaw('CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END')
+            ->orderBy('id')
+            ->first();
+
+        if ($user) {
+            return $user;
+        }
+
+        $user = User::withTrashed()
             ->whereRaw('LOWER(TRIM(email)) = ?', [$normalized])
             ->orderByRaw('CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END')
             ->orderBy('id')
@@ -336,8 +361,27 @@ class EmployeeController extends Controller
 
         // Bypass Eloquent scopes / collation edge cases for the unique index lookup.
         $id = \Illuminate\Support\Facades\DB::table('users')
-            ->whereRaw('LOWER(TRIM(email)) = ?', [$normalized])
+            ->where('email', $normalized)
             ->orderByRaw('CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END')
+            ->orderBy('id')
+            ->value('id');
+
+        if (! $id) {
+            $id = \Illuminate\Support\Facades\DB::table('users')
+                ->whereRaw('LOWER(TRIM(email)) = ?', [$normalized])
+                ->orderByRaw('CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END')
+                ->orderBy('id')
+                ->value('id');
+        }
+
+        return $id ? User::withTrashed()->find($id) : null;
+    }
+
+    protected function findUserByEmailExact(string $email): ?User
+    {
+        $id = \Illuminate\Support\Facades\DB::table('users')
+            ->where('email', $email)
+            ->orWhereRaw('LOWER(email) = ?', [strtolower($email)])
             ->orderBy('id')
             ->value('id');
 

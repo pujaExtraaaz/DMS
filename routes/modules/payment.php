@@ -3,6 +3,7 @@
 use App\Http\Controllers\Payment\ChequeController;
 use App\Http\Controllers\Payment\CreditNoteController;
 use App\Http\Controllers\Payment\OutstandingController;
+use App\Http\Controllers\Payment\OverdueFollowupController;
 use App\Http\Controllers\Payment\PaymentController;
 use App\Http\Controllers\Payment\PaymentLinkController;
 use App\Http\Controllers\Payment\ReconciliationController;
@@ -22,6 +23,10 @@ Route::middleware('role_or_permission:super-admin|payments.view|payments.create|
 
     Route::get('/reconciliation', [ReconciliationController::class, 'index'])->name('reconciliation.index');
     Route::get('/outstanding', [OutstandingController::class, 'index'])->name('outstanding.index');
+
+    Route::get('/overdue-followups', [OverdueFollowupController::class, 'index'])->name('overdue-followups.index');
+    Route::get('/overdue-followups/{followup}', [OverdueFollowupController::class, 'show'])->name('overdue-followups.show');
+    Route::post('/overdue-followups/{followup}/entries', [OverdueFollowupController::class, 'storeEntry'])->name('overdue-followups.entries.store');
 });
 
 Route::prefix('cheques')->name('cheques.')->middleware('role_or_permission:super-admin|cheques.view|cheques.create|cheques.edit|cheques.manage|payments.view|payments.manage')->group(function () {
