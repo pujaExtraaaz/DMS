@@ -1115,18 +1115,30 @@
                     </a>
                 </div>
 
-                <div class="text-right">
-                    <p class="text-xs uppercase font-medium text-slate-500 tracking-wider">
+                <div class="text-right min-w-[220px]">
+                    <p class="text-xs uppercase font-medium text-slate-500 tracking-wider mb-1">
                         Order Total Preview
                     </p>
+                    <div x-show="subtotal > 0" x-cloak class="text-xs text-slate-600 space-y-0.5 mb-1.5">
+                        <div class="flex justify-end gap-3">
+                            <span>Subtotal (ex-GST)</span>
+                            <span class="font-medium tabular-nums w-28 text-right">₹<span x-text="formatMoney(subtotal)"></span></span>
+                        </div>
+                        <div x-show="discountAmount > 0" class="flex justify-end gap-3 text-emerald-600">
+                            <span>Discount</span>
+                            <span class="font-medium tabular-nums w-28 text-right">-₹<span x-text="formatMoney(discountAmount)"></span></span>
+                        </div>
+                        <div x-show="taxAmount > 0" class="flex justify-end gap-3">
+                            <span x-text="gstLabel"></span>
+                            <span class="font-medium tabular-nums w-28 text-right">+₹<span x-text="formatMoney(taxAmount)"></span></span>
+                        </div>
+                    </div>
                     <p class="text-2xl font-bold text-slate-900">
                         ₹<span x-text="formatMoney(grandTotal)">0.00</span>
                     </p>
-                    <div x-show="discountAmount > 0 || taxAmount > 0" x-cloak class="text-xs text-slate-500 space-y-0.5 mt-1">
-                        <div>Subtotal: ₹<span x-text="formatMoney(subtotal)"></span></div>
-                        <div x-show="discountAmount > 0" class="text-emerald-600">Discount: -₹<span x-text="formatMoney(discountAmount)"></span></div>
-                        <div x-show="taxAmount > 0" class="text-slate-600">Tax: +₹<span x-text="formatMoney(taxAmount)"></span></div>
-                    </div>
+                    <p x-show="subtotal > 0 && taxAmount > 0" x-cloak class="text-[11px] text-slate-400 mt-0.5">
+                        Grand Total (incl. GST)
+                    </p>
                 </div>
             </div>
         </x-ui.card>
@@ -2044,6 +2056,22 @@ function orderEditor() {
                 }
             });
             return Math.round(tax * 100) / 100;
+        },
+
+        get gstLabel() {
+            const rates = [...new Set(
+                this.rows
+                    .filter(r => Number(r.lineTotal || 0) > 0 && Number(r.taxRate || 0) > 0)
+                    .map(r => Number(r.taxRate || 0))
+            )].sort((a, b) => a - b);
+
+            if (rates.length === 0) {
+                return 'GST';
+            }
+            if (rates.length === 1) {
+                return `GST @ ${rates[0]}%`;
+            }
+            return `GST @ ${rates.map(r => r + '%').join(' + ')}`;
         },
 
         get grandTotal() {

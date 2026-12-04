@@ -262,7 +262,19 @@
                     @endif
                 </td>
                 <td style="width: 50%; text-align: right; vertical-align: bottom;">
-                    <div style="margin-bottom: 40px;">For <span class="bold">{{ $companyName }}</span></div>
+                    <div style="margin-bottom: 8px;">For <span class="bold">{{ $companyName }}</span></div>
+                    @if($company?->shouldPrintSignatureOnInvoices())
+                        <div style="min-height: 48px; margin-bottom: 6px;">
+                            @if($company->digital_signature_url)
+                                <img src="{{ $company->digital_signature_url }}" alt="Authorized signature" style="max-height: 44px; max-width: 140px; object-fit: contain;">
+                            @endif
+                            @if($company->print_signature_on_invoices && $company->company_stamp_url)
+                                <img src="{{ $company->company_stamp_url }}" alt="Company stamp" style="max-height: 44px; max-width: 70px; object-fit: contain; margin-left: 6px;">
+                            @endif
+                        </div>
+                    @else
+                        <div style="margin-bottom: 40px;"></div>
+                    @endif
                     <div class="bold">Authorized Signatory</div>
                 </td>
             </tr>

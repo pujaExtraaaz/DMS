@@ -55,60 +55,110 @@
     </div>
 </div>
 
+<div id="listing-container" data-dynamic-container>
+@php
+    $attendanceFiltersActive = request()->anyFilled(['search', 'date', 'department_id', 'employee_id', 'status'])
+        || (request('month') && request('month') !== now()->format('Y-m'));
+    $attendanceFilterControlClass = 'box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500';
+@endphp
+
 <!-- Filters Card -->
 <x-ui.card class="mb-6">
-    <form method="GET" action="{{ route('hrms.attendances.index') }}" class="grid grid-cols-1 md:grid-cols-6 gap-3 items-end">
-        <div>
-            <label class="block text-xs font-medium text-slate-500 mb-1">Month</label>
-            <input type="month" name="month" value="{{ request('month', now()->format('Y-m')) }}" class="block w-full rounded-md border-gray-300 text-xs shadow-sm">
+    <form method="GET" action="{{ route('hrms.attendances.index') }}"
+          class="rounded-xl border border-slate-200/70 bg-slate-50/50 p-3.5"
+          x-data="{ filtersExpanded: {{ $attendanceFiltersActive ? 'true' : 'false' }} }">
+
+        <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
+            <div class="relative flex-1 min-w-0">
+                <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                </div>
+                <input
+                    type="text"
+                    name="search"
+                    value="{{ request('search') }}"
+                    data-dynamic-search
+                    placeholder="Search Attendances By Employee, Notes..."
+                    class="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-slate-800 placeholder-slate-400 shadow-xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                >
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <button
+                    type="button"
+                    @click="filtersExpanded = !filtersExpanded"
+                    class="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-xs transition whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    :class="filtersExpanded ? 'border-indigo-400 bg-indigo-50 text-indigo-950 font-bold' : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-50 hover:border-slate-400'"
+                >
+                    <svg class="h-4 w-4 shrink-0" :class="filtersExpanded ? 'text-indigo-700' : 'text-slate-800'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+                    </svg>
+                    <span>Filter Options</span>
+                    <svg class="h-3 w-3 shrink-0 transition-transform" :class="[filtersExpanded ? 'rotate-180 text-indigo-700' : 'text-slate-700']" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                    </svg>
+                </button>
+                <button type="button" data-apply-filters class="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 whitespace-nowrap">
+                    <svg class="h-3.5 w-3.5 shrink-0 text-white" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
+                    <span>Apply</span>
+                </button>
+                @if($attendanceFiltersActive)
+                    <a href="{{ route('hrms.attendances.index') }}" data-reset-filters
+                       class="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 shadow-xs transition hover:bg-slate-50 hover:border-slate-400 whitespace-nowrap"
+                       title="Reset all filters">
+                        <svg class="h-3.5 w-3.5 shrink-0 text-slate-700" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                        <span>Reset</span>
+                    </a>
+                @endif
+                <a href="{{ request()->fullUrlWithQuery(['export' => 'csv']) }}"
+                   class="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 shadow-xs transition hover:bg-slate-50 hover:border-slate-400 whitespace-nowrap">
+                    Export
+                </a>
+            </div>
         </div>
-        <div>
-            <label class="block text-xs font-medium text-slate-500 mb-1">Specific Date</label>
-            <input type="date" name="date" value="{{ request('date') }}" class="block w-full rounded-md border-gray-300 text-xs shadow-sm">
-        </div>
-        <div>
-            <label class="block text-xs font-medium text-slate-500 mb-1">Department</label>
-            <select name="department_id" class="block w-full rounded-md border-gray-300 text-xs shadow-sm">
-                <option value="">All Departments</option>
-                @foreach($departments as $d)
-                    <option value="{{ $d->id }}" @selected(request('department_id') == $d->id)>{{ $d->name }}</option>
-                @endforeach
-            </select>
-        </div>
-        <div>
-            <label class="block text-xs font-medium text-slate-500 mb-1">Employee</label>
-            <select name="employee_id" class="block w-full rounded-md border-gray-300 text-xs shadow-sm">
-                <option value="">All Employees</option>
-                @foreach($employees as $e)
-                    <option value="{{ $e->id }}" @selected(request('employee_id') == $e->id)>{{ $e->name }}</option>
-                @endforeach
-            </select>
-        </div>
-        <div>
-            <label class="block text-xs font-medium text-slate-500 mb-1">Status</label>
-            <select name="status" class="block w-full rounded-md border-gray-300 text-xs shadow-sm">
-                <option value="">All Statuses</option>
-                @foreach(['present','absent','half_day','late','on_leave'] as $st)
-                    <option value="{{ $st }}" @selected(request('status') == $st)>{{ ucfirst(str_replace('_',' ',$st)) }}</option>
-                @endforeach
-            </select>
-        </div>
-        <div class="flex gap-2">
-            <x-ui.button type="submit" variant="secondary" class="w-full">Filter</x-ui.button>
-            <a href="{{ request()->fullUrlWithQuery(['export' => 'csv']) }}" class="inline-flex items-center justify-center px-3 py-2 text-xs font-medium rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700">Export</a>
+
+        <div x-show="filtersExpanded" x-cloak class="mt-3 grid grid-cols-2 gap-2.5 border-t border-slate-200/60 pt-3 sm:grid-cols-3 lg:grid-cols-5">
+            <div class="min-w-0">
+                <label class="mb-1 block text-[11px] font-semibold text-slate-600">Month</label>
+                <input type="month" name="month" value="{{ request('month', now()->format('Y-m')) }}" data-dynamic-filter class="{{ $attendanceFilterControlClass }}">
+            </div>
+            <div class="min-w-0">
+                <label class="mb-1 block text-[11px] font-semibold text-slate-600">Specific Date</label>
+                <input type="date" name="date" value="{{ request('date') }}" data-dynamic-filter class="{{ $attendanceFilterControlClass }}">
+            </div>
+            <div class="min-w-0">
+                <label class="mb-1 block text-[11px] font-semibold text-slate-600">Department</label>
+                <select name="department_id" data-dynamic-filter class="{{ $attendanceFilterControlClass }}">
+                    <option value="">All Departments</option>
+                    @foreach($departments as $d)
+                        <option value="{{ $d->id }}" @selected(request('department_id') == $d->id)>{{ $d->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="min-w-0">
+                <label class="mb-1 block text-[11px] font-semibold text-slate-600">Employee</label>
+                <select name="employee_id" data-dynamic-filter class="{{ $attendanceFilterControlClass }}">
+                    <option value="">All Employees</option>
+                    @foreach($employees as $e)
+                        <option value="{{ $e->id }}" @selected(request('employee_id') == $e->id)>{{ $e->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="min-w-0">
+                <label class="mb-1 block text-[11px] font-semibold text-slate-600">Status</label>
+                <select name="status" data-dynamic-filter class="{{ $attendanceFilterControlClass }}">
+                    <option value="">All Statuses</option>
+                    @foreach(['present','absent','half_day','late','on_leave'] as $st)
+                        <option value="{{ $st }}" @selected(request('status') == $st)>{{ ucfirst(str_replace('_',' ',$st)) }}</option>
+                    @endforeach
+                </select>
+            </div>
         </div>
     </form>
 </x-ui.card>
 
-<div id="listing-container" data-dynamic-container>
 <!-- Attendance Table -->
 <x-ui.card>
-    <x-ui.table-toolbar
-        placeholder="Search Attendances By Employee, Notes..."
-        :searchValue="request('search')"
-        :resetUrl="route('hrms.attendances.index')"
-    />
-
     <div class="overflow-x-auto">
         <table class="min-w-full divide-y divide-slate-200 text-sm">
             <thead class="bg-slate-50">

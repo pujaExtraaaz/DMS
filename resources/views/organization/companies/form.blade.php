@@ -151,6 +151,8 @@
             </div>
         </div>
 
+        @include('organization.partials.digital-signature-fields', ['item' => $item])
+
         <div>
             <h3 class="text-sm font-semibold text-slate-700 mb-3">Statutory Registrations</h3>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">

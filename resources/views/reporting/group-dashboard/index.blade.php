@@ -89,30 +89,58 @@
     </div>
 
     {{-- SECTION 1: GLOBAL DASHBOARD FILTERS --}}
-    <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs">
+    @php
+        $gdFiltersActive = filled($selectedCompanyId) || ($periodType ?? '') !== 'current_fy' || ($eliminationMode ?? 'after') !== 'after'
+            || request()->anyFilled(['from_date', 'to_date', 'company_id', 'period_type', 'elimination_mode']);
+        $gdFilterControlClass = 'box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500';
+    @endphp
+    <div class="rounded-xl border border-slate-200/70 bg-slate-50/50 p-3.5 shadow-xs"
+         x-data="{ filtersExpanded: {{ $gdFiltersActive ? 'true' : 'false' }} }">
         <form method="GET" action="{{ route('group-dashboard') }}" id="groupDashboardFilterForm">
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
-                {{-- 1. Company Selection Dropdown --}}
-                <div class="lg:col-span-2">
-                    <label for="company_id" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Company Selection</label>
-                    <select name="company_id" id="company_id" onchange="document.getElementById('groupDashboardFilterForm').submit()"
-                            class="w-full text-xs font-bold rounded-xl border-slate-200 focus:border-indigo-500 focus:ring focus:ring-indigo-200 bg-slate-50/50">
-                        <option value="all" {{ empty($selectedCompanyId) ? 'selected' : '' }}>
-                            🏢 Both Companies (Combined / Consolidated)
-                        </option>
+            <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
+                <div class="relative flex-1 min-w-0">
+                    <label for="company_id" class="mb-1 block text-[11px] font-semibold text-slate-600">Company</label>
+                    <select name="company_id" id="company_id" class="{{ $gdFilterControlClass }}">
+                        <option value="all" {{ empty($selectedCompanyId) ? 'selected' : '' }}>Both Companies (Combined / Consolidated)</option>
                         @foreach($allCompanies as $co)
                             <option value="{{ $co->id }}" {{ $selectedCompanyId === $co->id ? 'selected' : '' }}>
-                                📌 {{ $co->name }} ({{ $co->code }})
+                                {{ $co->name }} ({{ $co->code }})
                             </option>
                         @endforeach
                     </select>
                 </div>
+                <div class="flex flex-wrap items-center gap-2 shrink-0 self-end">
+                    <button
+                        type="button"
+                        @click="filtersExpanded = !filtersExpanded"
+                        class="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-xs transition whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        :class="filtersExpanded ? 'border-indigo-400 bg-indigo-50 text-indigo-950 font-bold' : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-50 hover:border-slate-400'"
+                    >
+                        <svg class="h-4 w-4 shrink-0" :class="filtersExpanded ? 'text-indigo-700' : 'text-slate-800'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+                        </svg>
+                        <span>Filter Options</span>
+                        <svg class="h-3 w-3 shrink-0 transition-transform" :class="[filtersExpanded ? 'rotate-180 text-indigo-700' : 'text-slate-700']" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                        </svg>
+                    </button>
+                    <button type="submit" class="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 whitespace-nowrap">
+                        <svg class="h-3.5 w-3.5 shrink-0 text-white" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
+                        <span>Apply</span>
+                    </button>
+                    @if($gdFiltersActive)
+                        <a href="{{ route('group-dashboard') }}" class="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 shadow-xs transition hover:bg-slate-50 hover:border-slate-400 whitespace-nowrap" title="Reset Filters">
+                            <svg class="h-3.5 w-3.5 shrink-0 text-slate-700" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                            <span>Reset</span>
+                        </a>
+                    @endif
+                </div>
+            </div>
 
-                {{-- 2. Periodicity / Period Presets --}}
-                <div>
-                    <label for="period_type" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Period View</label>
-                    <select name="period_type" id="period_type" @change="onPeriodChange($event)"
-                            class="w-full text-xs font-semibold rounded-xl border-slate-200 focus:border-indigo-500 focus:ring focus:ring-indigo-200">
+            <div x-show="filtersExpanded" x-cloak class="mt-3 grid grid-cols-2 gap-2.5 border-t border-slate-200/60 pt-3 sm:grid-cols-3 lg:grid-cols-4">
+                <div class="min-w-0">
+                    <label for="period_type" class="mb-1 block text-[11px] font-semibold text-slate-600">Period View</label>
+                    <select name="period_type" id="period_type" @change="onPeriodChange($event)" data-no-search class="{{ $gdFilterControlClass }}">
                         <option value="current_fy" {{ $periodType === 'current_fy' ? 'selected' : '' }}>Current FY ({{ $selectedFy }})</option>
                         <option value="prev_fy" {{ $periodType === 'prev_fy' ? 'selected' : '' }}>Previous FY</option>
                         <option value="monthly" {{ $periodType === 'monthly' ? 'selected' : '' }}>Monthly</option>
@@ -121,57 +149,31 @@
                         <option value="custom" {{ $periodType === 'custom' ? 'selected' : '' }}>Custom Dates</option>
                     </select>
                 </div>
-
-                {{-- 3. From Date --}}
-                <div>
-                    <label for="from_date" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">From Date</label>
-                    <input type="date" name="from_date" id="from_date" value="{{ $fromDate }}"
-                           class="w-full text-xs font-medium rounded-xl border-slate-200 focus:border-indigo-500 focus:ring focus:ring-indigo-200">
+                <div class="min-w-0">
+                    <label for="from_date" class="mb-1 block text-[11px] font-semibold text-slate-600">From</label>
+                    <input type="date" name="from_date" id="from_date" value="{{ $fromDate }}" class="{{ $gdFilterControlClass }}">
                 </div>
-
-                {{-- 4. To Date --}}
-                <div>
-                    <label for="to_date" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">To Date</label>
-                    <input type="date" name="to_date" id="to_date" value="{{ $toDate }}"
-                           class="w-full text-xs font-medium rounded-xl border-slate-200 focus:border-indigo-500 focus:ring focus:ring-indigo-200">
+                <div class="min-w-0">
+                    <label for="to_date" class="mb-1 block text-[11px] font-semibold text-slate-600">To</label>
+                    <input type="date" name="to_date" id="to_date" value="{{ $toDate }}" class="{{ $gdFilterControlClass }}">
                 </div>
-
-                {{-- 5. Filter & Reset Controls --}}
-                <div class="flex items-center gap-2">
-                    <button type="submit" class="flex-1 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition shadow-xs">
-                        Apply Filter
-                    </button>
-                    <a href="{{ route('group-dashboard') }}" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl text-xs font-semibold transition" title="Reset Filters">
-                        Reset
-                    </a>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Consolidation</label>
+                    <select name="elimination_mode" data-no-search class="{{ $gdFilterControlClass }}">
+                        <option value="after" {{ $eliminationMode === 'after' ? 'selected' : '' }}>After Elimination (Net)</option>
+                        <option value="before" {{ $eliminationMode === 'before' ? 'selected' : '' }}>Before Elimination (Gross)</option>
+                    </select>
                 </div>
             </div>
 
-            {{-- Consolidation / Elimination Toggle Bar --}}
-            <div class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
-                <div class="flex items-center gap-2">
-                    <span class="font-bold text-slate-700">Consolidation Mode:</span>
-                    <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                        <input type="radio" name="elimination_mode" value="after" {{ $eliminationMode === 'after' ? 'checked' : '' }}
-                               onchange="document.getElementById('groupDashboardFilterForm').submit()"
-                               class="text-indigo-600 focus:ring-indigo-500">
-                        <span class="font-semibold text-slate-800">Consolidated After Elimination (Net External)</span>
-                    </label>
-                    <label class="inline-flex items-center gap-1.5 cursor-pointer ml-3">
-                        <input type="radio" name="elimination_mode" value="before" {{ $eliminationMode === 'before' ? 'checked' : '' }}
-                               onchange="document.getElementById('groupDashboardFilterForm').submit()"
-                               class="text-indigo-600 focus:ring-indigo-500">
-                        <span class="font-semibold text-slate-800">Combined Before Elimination (Gross Aggregation)</span>
-                    </label>
-                </div>
-
-                @if(($interCompany['volume'] ?? 0) > 0)
-                    <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-medium">
-                        <svg class="w-3.5 h-3.5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            @if(($interCompany['volume'] ?? 0) > 0)
+                <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200/60 pt-3 text-xs">
+                    <div class="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 font-medium text-amber-800">
+                        <svg class="h-3.5 w-3.5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                         <span>Inter-Company Eliminated: <strong>₹{{ number_format($interCompany['volume'], 2) }}</strong> ({{ $interCompany['count'] }} matched transactions)</span>
                     </div>
-                @endif
-            </div>
+                </div>
+            @endif
         </form>
     </div>
 

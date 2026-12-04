@@ -34,7 +34,7 @@
 
 <x-ui.page-header :title="$invoice->invoice_no" :description="$invoice->customer->name">
     <x-slot name="actions">
-        <x-ui.button variant="secondary" :href="route('invoices.index')">Back</x-ui.button>
+        <x-ui.button variant="secondary" :href="$backUrl ?? route('invoices.index')">{{ $backLabel ?? 'Back' }}</x-ui.button>
         @if(auth()->user()?->can('invoices.edit') || auth()->user()?->can('invoices.manage') || auth()->user()?->can('sales.edit') || auth()->user()?->can('sales.manage') || auth()->user()?->hasRole('super-admin'))
             @if($invoice->status !== 'cancelled')
                 <x-ui.button variant="secondary" :href="route('invoices.edit', $invoice)" title="{{ $invoice->isStatutoryLocked() ? 'Statutory documents generated - pricing is locked' : 'Edit invoice details and items' }}">

@@ -36,7 +36,6 @@
         label: @js($label),
         placeholder: @js($placeholder)
     })"
-    @click.outside="close()"
 >
     <input type="hidden" name="{{ $name }}" x-ref="hiddenInput" :value="selectedId" @if($required) required @endif>
 
@@ -53,50 +52,53 @@
         <svg class="h-3.5 w-3.5 text-slate-400 transition" :class="open && 'rotate-180'" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" /></svg>
     </button>
 
-    <div
-        x-show="open"
-        x-cloak
-        x-transition
-        x-ref="panel"
-        class="fixed z-[90] w-72 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
-        :style="panelStyle"
-    >
-        <div class="border-b border-slate-100 p-2">
-            <div class="relative">
-                <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5 text-slate-400">
-                    <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" /></svg>
-                </span>
-                <input
-                    type="text"
-                    x-model="query"
-                    x-ref="chipSearch"
-                    @keydown.enter.prevent="pickFirst()"
-                    @keydown.escape="close()"
-                    placeholder="{{ $searchPlaceholder }}"
-                    autocomplete="off"
-                    class="w-full rounded-lg border-slate-200 py-1.5 pl-8 pr-2 text-sm focus:border-indigo-500 focus:ring-indigo-500"
-                />
+    <template x-teleport="body">
+        <div
+            x-show="open"
+            x-cloak
+            x-transition
+            x-ref="panel"
+            @click.outside="onOutside($event)"
+            class="fixed w-72 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
+            :style="panelStyle"
+        >
+            <div class="border-b border-slate-100 p-2">
+                <div class="relative">
+                    <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5 text-slate-400">
+                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" /></svg>
+                    </span>
+                    <input
+                        type="text"
+                        x-model="query"
+                        x-ref="chipSearch"
+                        @keydown.enter.prevent="pickFirst()"
+                        @keydown.escape="close()"
+                        placeholder="{{ $searchPlaceholder }}"
+                        autocomplete="off"
+                        class="w-full rounded-lg border-slate-200 py-1.5 pl-8 pr-2 text-sm focus:border-indigo-500 focus:ring-indigo-500"
+                    />
+                </div>
+            </div>
+
+            <div class="max-h-64 overflow-y-auto py-1">
+                <button type="button" @click="clear()" class="flex w-full items-center px-3 py-2 text-left text-sm text-slate-500 hover:bg-slate-50">
+                    {{ $placeholder === $label ? 'All' : $placeholder }}
+                </button>
+                <template x-for="opt in filtered" :key="opt.id">
+                    <button
+                        type="button"
+                        @click="select(opt)"
+                        class="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-indigo-50"
+                        :class="String(selectedId) === String(opt.id) ? 'bg-indigo-50 text-indigo-900 font-medium' : 'text-slate-700'"
+                    >
+                        <span x-text="opt.name"></span>
+                        <span x-show="opt.code" class="font-mono text-[11px] text-slate-400" x-text="opt.code"></span>
+                    </button>
+                </template>
+                <div x-show="filtered.length === 0" class="px-3 py-4 text-center text-xs text-slate-400">No matches</div>
             </div>
         </div>
-
-        <div class="max-h-64 overflow-y-auto py-1">
-            <button type="button" @click="clear()" class="flex w-full items-center px-3 py-2 text-left text-sm text-slate-500 hover:bg-slate-50">
-                {{ $placeholder === $label ? 'All' : $placeholder }}
-            </button>
-            <template x-for="opt in filtered" :key="opt.id">
-                <button
-                    type="button"
-                    @click="select(opt)"
-                    class="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-indigo-50"
-                    :class="String(selectedId) === String(opt.id) ? 'bg-indigo-50 text-indigo-900 font-medium' : 'text-slate-700'"
-                >
-                    <span x-text="opt.name"></span>
-                    <span x-show="opt.code" class="font-mono text-[11px] text-slate-400" x-text="opt.code"></span>
-                </button>
-            </template>
-            <div x-show="filtered.length === 0" class="px-3 py-4 text-center text-xs text-slate-400">No matches</div>
-        </div>
-    </div>
+    </template>
 </div>
 
 @once
@@ -117,6 +119,11 @@ function dmsReportFilterChip(config) {
                 const found = this.options.find(o => String(o.id) === String(this.selectedId));
                 if (found) this.selectedName = found.name;
             }
+            this._onScroll = () => { if (this.open) this.close(); };
+            window.addEventListener('scroll', this._onScroll, true);
+        },
+        destroy() {
+            window.removeEventListener('scroll', this._onScroll, true);
         },
         get buttonLabel() {
             return this.selectedName || this.label;
@@ -142,7 +149,7 @@ function dmsReportFilterChip(config) {
             if (left + width > window.innerWidth - 8) {
                 left = Math.max(8, window.innerWidth - width - 8);
             }
-            this.panelStyle = `top:${Math.round(rect.bottom + 6)}px;left:${Math.round(left)}px;`;
+            this.panelStyle = `top:${Math.round(rect.bottom + 6)}px;left:${Math.round(left)}px;z-index:9999;`;
         },
         toggle() {
             this.open = !this.open;
@@ -153,6 +160,10 @@ function dmsReportFilterChip(config) {
             }
         },
         close() { this.open = false; this.query = ''; },
+        onOutside(event) {
+            if (this.$refs.chipBtn?.contains(event.target)) return;
+            this.close();
+        },
         syncHidden() {
             if (this.$refs.hiddenInput) {
                 this.$refs.hiddenInput.value = this.selectedId == null ? '' : String(this.selectedId);

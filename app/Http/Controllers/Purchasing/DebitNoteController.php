@@ -14,6 +14,7 @@ use App\Http\Controllers\Controller;
 use App\Support\Traits\SortableAndSearchable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use InvalidArgumentException;
 
@@ -66,7 +67,7 @@ class DebitNoteController extends Controller
 
         return view('purchasing.debit-notes.index', [
             'items' => $query->paginate(15)->withQueryString(),
-            'suppliers' => Customer::query()->suppliers()->where('is_active', true)->orderBy('name')->get(),
+            'suppliers' => Customer::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'code']),
             'filters' => $request->only(['search', 'supplier_id', 'status', 'reason', 'date_from', 'date_to']),
             'sort' => $sortData['sort'],
             'direction' => $sortData['direction'],
@@ -75,15 +76,43 @@ class DebitNoteController extends Controller
 
     public function create(Request $request): View
     {
+        $selectedSupplierId = $request->input('supplier_id', old('supplier_id'));
+        // Include all active parties so names from Party Master always appear when selected.
+        $suppliers = Customer::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name', 'code', 'party_type', 'is_active']);
+
+        // Always include the selected party so the searchable select can show its name.
+        if ($selectedSupplierId && ! $suppliers->contains('id', (int) $selectedSupplierId)) {
+            $selectedSupplier = Customer::query()->find($selectedSupplierId);
+            if ($selectedSupplier) {
+                $suppliers = $suppliers->prepend($selectedSupplier)->unique('id')->sortBy('name')->values();
+            }
+        }
+
+        $invoiceOptions = PurchaseInvoice::query()
+            ->orderByDesc('invoice_date')
+            ->orderByDesc('id')
+            ->get(['id', 'invoice_no', 'supplier_id', 'invoice_date'])
+            ->map(fn (PurchaseInvoice $invoice) => [
+                'id' => (string) $invoice->id,
+                'supplier_id' => (string) $invoice->supplier_id,
+                'label' => trim(($invoice->invoice_no ?: ('PI#'.$invoice->id))
+                    .' · '
+                    .optional($invoice->invoice_date)->format('d M Y')),
+            ])
+            ->values();
+
         return view('purchasing.debit-notes.form', [
             'item' => new DebitNote([
                 'debit_note_date' => now()->toDateString(),
-                'supplier_id' => $request->input('supplier_id'),
+                'supplier_id' => $selectedSupplierId,
                 'purchase_invoice_id' => $request->input('purchase_invoice_id'),
                 'reason' => 'return',
             ]),
-            'suppliers' => Customer::query()->suppliers()->where('is_active', true)->orderBy('name')->get(),
-            'invoices' => PurchaseInvoice::with('supplier')->orderByDesc('invoice_date')->limit(200)->get(),
+            'suppliers' => $suppliers,
+            'invoiceOptions' => $invoiceOptions,
             'products' => Product::where('is_active', true)->where('is_hidden', false)->orderBy('name')->get(),
             'uoms' => Uom::where('is_active', true)->orderBy('name')->get(),
             'warehouses' => Warehouse::where('is_active', true)->orderBy('name')->get(),
@@ -94,7 +123,13 @@ class DebitNoteController extends Controller
     {
         $validated = $request->validate([
             'supplier_id' => 'required|exists:customers,id',
-            'purchase_invoice_id' => 'nullable|exists:purchase_invoices,id',
+            'purchase_invoice_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('purchase_invoices', 'id')->where(
+                    fn ($q) => $q->where('supplier_id', $request->integer('supplier_id'))
+                ),
+            ],
             'warehouse_id' => 'nullable|exists:warehouses,id',
             'debit_note_date' => 'required|date',
             'reason' => 'required|in:return,price,damage,shortage,other',
@@ -107,6 +142,8 @@ class DebitNoteController extends Controller
             'items.*.unit_cost' => 'required|numeric|min:0',
             'items.*.tax_amount' => 'nullable|numeric|min:0',
             'items.*.description' => 'nullable|string',
+        ], [
+            'purchase_invoice_id.exists' => 'Selected purchase invoice does not belong to the selected party.',
         ]);
 
         $this->financialYearService->assertOpen($validated['debit_note_date']);

@@ -57,6 +57,7 @@ Route::prefix('masters')->name('masters.')->middleware('role_or_permission:super
         Route::get('price-masters/copy-source', [PriceMasterController::class, 'copySource'])->name('price-masters.copy-source');
         Route::get('price-masters/products/{product}/details', [PriceMasterController::class, 'productDetails'])->name('price-masters.product-details');
         Route::get('price-masters/brands/{brand}/products', [PriceMasterController::class, 'brandProducts'])->name('price-masters.brand-products');
+        Route::post('price-masters/bulk-destroy', [PriceMasterController::class, 'bulkDestroy'])->name('price-masters.bulk-destroy');
         Route::resource('price-masters', PriceMasterController::class);
         Route::delete('price-lists/{price_master}', [PriceMasterController::class, 'destroy'])->name('price-lists.destroy');
 
@@ -84,6 +85,8 @@ Route::prefix('masters')->name('masters.')->middleware('role_or_permission:super
         Route::post('customers/phone-directory-quick-store', [CustomerController::class, 'quickStorePhoneDirectoryContact'])->name('customers.phone-directory-quick-store');
         Route::post('customers/draft/save', [CustomerController::class, 'saveDraftSession'])->name('customers.draft.save');
         Route::match(['post', 'delete'], 'customers/draft/clear', [CustomerController::class, 'clearDraftSession'])->name('customers.draft.clear');
+        Route::post('customers/bulk-assign-tags', [CustomerController::class, 'bulkAssignTags'])->name('customers.bulk-assign-tags');
+        Route::post('customers/bulk-destroy', [CustomerController::class, 'bulkDestroy'])->name('customers.bulk-destroy');
 
         Route::resource('customers', CustomerController::class);
         Route::get('parties', [CustomerController::class, 'index'])->name('parties.index');

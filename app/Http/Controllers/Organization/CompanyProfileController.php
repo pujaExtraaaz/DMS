@@ -91,11 +91,20 @@ class CompanyProfileController extends Controller
             'due_date_basis' => 'nullable|in:invoice_date,inward_date',
             'logo' => ['nullable', 'file', 'mimes:jpeg,png,jpg,webp,svg', 'max:2048'],
             'remove_logo' => 'nullable|boolean',
+            'digital_signature' => ['nullable', 'file', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
+            'remove_digital_signature' => 'nullable|boolean',
+            'company_stamp' => ['nullable', 'file', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
+            'remove_company_stamp' => 'nullable|boolean',
+            'print_signature_on_invoices' => 'nullable|boolean',
             'is_active' => 'boolean',
         ], [
             'logo.file' => 'The uploaded logo must be a valid file.',
             'logo.mimes' => 'The company logo must be a file of type: PNG, JPG, JPEG, WEBP, or SVG.',
             'logo.max' => 'The company logo size must not exceed 2 MB.',
+            'digital_signature.mimes' => 'The digital signature must be a PNG, JPG, or WEBP image.',
+            'digital_signature.max' => 'The digital signature size must not exceed 2 MB.',
+            'company_stamp.mimes' => 'The company stamp must be a PNG, JPG, or WEBP image.',
+            'company_stamp.max' => 'The company stamp size must not exceed 2 MB.',
             'bank_accounts.*.swift_code.regex' => 'The SWIFT Code must be a valid 8 or 11 character BIC/SWIFT code (e.g. HDFCINBB or HDFCINBBXXX).',
             'swift_code.regex' => 'The SWIFT Code must be a valid 8 or 11 character BIC/SWIFT code (e.g. HDFCINBB or HDFCINBBXXX).',
             'contacts.*.email.email' => 'Each contact email must be a valid email address.',
@@ -104,6 +113,7 @@ class CompanyProfileController extends Controller
         ]);
 
         $data['is_active'] = $request->boolean('is_active', true);
+        $data['print_signature_on_invoices'] = $request->boolean('print_signature_on_invoices');
         $data['due_date_basis'] = $data['due_date_basis'] ?? ($company->due_date_basis ?? 'invoice_date');
         $data['msme_category'] = $data['msme_category'] ?? 'none';
 
@@ -138,6 +148,48 @@ class CompanyProfileController extends Controller
                 }
             }
             $data['logo_path'] = null;
+        }
+
+        if ($request->hasFile('digital_signature')) {
+            $path = \App\Domains\Organization\Support\CompanyBrandingUpload::store(
+                $request->file('digital_signature'),
+                'companies/signatures'
+            );
+            if ($path === false) {
+                return back()->withInput()->withErrors([
+                    'digital_signature' => 'Failed to save the uploaded digital signature.',
+                ]);
+            }
+            if ($company->digital_signature_path && $company->digital_signature_path !== $path) {
+                \App\Domains\Organization\Support\CompanyBrandingUpload::delete($company->digital_signature_path);
+            }
+            $data['digital_signature_path'] = $path;
+        } elseif ($request->boolean('remove_digital_signature')) {
+            if ($company->digital_signature_path) {
+                \App\Domains\Organization\Support\CompanyBrandingUpload::delete($company->digital_signature_path);
+            }
+            $data['digital_signature_path'] = null;
+        }
+
+        if ($request->hasFile('company_stamp')) {
+            $path = \App\Domains\Organization\Support\CompanyBrandingUpload::store(
+                $request->file('company_stamp'),
+                'companies/stamps'
+            );
+            if ($path === false) {
+                return back()->withInput()->withErrors([
+                    'company_stamp' => 'Failed to save the uploaded company stamp.',
+                ]);
+            }
+            if ($company->company_stamp_path && $company->company_stamp_path !== $path) {
+                \App\Domains\Organization\Support\CompanyBrandingUpload::delete($company->company_stamp_path);
+            }
+            $data['company_stamp_path'] = $path;
+        } elseif ($request->boolean('remove_company_stamp')) {
+            if ($company->company_stamp_path) {
+                \App\Domains\Organization\Support\CompanyBrandingUpload::delete($company->company_stamp_path);
+            }
+            $data['company_stamp_path'] = null;
         }
 
         if (! $company->exists && ! isset($data['logo_path'])) {

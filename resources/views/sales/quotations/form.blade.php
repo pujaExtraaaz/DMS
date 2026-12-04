@@ -188,7 +188,9 @@
                                 <input type="hidden" :name="`items[${index}][existing_image_path]`" :value="row.existing_image_path || ''">
                             </div>
                         </div>
-                        <div class="md:col-span-3">
+
+                        {{-- Row 1: Product · UOM · HSN --}}
+                        <div class="md:col-span-4">
                             <label class="text-xs text-slate-500">Product *</label>
                             <select :name="`items[${index}][product_id]`"
                                     x-model="row.product_id"
@@ -200,67 +202,75 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="md:col-span-2">
+                        <div class="md:col-span-3">
                             <label class="text-xs text-slate-500">UOM *</label>
-                            <template x-if="!row.product_id">
-                                <select class="w-full rounded-lg border-gray-300 text-sm bg-slate-50 text-slate-400" disabled>
-                                    <option value="">Select product first</option>
-                                </select>
-                            </template>
-                            <template x-if="row.product_id && !row.allow_unit_change">
-                                <div>
-                                    <input type="hidden" :name="`items[${index}][uom_id]`" :value="row.uom_id">
-                                    <input type="text"
-                                           class="w-full rounded-lg border-gray-300 bg-slate-50 text-sm text-slate-700"
-                                           :value="selectedUomLabel(row)"
-                                           readonly>
-                                </div>
-                            </template>
-                            <template x-if="row.product_id && row.allow_unit_change">
-                                <select :name="`items[${index}][uom_id]`"
-                                        x-model="row.uom_id"
-                                        @change="resolvePrice(index)"
-                                        class="w-full rounded-lg border-gray-300 text-sm" required>
-                                    <template x-for="uom in (row.allowed_uoms || [])" :key="'uom-'+row._key+'-'+uom.id">
-                                        <option :value="String(uom.id)"
-                                                x-text="uomLabel(uom)"
-                                                :selected="String(uom.id) === String(row.uom_id)"></option>
-                                    </template>
-                                </select>
-                            </template>
-                            <p class="mt-1 text-[11px] text-rose-600" x-show="row.product_id && !(row.allowed_uoms || []).length">
+                            <select :name="`items[${index}][uom_id]`"
+                                    x-model="row.uom_id"
+                                    @change="onLineCalcChange(index)"
+                                    :disabled="!row.product_id || (!(row.allowed_uoms || []).length)"
+                                    :required="!!row.product_id"
+                                    class="w-full rounded-lg border-gray-300 text-sm"
+                                    data-no-search>
+                                <option value="" x-text="row.product_id ? 'Select UOM' : 'Select product first'"></option>
+                                <template x-for="uom in (row.allowed_uoms || [])" :key="'uom-'+row._key+'-'+uom.id">
+                                    <option :value="String(uom.id)" x-text="uomLabel(uom)"></option>
+                                </template>
+                            </select>
+                            <p class="mt-1 text-[11px] text-rose-600" x-show="row.product_id && !(row.allowed_uoms || []).length" x-cloak>
                                 No UOM configured for this product in Product Master.
                             </p>
                         </div>
-                        <div class="md:col-span-1">
-                            <label class="text-xs text-slate-500">Qty *</label>
-                            <input type="number" step="0.0001" min="0.0001" :name="`items[${index}][quantity]`" x-model="row.quantity" @change="resolvePrice(index)" class="w-full rounded-lg border-gray-300 text-sm" required>
-                        </div>
-                        <div class="md:col-span-2">
-                            <label class="text-xs text-slate-500">Unit Price</label>
-                            <input type="number" step="0.01" min="0" :name="`items[${index}][unit_price]`" x-model="row.unit_price" class="w-full rounded-lg border-gray-300 text-sm" placeholder="Auto from price list">
-                        </div>
-                        <div class="md:col-span-2 flex items-end">
-                            <button type="button" class="text-sm text-red-600 pb-2" @click="removeRow(index)" x-show="rows.length > 1">Remove</button>
-                        </div>
-                    </div>
-                    <div class="grid grid-cols-1 md:grid-cols-4 gap-2">
-                        <div>
+                        <div class="md:col-span-3">
                             <label class="text-xs text-slate-500">HSN</label>
                             <input type="text" :name="`items[${index}][hsn_code]`" x-model="row.hsn_code" class="w-full rounded-lg border-gray-300 text-sm">
                         </div>
+                    </div>
+
+                    {{-- Row 2: Unit Price · Qty · Tax % --}}
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
                         <div>
-                            <label class="text-xs text-slate-500">MRP</label>
-                            <input type="number" step="0.01" min="0" :name="`items[${index}][mrp]`" x-model="row.mrp" class="w-full rounded-lg border-gray-300 text-sm">
+                            <label class="text-xs text-slate-500">Unit Price</label>
+                            <input type="number" step="0.01" min="0" :name="`items[${index}][unit_price]`" x-model="row.unit_price" @input="syncLineMrp(row)" class="w-full rounded-lg border-gray-300 text-sm" placeholder="Auto from price list">
+                        </div>
+                        <div>
+                            <label class="text-xs text-slate-500">Qty *</label>
+                            <input type="number" step="0.0001" min="0.0001" :name="`items[${index}][quantity]`" x-model="row.quantity" @input="syncLineMrp(row)" @change="onLineCalcChange(index)" class="w-full rounded-lg border-gray-300 text-sm" required>
                         </div>
                         <div>
                             <label class="text-xs text-slate-500">Tax %</label>
-                            <input type="number" step="0.01" min="0" max="100" :name="`items[${index}][tax_rate]`" x-model="row.tax_rate" class="w-full rounded-lg border-gray-300 text-sm">
+                            <input type="number" step="0.01" min="0" max="100" :name="`items[${index}][tax_rate]`" x-model="row.tax_rate" @input="syncLineMrp(row)" class="w-full rounded-lg border-gray-300 text-sm">
                         </div>
                     </div>
-                    <div>
-                        <label class="text-xs text-slate-500">Description (shown on preview)</label>
-                        <textarea :name="`items[${index}][description]`" x-model="row.description" rows="2" class="w-full rounded-lg border-gray-300 text-sm"></textarea>
+
+                    {{-- Row 3: MRP = (Unit Price × Qty) + Tax --}}
+                    <div class="rounded-lg border border-indigo-100 bg-indigo-50/60 px-3 py-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <label class="text-xs font-semibold text-indigo-800">MRP</label>
+                                <p class="text-[11px] text-indigo-600 mt-0.5">
+                                    (Unit Price × Qty) + Tax
+                                    <span class="text-indigo-400" x-show="lineTaxable(row) > 0" x-cloak>
+                                        · ₹<span x-text="formatMoney(lineTaxable(row))"></span>
+                                        + ₹<span x-text="formatMoney(lineTaxAmount(row))"></span>
+                                        (<span x-text="Number(row.tax_rate || 0)"></span>%)
+                                    </span>
+                                </p>
+                            </div>
+                            <div class="text-right">
+                                <input type="hidden" :name="`items[${index}][mrp]`" :value="row.mrp">
+                                <p class="text-lg font-bold text-indigo-900 tabular-nums">
+                                    ₹<span x-text="Number(row.mrp || 0).toLocaleString('en-IN')">0</span>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="flex-1">
+                            <label class="text-xs text-slate-500">Description (shown on preview)</label>
+                            <textarea :name="`items[${index}][description]`" x-model="row.description" rows="2" class="w-full rounded-lg border-gray-300 text-sm"></textarea>
+                        </div>
+                        <button type="button" class="text-sm text-red-600 shrink-0 mt-5" @click="removeRow(index)" x-show="rows.length > 1">Remove</button>
                     </div>
                 </div>
             </template>
@@ -349,6 +359,9 @@ function quotationForm(products, initialRows, initialCustomerId, resolvePriceUrl
         customerId: initialCustomerId ? String(initialCustomerId) : '',
         resolvePriceUrl: resolvePriceUrl || '',
         rows: seedRows,
+        init() {
+            this.rows.forEach((row) => this.syncLineMrp(row));
+        },
         addRow() {
             this.rows.push(blankRow());
         },
@@ -363,9 +376,30 @@ function quotationForm(products, initialRows, initialCustomerId, resolvePriceUrl
             if (code && name && code !== name) return code + ' - ' + name;
             return code || name || '';
         },
-        selectedUomLabel(row) {
-            const matched = (row.allowed_uoms || []).find((u) => String(u.id) === String(row.uom_id));
-            return this.uomLabel(matched) || '—';
+        formatMoney(value) {
+            return Number(value || 0).toLocaleString('en-IN', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+            });
+        },
+        lineTaxable(row) {
+            const qty = Math.max(0, Number(row?.quantity || 0));
+            const price = Math.max(0, Number(row?.unit_price || 0));
+            return Math.round(qty * price * 100) / 100;
+        },
+        lineTaxAmount(row) {
+            const taxable = this.lineTaxable(row);
+            const rate = Math.max(0, Number(row?.tax_rate || 0));
+            return Math.round(taxable * (rate / 100) * 100) / 100;
+        },
+        lineMrp(row) {
+            // Round off to nearest rupee for quotation MRP display/storage.
+            return Math.round(this.lineTaxable(row) + this.lineTaxAmount(row));
+        },
+        syncLineMrp(row) {
+            if (!row) return;
+            const mrp = this.lineMrp(row);
+            row.mrp = mrp > 0 ? String(mrp) : '';
         },
         catalogFallbackPrice(prod) {
             if (!prod) return '';
@@ -374,9 +408,6 @@ function quotationForm(products, initialRows, initialCustomerId, resolvePriceUrl
             }
             if (prod.trade_price !== null && prod.trade_price !== undefined && Number(prod.trade_price) > 0) {
                 return String(prod.trade_price);
-            }
-            if (prod.mrp !== null && prod.mrp !== undefined && Number(prod.mrp) > 0) {
-                return String(prod.mrp);
             }
             return '';
         },
@@ -388,6 +419,7 @@ function quotationForm(products, initialRows, initialCustomerId, resolvePriceUrl
                 row.uom_id = '';
                 row.allowed_uoms = [];
                 row.allow_unit_change = false;
+                this.syncLineMrp(row);
                 return null;
             }
 
@@ -396,6 +428,7 @@ function quotationForm(products, initialRows, initialCustomerId, resolvePriceUrl
                 row.uom_id = '';
                 row.allowed_uoms = [];
                 row.allow_unit_change = false;
+                this.syncLineMrp(row);
                 return null;
             }
 
@@ -404,12 +437,12 @@ function quotationForm(products, initialRows, initialCustomerId, resolvePriceUrl
             row.allow_unit_change = uomState.allow_unit_change;
             row.uom_id = uomState.uom_id;
             row.hsn_code = prod.hsn_code || '';
-            row.mrp = prod.mrp > 0 ? String(prod.mrp) : '';
             row.tax_rate = (prod.tax_rate !== null && prod.tax_rate !== undefined)
                 ? String(prod.tax_rate)
                 : '';
             row.description = prod.description || prod.name || '';
             row.unit_price = this.catalogFallbackPrice(prod);
+            this.syncLineMrp(row);
 
             if (!row.existing_image_path || !row.image_preview) {
                 row.image_preview = prod.image_url || '';
@@ -418,12 +451,22 @@ function quotationForm(products, initialRows, initialCustomerId, resolvePriceUrl
                 }
             }
 
-            this.resolvePrice(index);
+            // Ensure Alpine finishes rendering UOM <option>s before locking value.
+            this.$nextTick(() => {
+                row.uom_id = uomState.uom_id;
+                this.syncLineMrp(row);
+                this.resolvePrice(index);
+            });
 
             return prod;
         },
         onProductChange(index) {
             this.applyProductDefaults(index);
+        },
+        onLineCalcChange(index) {
+            const row = this.rows[index];
+            this.syncLineMrp(row);
+            this.resolvePrice(index);
         },
         onImageChange(index, event) {
             const row = this.rows[index];
@@ -442,10 +485,12 @@ function quotationForm(products, initialRows, initialCustomerId, resolvePriceUrl
         async resolvePrice(index) {
             const row = this.rows[index];
             if (!row || !row.product_id || !row.uom_id || Number(row.quantity) <= 0) {
+                this.syncLineMrp(row);
                 return;
             }
 
             if (!this.customerId || !this.resolvePriceUrl) {
+                this.syncLineMrp(row);
                 return;
             }
 
@@ -469,6 +514,8 @@ function quotationForm(products, initialRows, initialCustomerId, resolvePriceUrl
             } catch (e) {
                 // Keep catalog fallback already applied.
             }
+
+            this.syncLineMrp(row);
         },
     };
 }

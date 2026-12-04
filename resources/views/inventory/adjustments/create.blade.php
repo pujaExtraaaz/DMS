@@ -56,15 +56,16 @@
                         <tbody id="adj-lines" class="divide-y divide-slate-100">
                             <tr>
                                 <td class="px-3 py-2">
-                                    <select name="items[0][product_id]" class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500" required>
+                                    <select name="items[0][product_id]" class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500 adj-product" required>
                                         <option value="">Select product...</option>
                                         @foreach($products as $p)
-                                            <option value="{{ $p->id }}">{{ $p->name }} ({{ $p->sku }})</option>
+                                            <option value="{{ $p->id }}" data-uom-id="{{ $p->base_uom_id }}">{{ $p->name }} ({{ $p->sku }})</option>
                                         @endforeach
                                     </select>
                                 </td>
                                 <td class="px-3 py-2">
-                                    <select name="items[0][uom_id]" class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500" required>
+                                    <select name="items[0][uom_id]" class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500 adj-uom" data-no-search required>
+                                        <option value="">Select UOM</option>
                                         @foreach($uoms as $u)
                                             <option value="{{ $u->id }}">{{ $u->code }}</option>
                                         @endforeach
@@ -111,17 +112,54 @@
 @push('scripts')
 <script>
 let adi = 1;
+
+function syncAdjProductUom(row) {
+    if (!row) return;
+    const productSelect = row.querySelector('select.adj-product, select[name*="[product_id]"]');
+    const uomSelect = row.querySelector('select.adj-uom, select[name*="[uom_id]"]');
+    if (!productSelect || !uomSelect) return;
+    const opt = productSelect.selectedOptions[0];
+    const uomId = opt?.getAttribute('data-uom-id') || '';
+    if (!uomId) return;
+    uomSelect.value = uomId;
+    uomSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    window.DmsSearchableSelect?.sync?.(uomSelect);
+}
+
+function bindAdjRow(row) {
+    if (!row || row.dataset.uomBound === '1') return;
+    const productSelect = row.querySelector('select.adj-product, select[name*="[product_id]"]');
+    if (!productSelect) return;
+    productSelect.addEventListener('change', () => syncAdjProductUom(row));
+    row.dataset.uomBound = '1';
+}
+
 function addAdjRow() {
     const t = document.getElementById('adj-lines');
     const firstRow = t.rows[0];
     if (!firstRow) return;
     const newRow = firstRow.cloneNode(true);
+    newRow.dataset.uomBound = '';
     newRow.querySelectorAll('input, select').forEach(el => {
         el.name = el.name.replace(/items\[\d+\]/, 'items[' + adi + ']');
         if (el.tagName === 'INPUT' && el.type === 'number') el.value = 1;
         if (el.tagName === 'INPUT' && el.type === 'text') el.value = '';
+        if (el.tagName === 'SELECT') el.selectedIndex = 0;
+        el.removeAttribute('data-dms-searchable-initialized');
+    });
+    // Drop cloned searchable-select chrome so enhancer rebuilds cleanly.
+    newRow.querySelectorAll('.dms-searchable-container').forEach((container) => {
+        const select = container.querySelector('select');
+        if (select) {
+            container.parentNode.insertBefore(select, container);
+            select.style.cssText = '';
+            select.tabIndex = 0;
+        }
+        container.remove();
     });
     t.appendChild(newRow);
+    bindAdjRow(newRow);
+    window.DmsSearchableSelect?.enhanceAll?.(newRow);
     adi++;
 }
 
@@ -133,6 +171,10 @@ function removeAdjRow(btn) {
     }
     btn.closest('tr').remove();
 }
+
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('#adj-lines tr').forEach(bindAdjRow);
+});
 </script>
 @endpush
 @endsection

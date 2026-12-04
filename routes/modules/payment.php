@@ -6,8 +6,26 @@ use App\Http\Controllers\Payment\OutstandingController;
 use App\Http\Controllers\Payment\OverdueFollowupController;
 use App\Http\Controllers\Payment\PaymentController;
 use App\Http\Controllers\Payment\PaymentLinkController;
+use App\Http\Controllers\Payment\ReceivableVoucherController;
 use App\Http\Controllers\Payment\ReconciliationController;
 use Illuminate\Support\Facades\Route;
+
+Route::middleware(['role_or_permission:super-admin|payments.view|payments.create|payments.edit|payments.manage|payments.reconcile|tally.view|tally.manage|accounting.view', 'tally.workspace'])->group(function () {
+    Route::prefix('receivables/vouchers')->name('receivables.vouchers.')->group(function () {
+        Route::get('/{type}', [ReceivableVoucherController::class, 'index'])
+            ->whereIn('type', ['receipt', 'payment', 'contra', 'journal'])
+            ->name('index');
+        Route::get('/{type}/create', [ReceivableVoucherController::class, 'create'])
+            ->whereIn('type', ['receipt', 'payment', 'contra', 'journal'])
+            ->name('create');
+        Route::post('/{type}', [ReceivableVoucherController::class, 'store'])
+            ->whereIn('type', ['receipt', 'payment', 'contra', 'journal'])
+            ->name('store');
+        Route::get('/{type}/{voucher}', [ReceivableVoucherController::class, 'show'])
+            ->whereIn('type', ['receipt', 'payment', 'contra', 'journal'])
+            ->name('show');
+    });
+});
 
 Route::middleware('role_or_permission:super-admin|payments.view|payments.create|payments.edit|payments.manage|payments.reconcile')->group(function () {
     Route::prefix('payments')->name('payments.')->group(function () {

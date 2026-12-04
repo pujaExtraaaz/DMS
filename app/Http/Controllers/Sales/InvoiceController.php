@@ -2153,8 +2153,48 @@ class InvoiceController extends Controller
 
         $eInvoiceEligibility = $this->complianceService->evaluateEInvoiceEligibility($invoice);
         $eWayBillEligibility = $this->complianceService->evaluateEWayBillEligibility($invoice);
+        $returnUrl = $this->safeInternalReturnUrl(request()->query('return_url'));
+        $backUrl = $returnUrl ?: route('invoices.index');
+        $backLabel = ($returnUrl && str_contains($returnUrl, '/reports/sales'))
+            ? 'Back to Sales Register'
+            : 'Back';
 
-        return view('sales.invoices.show', compact('invoice', 'company', 'eInvoiceEligibility', 'eWayBillEligibility'));
+        return view('sales.invoices.show', compact(
+            'invoice',
+            'company',
+            'eInvoiceEligibility',
+            'eWayBillEligibility',
+            'backUrl',
+            'backLabel',
+        ));
+    }
+
+    protected function safeInternalReturnUrl(mixed $url): ?string
+    {
+        if (! is_string($url)) {
+            return null;
+        }
+
+        $url = trim($url);
+        if ($url === '' || str_starts_with($url, '//')) {
+            return null;
+        }
+
+        if (str_starts_with($url, '/')) {
+            return $url;
+        }
+
+        $appUrl = rtrim((string) config('app.url'), '/');
+        if ($appUrl !== '' && str_starts_with($url, $appUrl)) {
+            return $url;
+        }
+
+        $requestRoot = rtrim(request()->root(), '/');
+        if ($requestRoot !== '' && str_starts_with($url, $requestRoot)) {
+            return $url;
+        }
+
+        return null;
     }
 
     protected function healMissingInvoiceRoundOff(Invoice $invoice): Invoice

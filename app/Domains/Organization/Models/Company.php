@@ -47,6 +47,9 @@ class Company extends Model
         'selling_terms_and_conditions',
         'due_date_basis',
         'logo_path',
+        'digital_signature_path',
+        'company_stamp_path',
+        'print_signature_on_invoices',
         'company_type',
         'business_type',
         'incorporation_no',
@@ -135,6 +138,7 @@ class Company extends Model
         return [
             'is_active' => 'boolean',
             'is_default' => 'boolean',
+            'print_signature_on_invoices' => 'boolean',
             'incorporation_date' => 'date:Y-m-d',
             'authorized_capital' => 'decimal:2',
             'paid_up_capital' => 'decimal:2',
@@ -438,11 +442,68 @@ class Company extends Model
 
     public function getCleanLogoPath(): ?string
     {
-        if (blank($this->logo_path)) {
+        return $this->cleanPublicDiskPath($this->logo_path);
+    }
+
+    public function getLogoUrlAttribute(): ?string
+    {
+        return $this->publicDiskUrl($this->getCleanLogoPath());
+    }
+
+    public function hasLogo(): bool
+    {
+        $cleanPath = $this->getCleanLogoPath();
+
+        return ! blank($cleanPath) && Storage::disk('public')->exists($cleanPath);
+    }
+
+    public function getCleanDigitalSignaturePath(): ?string
+    {
+        return $this->cleanPublicDiskPath($this->digital_signature_path);
+    }
+
+    public function getDigitalSignatureUrlAttribute(): ?string
+    {
+        return $this->publicDiskUrl($this->getCleanDigitalSignaturePath());
+    }
+
+    public function hasDigitalSignature(): bool
+    {
+        $cleanPath = $this->getCleanDigitalSignaturePath();
+
+        return ! blank($cleanPath) && Storage::disk('public')->exists($cleanPath);
+    }
+
+    public function getCleanCompanyStampPath(): ?string
+    {
+        return $this->cleanPublicDiskPath($this->company_stamp_path);
+    }
+
+    public function getCompanyStampUrlAttribute(): ?string
+    {
+        return $this->publicDiskUrl($this->getCleanCompanyStampPath());
+    }
+
+    public function hasCompanyStamp(): bool
+    {
+        $cleanPath = $this->getCleanCompanyStampPath();
+
+        return ! blank($cleanPath) && Storage::disk('public')->exists($cleanPath);
+    }
+
+    public function shouldPrintSignatureOnInvoices(): bool
+    {
+        return (bool) $this->print_signature_on_invoices
+            && ($this->hasDigitalSignature() || $this->hasCompanyStamp());
+    }
+
+    protected function cleanPublicDiskPath(mixed $rawPath): ?string
+    {
+        if (blank($rawPath)) {
             return null;
         }
 
-        $path = ltrim((string) $this->logo_path, '/');
+        $path = ltrim((string) $rawPath, '/');
         if (str_starts_with($path, 'public/')) {
             $path = substr($path, 7);
         } elseif (str_starts_with($path, 'storage/')) {
@@ -452,10 +513,8 @@ class Company extends Model
         return ltrim($path, '/');
     }
 
-    public function getLogoUrlAttribute(): ?string
+    protected function publicDiskUrl(?string $cleanPath): ?string
     {
-        $cleanPath = $this->getCleanLogoPath();
-
         if (blank($cleanPath)) {
             return null;
         }
@@ -464,13 +523,6 @@ class Company extends Model
             return null;
         }
 
-        return asset('storage/' . $cleanPath);
-    }
-
-    public function hasLogo(): bool
-    {
-        $cleanPath = $this->getCleanLogoPath();
-
-        return ! blank($cleanPath) && Storage::disk('public')->exists($cleanPath);
+        return asset('storage/'.$cleanPath);
     }
 }

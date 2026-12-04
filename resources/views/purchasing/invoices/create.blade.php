@@ -562,26 +562,18 @@
                             </td>
 
                             <td class="p-3 align-top min-w-[85px] w-24 text-center">
-                                <template x-if="!row.allow_unit_change">
-                                    <div class="relative">
-                                        <input type="hidden" :name="`items[${i}][uom_id]`" :value="row.uom_id || ''">
-                                        <span class="inline-flex items-center justify-center w-full h-[38px] px-2 text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 rounded-md cursor-not-allowed select-none"
-                                              x-text="row.unit || '—'"
-                                              :title="row.product_id ? ('Unit locked to ' + (row.unit || 'configured unit')) : 'Select product'"></span>
-                                    </div>
-                                </template>
-                                <template x-if="row.allow_unit_change">
-                                    <div>
-                                        <select :name="`items[${i}][uom_id]`"
-                                                x-model="row.uom_id"
-                                                @change="onUomChange(i)"
-                                                class="block w-full rounded-md border-gray-300 text-xs font-semibold text-slate-700 h-[38px] px-2 bg-white shadow-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500">
-                                            <template x-for="u in (row.allowed_uoms || [])" :key="u.id">
-                                                <option :value="String(u.id)" x-text="u.code || u.name" :selected="String(u.id) === String(row.uom_id)"></option>
-                                            </template>
-                                        </select>
-                                    </div>
-                                </template>
+                                <select :name="`items[${i}][uom_id]`"
+                                        x-model="row.uom_id"
+                                        @change="onUomChange(i)"
+                                        :disabled="!row.product_id || !(row.allowed_uoms || []).length"
+                                        :required="!!row.product_id"
+                                        data-no-search
+                                        class="block w-full rounded-md border-gray-300 text-xs font-semibold text-slate-700 h-[38px] px-2 bg-white shadow-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 disabled:bg-slate-100 disabled:text-slate-600">
+                                    <option value="" x-text="row.product_id ? 'Select UOM' : '—'"></option>
+                                    <template x-for="u in (row.allowed_uoms || [])" :key="'uom-'+i+'-'+u.id">
+                                        <option :value="String(u.id)" x-text="u.code || u.name"></option>
+                                    </template>
+                                </select>
                             </td>
 
                             <td class="p-3 align-top min-w-[110px] w-28">
@@ -1354,10 +1346,12 @@ function purchaseInvoiceForm(products, initialOrder, initialOrders, odAccounts, 
             const p = this.products.find(item => String(item.id) === String(prodId));
             if (p) {
                 const uomInfo = this.resolveLineUom(p.id, p.uom_id || null, p.unit);
-                row.uom_id = uomInfo.uom_id || p.uom_id || p.base_uom_id || p.base_uom?.id || '';
-                row.unit = uomInfo.unit || p.unit || p.base_uom?.code || p.base_uom?.name || 'PCS';
+                const resolvedUomId = uomInfo.uom_id || p.uom_id || p.base_uom_id || p.base_uom?.id || '';
+                const resolvedUnit = uomInfo.unit || p.unit || p.base_uom?.code || p.base_uom?.name || 'PCS';
                 row.allowed_uoms = uomInfo.allowed_uoms;
                 row.allow_unit_change = uomInfo.allow_unit_change;
+                row.unit = resolvedUnit;
+                row.uom_id = resolvedUomId;
                 row.tracking_type = p.tracking_type || 'none';
                 row.is_serial_tracked = p.is_serial_tracked !== undefined
                     ? Boolean(p.is_serial_tracked)
@@ -1376,6 +1370,10 @@ function purchaseInvoiceForm(products, initialOrder, initialOrders, odAccounts, 
                 }
                 this.syncSerials(index);
                 this.onUnitCostChange(index);
+                this.$nextTick(() => {
+                    row.uom_id = resolvedUomId;
+                    row.unit = resolvedUnit;
+                });
             }
 
             try {

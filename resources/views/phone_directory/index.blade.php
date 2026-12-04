@@ -195,6 +195,9 @@
     <div class="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
 
         {{-- Filter & Search Form --}}
+        @php
+            $pdFilterControlClass = 'box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500';
+        @endphp
         <form method="GET" action="{{ route('phone-directory.index') }}" id="filterForm" class="border-b border-slate-200/70 bg-slate-50/50 p-3.5">
             <input type="hidden" name="per_page" value="{{ $perPage }}">
             <input type="hidden" name="sort" value="{{ $sort }}">
@@ -213,7 +216,7 @@
                         id="globalSearchInput"
                         value="{{ request('search') }}"
                         placeholder="Search Name, Phone, Email, Company, Designation, Department, City..."
-                        class="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-10 text-xs text-slate-800 placeholder-slate-400 focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 shadow-xs"
+                        class="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-10 text-xs text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 shadow-xs"
                     >
                     @if(request('search'))
                         <button
@@ -231,21 +234,21 @@
                     <button
                         type="button"
                         @click="filtersExpanded = !filtersExpanded"
-                        class="btn-pd-secondary inline-flex items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-xs transition whitespace-nowrap min-h-[38px] focus:outline-none focus:ring-2 focus:ring-purple-500/20"
-                        :class="filtersExpanded ? 'is-active-filter border-purple-400 bg-purple-50 text-purple-950 font-bold' : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-50 hover:border-slate-400'"
+                        class="btn-pd-secondary inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-xs transition whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        :class="filtersExpanded ? 'border-indigo-400 bg-indigo-50 text-indigo-950 font-bold' : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-50 hover:border-slate-400'"
                     >
-                        <svg class="h-4 w-4 shrink-0" :class="filtersExpanded ? 'text-purple-700' : 'text-slate-800'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <svg class="h-4 w-4 shrink-0" :class="filtersExpanded ? 'text-indigo-700' : 'text-slate-800'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
                         </svg>
                         <span>Filter Options</span>
-                        <svg class="h-3 w-3 shrink-0 transition-transform" :class="[filtersExpanded ? 'rotate-180 text-purple-700' : 'text-slate-700']" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                        <svg class="h-3 w-3 shrink-0 transition-transform" :class="[filtersExpanded ? 'rotate-180 text-indigo-700' : 'text-slate-700']" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
                         </svg>
                     </button>
 
                     <button
                         type="submit"
-                        class="btn-pd-primary inline-flex items-center justify-center gap-1.5 rounded-xl bg-purple-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-purple-700 active:bg-purple-800 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 transition whitespace-nowrap min-h-[38px]"
+                        class="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 whitespace-nowrap"
                     >
                         <svg class="h-3.5 w-3.5 shrink-0 text-white" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
@@ -256,7 +259,7 @@
                     @if(request()->anyFilled(['search', 'contact_type', 'department_id', 'designation', 'company_name', 'classification_id', 'state', 'city', 'status', 'category_id', 'important']))
                         <a
                             href="{{ route('phone-directory.index', ['reset_filters' => 1]) }}"
-                            class="btn-pd-secondary inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 shadow-xs hover:bg-slate-50 hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500/20 transition whitespace-nowrap min-h-[38px]"
+                            class="btn-pd-secondary inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 shadow-xs transition hover:bg-slate-50 hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 whitespace-nowrap"
                             title="Reset all filters"
                         >
                             <svg class="h-3.5 w-3.5 shrink-0 text-slate-700" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
@@ -273,7 +276,7 @@
                 {{-- Contact Type --}}
                 <div>
                     <label class="block text-[11px] font-semibold text-slate-600 mb-1">Contact Type</label>
-                    <select name="contact_type" class="w-full rounded-lg border-slate-300 py-1.5 pl-2.5 pr-7 text-xs text-slate-700 focus:border-violet-500 focus:ring-violet-500 shadow-xs">
+                    <select name="contact_type" class="{{ $pdFilterControlClass }}">
                         <option value="">All Types</option>
                         @foreach($contactTypes as $key => $label)
                             <option value="{{ $key }}" @selected(request('contact_type') === $key)>{{ $label }}</option>
@@ -284,7 +287,7 @@
                 {{-- Classification --}}
                 <div>
                     <label class="block text-[11px] font-semibold text-slate-600 mb-1">Classification</label>
-                    <select name="classification_id" class="w-full rounded-lg border-slate-300 py-1.5 pl-2.5 pr-7 text-xs text-slate-700 focus:border-violet-500 focus:ring-violet-500 shadow-xs">
+                    <select name="classification_id" class="{{ $pdFilterControlClass }}">
                         <option value="">All Classifications</option>
                         @foreach($classifications as $classification)
                             <option value="{{ $classification->id }}" @selected((string) request('classification_id') === (string) $classification->id)>{{ $classification->name }}</option>
@@ -295,7 +298,7 @@
                 {{-- Department --}}
                 <div>
                     <label class="block text-[11px] font-semibold text-slate-600 mb-1">Department</label>
-                    <select name="department_id" class="w-full rounded-lg border-slate-300 py-1.5 pl-2.5 pr-7 text-xs text-slate-700 focus:border-violet-500 focus:ring-violet-500 shadow-xs">
+                    <select name="department_id" class="{{ $pdFilterControlClass }}">
                         <option value="">All Departments</option>
                         @foreach($departments as $dept)
                             <option value="{{ $dept->id }}" @selected((string) request('department_id') === (string) $dept->id)>{{ $dept->name }}</option>
@@ -306,7 +309,7 @@
                 {{-- State --}}
                 <div>
                     <label class="block text-[11px] font-semibold text-slate-600 mb-1">State</label>
-                    <select name="state" class="w-full rounded-lg border-slate-300 py-1.5 pl-2.5 pr-7 text-xs text-slate-700 focus:border-violet-500 focus:ring-violet-500 shadow-xs">
+                    <select name="state" class="{{ $pdFilterControlClass }}">
                         <option value="">All States</option>
                         @foreach($states as $code => $st)
                             <option value="{{ $st }}" @selected(request('state') === $st)>{{ $st }}</option>
@@ -323,7 +326,7 @@
                         value="{{ request('city') }}"
                         placeholder="Filter city..."
                         list="cityList"
-                        class="w-full rounded-lg border-slate-300 py-1.5 px-2.5 text-xs text-slate-700 focus:border-violet-500 focus:ring-violet-500 shadow-xs"
+                        class="{{ $pdFilterControlClass }}"
                     >
                     <datalist id="cityList">
                         @foreach($cities as $c)
@@ -335,7 +338,7 @@
                 {{-- Status (includes archive) --}}
                 <div>
                     <label class="block text-[11px] font-semibold text-slate-600 mb-1">Status</label>
-                    <select name="status" class="w-full rounded-lg border-slate-300 py-1.5 pl-2.5 pr-7 text-xs text-slate-700 focus:border-violet-500 focus:ring-violet-500 shadow-xs">
+                    <select name="status" class="{{ $pdFilterControlClass }}">
                         <option value="" @selected(request('status', '') === '')>Current (Active + Inactive)</option>
                         <option value="active" @selected(request('status') === 'active')>Active</option>
                         <option value="inactive" @selected(request('status') === 'inactive')>Inactive</option>

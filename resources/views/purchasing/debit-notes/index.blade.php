@@ -9,29 +9,52 @@
 <div id="listing-container" data-dynamic-container>
     <x-ui.card>
         <x-ui.table-toolbar
-            placeholder="Search Debit Notes By Number, Supplier, Notes..."
-            :searchValue="request('search')"
-            :resetUrl="route('purchasing.debit-notes.index')"
+            search-placeholder="Search Debit Notes By Number, Supplier, Notes..."
+            :search="request('search')"
+            :reset-url="route('purchasing.debit-notes.index')"
         >
             <x-slot name="filters">
-                <select name="status" class="rounded-lg border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500" data-dynamic-filter>
-                    <option value="">All statuses</option>
-                    @foreach(['draft', 'approved', 'posted', 'cancelled'] as $status)
-                        <option value="{{ $status }}" @selected(request('status')===$status)>{{ ucfirst($status) }}</option>
-                    @endforeach
-                </select>
-                <select name="reason" class="rounded-lg border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500" data-dynamic-filter>
-                    <option value="">All reasons</option>
-                    @foreach(['return', 'price', 'damage', 'shortage', 'other'] as $reason)
-                        <option value="{{ $reason }}" @selected(request('reason')===$reason)>{{ ucfirst($reason) }}</option>
-                    @endforeach
-                </select>
-                <select name="supplier_id" class="rounded-lg border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500" data-dynamic-filter>
-                    <option value="">All Suppliers</option>
-                    @foreach($suppliers as $s)
-                        <option value="{{ $s->id }}" @selected(request('supplier_id')==$s->id)>{{ $s->name }}</option>
-                    @endforeach
-                </select>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Status</label>
+                    <select
+                        name="status"
+                        data-dynamic-filter
+                        data-no-search
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                        <option value="">All Statuses</option>
+                        @foreach(['draft', 'approved', 'posted', 'cancelled'] as $status)
+                            <option value="{{ $status }}" @selected(request('status')===$status)>{{ ucfirst($status) }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Reason</label>
+                    <select
+                        name="reason"
+                        data-dynamic-filter
+                        data-no-search
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                        <option value="">All Reasons</option>
+                        @foreach(['return', 'price', 'damage', 'shortage', 'other'] as $reason)
+                            <option value="{{ $reason }}" @selected(request('reason')===$reason)>{{ ucfirst($reason) }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Supplier</label>
+                    <select
+                        name="supplier_id"
+                        data-dynamic-filter
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                        <option value="">All Suppliers</option>
+                        @foreach($suppliers as $s)
+                            <option value="{{ $s->id }}" @selected(request('supplier_id')==$s->id)>{{ $s->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
             </x-slot>
         </x-ui.table-toolbar>
         <div class="overflow-x-auto">

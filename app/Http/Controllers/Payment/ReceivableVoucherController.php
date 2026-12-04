@@ -1,0 +1,300 @@
+<?php
+
+namespace App\Http\Controllers\Payment;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+use Tally\Accounting\VoucherEngine;
+use Tally\Accounting\VoucherNumberer;
+use Tally\Accounting\VoucherStatus;
+use Tally\Accounting\VoucherType;
+use Tally\Context\WorkspaceContext;
+use Tally\Models\Ledger;
+use Tally\Models\Voucher;
+
+class ReceivableVoucherController extends Controller
+{
+    private const TYPES = ['receipt', 'payment', 'contra', 'journal'];
+
+    public function index(Request $request, string $type, WorkspaceContext $context): View|RedirectResponse
+    {
+        $voucherType = $this->resolveType($type);
+        $scope = $this->requireScope($context);
+        if ($scope instanceof RedirectResponse) {
+            return $scope;
+        }
+        [$company, $branch, $year] = $scope;
+
+        $vouchers = Voucher::query()
+            ->with(['entries.ledger', 'branch'])
+            ->where('company_id', $company->id)
+            ->where('financial_year_id', $year->id)
+            ->where('voucher_type', $voucherType->value)
+            ->when($request->filled('q'), function ($query) use ($request) {
+                $like = '%'.str_replace(['%', '_'], ['\\%', '\\_'], trim((string) $request->input('q'))).'%';
+                $query->where(function ($inner) use ($like) {
+                    $inner->where('voucher_number', 'like', $like)
+                        ->orWhere('narration', 'like', $like)
+                        ->orWhere('reference_number', 'like', $like);
+                });
+            })
+            ->orderByDesc('voucher_date')
+            ->orderByDesc('id')
+            ->paginate(20)
+            ->withQueryString();
+
+        return view('payments.vouchers.index', [
+            'type' => $type,
+            'voucherType' => $voucherType,
+            'vouchers' => $vouchers,
+            'company' => $company,
+            'branch' => $branch,
+            'year' => $year,
+            'filters' => $request->only(['q']),
+        ]);
+    }
+
+    public function create(string $type, WorkspaceContext $context, VoucherNumberer $numbers): View|RedirectResponse
+    {
+        $voucherType = $this->resolveType($type);
+        $scope = $this->requireScope($context);
+        if ($scope instanceof RedirectResponse) {
+            return $scope;
+        }
+        [$company, $branch, $year] = $scope;
+
+        [$partyLedgers, $cashBankLedgers, $allLedgers] = $this->ledgerSets($company);
+
+        return view('payments.vouchers.create', [
+            'type' => $type,
+            'voucherType' => $voucherType,
+            'company' => $company,
+            'branch' => $branch,
+            'year' => $year,
+            'partyLedgers' => $partyLedgers,
+            'cashBankLedgers' => $cashBankLedgers,
+            'allLedgers' => $allLedgers,
+            'nextNumber' => $numbers->peek($company, $branch, $year, $voucherType),
+            'defaultDate' => app(\Tally\Context\WorkingCalendar::class)->date($company, request()->user(), $year),
+        ]);
+    }
+
+    public function store(Request $request, string $type, WorkspaceContext $context, VoucherEngine $engine): RedirectResponse
+    {
+        $voucherType = $this->resolveType($type);
+        $scope = $this->requireScope($context);
+        if ($scope instanceof RedirectResponse) {
+            return $scope;
+        }
+        [$company, $branch, $year] = $scope;
+
+        $validated = $request->validate([
+            'voucher_date' => ['required', 'date'],
+            'reference_number' => ['nullable', 'string', 'max:50'],
+            'narration' => ['nullable', 'string', 'max:1000'],
+            'action' => ['required', Rule::in(['draft', 'post'])],
+            'party_ledger_id' => ['nullable', 'integer'],
+            'cash_bank_ledger_id' => ['nullable', 'integer'],
+            'from_ledger_id' => ['nullable', 'integer'],
+            'to_ledger_id' => ['nullable', 'integer'],
+            'amount' => ['nullable', 'numeric', 'min:0.01'],
+            'entries' => ['nullable', 'array', 'min:1'],
+            'entries.*.ledger_id' => ['nullable', 'integer'],
+            'entries.*.debit' => ['nullable', 'numeric', 'min:0'],
+            'entries.*.credit' => ['nullable', 'numeric', 'min:0'],
+            'entries.*.narration' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $entries = $this->buildEntries($voucherType, $validated);
+        if (count($entries) < 2) {
+            throw ValidationException::withMessages([
+                'entries' => 'Add at least two ledger lines with amounts.',
+            ]);
+        }
+
+        $input = [
+            'voucher_date' => $validated['voucher_date'],
+            'reference_number' => $validated['reference_number'] ?? '',
+            'narration' => $validated['narration'] ?? '',
+            'action' => $validated['action'],
+            'entries' => $entries,
+            'allocations' => [],
+            'is_invoice' => false,
+            'is_post_dated' => false,
+            'is_optional' => false,
+            'is_memo' => false,
+        ];
+
+        $post = $validated['action'] === 'post';
+
+        try {
+            $voucher = $engine->save(
+                $company,
+                $branch,
+                $year,
+                $request->user(),
+                $voucherType,
+                $input,
+                $post,
+            );
+        } catch (ValidationException $e) {
+            throw $e;
+        }
+
+        return redirect()
+            ->route('receivables.vouchers.show', ['type' => $type, 'voucher' => $voucher])
+            ->with('success', $post
+                ? $voucherType->label().' posted.'
+                : $voucherType->label().' saved as draft.');
+    }
+
+    public function show(string $type, Voucher $voucher, WorkspaceContext $context): View|RedirectResponse
+    {
+        $voucherType = $this->resolveType($type);
+        $scope = $this->requireScope($context);
+        if ($scope instanceof RedirectResponse) {
+            return $scope;
+        }
+        [$company] = $scope;
+
+        if ((int) $voucher->company_id !== (int) $company->id || $voucher->voucher_type !== $voucherType) {
+            abort(404);
+        }
+
+        $voucher->load(['entries.ledger', 'creator', 'branch', 'financialYear']);
+
+        return view('payments.vouchers.show', [
+            'type' => $type,
+            'voucherType' => $voucherType,
+            'voucher' => $voucher,
+            'company' => $company,
+        ]);
+    }
+
+    private function resolveType(string $type): VoucherType
+    {
+        if (! in_array($type, self::TYPES, true)) {
+            abort(404);
+        }
+
+        return match ($type) {
+            'receipt' => VoucherType::Receipt,
+            'payment' => VoucherType::Payment,
+            'contra' => VoucherType::Contra,
+            default => VoucherType::Journal,
+        };
+    }
+
+    /**
+     * @return array{0: \Tally\Models\Company, 1: \Tally\Models\Branch, 2: \Tally\Models\FinancialYear}|RedirectResponse
+     */
+    private function requireScope(WorkspaceContext $context): array|RedirectResponse
+    {
+        $context->resolve();
+        $company = $context->company();
+        $branch = $context->branch();
+        $year = $context->financialYear();
+
+        if (! $company || ! $branch || ! $year) {
+            return redirect()
+                ->route('books.tally.dashboard')
+                ->with('error', 'Select company, branch, and financial year before recording vouchers.');
+        }
+
+        return [$company, $branch, $year];
+    }
+
+    /**
+     * @return array{0: \Illuminate\Support\Collection, 1: \Illuminate\Support\Collection, 2: \Illuminate\Support\Collection}
+     */
+    private function ledgerSets(\Tally\Models\Company $company): array
+    {
+        $ledgers = $company->ledgers()
+            ->with('accountGroup.parent')
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get();
+
+        $cashBank = $ledgers->filter(fn (Ledger $ledger) => $ledger->isCashOrBank())->values();
+        $party = $ledgers->filter(fn (Ledger $ledger) => $ledger->isCustomer() || $ledger->isSupplier())->values();
+
+        return [$party, $cashBank, $ledgers->values()];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return list<array<string, mixed>>
+     */
+    private function buildEntries(VoucherType $type, array $data): array
+    {
+        if ($type === VoucherType::Journal) {
+            $rows = [];
+            foreach ($data['entries'] ?? [] as $entry) {
+                $ledgerId = (int) ($entry['ledger_id'] ?? 0);
+                $debit = (float) ($entry['debit'] ?? 0);
+                $credit = (float) ($entry['credit'] ?? 0);
+                if ($ledgerId <= 0 || ($debit <= 0 && $credit <= 0)) {
+                    continue;
+                }
+                $rows[] = [
+                    'ledger_id' => $ledgerId,
+                    'debit' => $debit > 0 ? number_format($debit, 2, '.', '') : '0',
+                    'credit' => $credit > 0 ? number_format($credit, 2, '.', '') : '0',
+                    'narration' => $entry['narration'] ?? null,
+                    'reference' => null,
+                ];
+            }
+
+            return $rows;
+        }
+
+        $amount = round((float) ($data['amount'] ?? 0), 2);
+        if ($amount <= 0) {
+            throw ValidationException::withMessages([
+                'amount' => 'Enter a valid amount.',
+            ]);
+        }
+        $amountStr = number_format($amount, 2, '.', '');
+
+        if ($type === VoucherType::Contra) {
+            $from = (int) ($data['from_ledger_id'] ?? 0);
+            $to = (int) ($data['to_ledger_id'] ?? 0);
+            if ($from <= 0 || $to <= 0 || $from === $to) {
+                throw ValidationException::withMessages([
+                    'from_ledger_id' => 'Select different From and To cash/bank ledgers.',
+                ]);
+            }
+
+            return [
+                ['ledger_id' => $to, 'debit' => $amountStr, 'credit' => '0', 'narration' => null, 'reference' => null],
+                ['ledger_id' => $from, 'debit' => '0', 'credit' => $amountStr, 'narration' => null, 'reference' => null],
+            ];
+        }
+
+        $party = (int) ($data['party_ledger_id'] ?? 0);
+        $cashBank = (int) ($data['cash_bank_ledger_id'] ?? 0);
+        if ($party <= 0 || $cashBank <= 0) {
+            throw ValidationException::withMessages([
+                'party_ledger_id' => 'Select both party ledger and cash/bank ledger.',
+            ]);
+        }
+
+        if ($type === VoucherType::Receipt) {
+            // Debit cash/bank, credit party (debtor)
+            return [
+                ['ledger_id' => $cashBank, 'debit' => $amountStr, 'credit' => '0', 'narration' => null, 'reference' => null],
+                ['ledger_id' => $party, 'debit' => '0', 'credit' => $amountStr, 'narration' => null, 'reference' => null],
+            ];
+        }
+
+        // Payment: debit party (or expense/creditor), credit cash/bank
+        return [
+            ['ledger_id' => $party, 'debit' => $amountStr, 'credit' => '0', 'narration' => null, 'reference' => null],
+            ['ledger_id' => $cashBank, 'debit' => '0', 'credit' => $amountStr, 'narration' => null, 'reference' => null],
+        ];
+    }
+}

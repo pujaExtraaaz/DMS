@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Organization;
 
 use App\Domains\Organization\Models\BusinessGroup;
 use App\Domains\Organization\Models\Company;
+use App\Domains\Organization\Support\CompanyBrandingUpload;
 use App\Http\Controllers\Controller;
 use App\Support\CodeGenerator;
 use App\Support\IndianStates;
@@ -256,10 +257,13 @@ class CompanyController extends Controller
         }
 
         if ($company->logo_path) {
-            $cleanPath = $company->getCleanLogoPath();
-            if ($cleanPath && Storage::disk('public')->exists($cleanPath)) {
-                Storage::disk('public')->delete($cleanPath);
-            }
+            CompanyBrandingUpload::delete($company->logo_path);
+        }
+        if ($company->digital_signature_path) {
+            CompanyBrandingUpload::delete($company->digital_signature_path);
+        }
+        if ($company->company_stamp_path) {
+            CompanyBrandingUpload::delete($company->company_stamp_path);
         }
 
         $companyName = $company->name;
@@ -393,6 +397,11 @@ class CompanyController extends Controller
             'due_date_basis' => 'nullable|in:invoice_date,inward_date',
             'logo' => ['nullable', 'file', 'mimes:jpeg,png,jpg,webp,svg', 'max:2048'],
             'remove_logo' => 'nullable|boolean',
+            'digital_signature' => ['nullable', 'file', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
+            'remove_digital_signature' => 'nullable|boolean',
+            'company_stamp' => ['nullable', 'file', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
+            'remove_company_stamp' => 'nullable|boolean',
+            'print_signature_on_invoices' => 'nullable|boolean',
         ];
 
         $messages = [
@@ -418,6 +427,10 @@ class CompanyController extends Controller
             'logo.file' => 'The uploaded logo must be a valid file.',
             'logo.mimes' => 'The company logo must be a file of type: PNG, JPG, JPEG, WEBP, or SVG.',
             'logo.max' => 'The company logo size must not exceed 2 MB.',
+            'digital_signature.mimes' => 'The digital signature must be a PNG, JPG, or WEBP image.',
+            'digital_signature.max' => 'The digital signature size must not exceed 2 MB.',
+            'company_stamp.mimes' => 'The company stamp must be a PNG, JPG, or WEBP image.',
+            'company_stamp.max' => 'The company stamp size must not exceed 2 MB.',
             'bank_accounts.*.swift_code.regex' => 'The SWIFT Code must be a valid 8 or 11 character BIC/SWIFT code (e.g. HDFCINBB or HDFCINBBXXX).',
             'swift_code.regex' => 'The SWIFT Code must be a valid 8 or 11 character BIC/SWIFT code (e.g. HDFCINBB or HDFCINBBXXX).',
         ];
@@ -576,6 +589,40 @@ class CompanyController extends Controller
                 Storage::disk('public')->delete($cleanPath);
             }
             $data['logo_path'] = null;
+        }
+
+        $data['print_signature_on_invoices'] = $request->boolean('print_signature_on_invoices');
+
+        if ($request->hasFile('digital_signature')) {
+            $path = CompanyBrandingUpload::store($request->file('digital_signature'), 'companies/signatures');
+            if ($path === false) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'digital_signature' => 'Failed to save the uploaded digital signature.',
+                ]);
+            }
+            if ($company?->digital_signature_path && $company->digital_signature_path !== $path) {
+                CompanyBrandingUpload::delete($company->digital_signature_path);
+            }
+            $data['digital_signature_path'] = $path;
+        } elseif ($request->boolean('remove_digital_signature') && $company?->digital_signature_path) {
+            CompanyBrandingUpload::delete($company->digital_signature_path);
+            $data['digital_signature_path'] = null;
+        }
+
+        if ($request->hasFile('company_stamp')) {
+            $path = CompanyBrandingUpload::store($request->file('company_stamp'), 'companies/stamps');
+            if ($path === false) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'company_stamp' => 'Failed to save the uploaded company stamp.',
+                ]);
+            }
+            if ($company?->company_stamp_path && $company->company_stamp_path !== $path) {
+                CompanyBrandingUpload::delete($company->company_stamp_path);
+            }
+            $data['company_stamp_path'] = $path;
+        } elseif ($request->boolean('remove_company_stamp') && $company?->company_stamp_path) {
+            CompanyBrandingUpload::delete($company->company_stamp_path);
+            $data['company_stamp_path'] = null;
         }
 
         return $data;

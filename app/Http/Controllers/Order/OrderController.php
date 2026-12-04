@@ -379,46 +379,27 @@ class OrderController extends Controller
 
         $product = Product::query()
             ->where('is_active', true)
-            ->with([
-                'baseUom',
-                'productUoms.uom' => function ($query) {
-                    $query
-                        ->where('is_active', true)
-                        ->orderBy('name');
-                },
-            ])
+            ->with(['baseUom', 'alternateUom', 'productUoms.uom'])
             ->findOrFail($validated['product_id']);
 
-        $uoms = $product->productUoms
-            ->filter(fn ($productUom) => $productUom->uom !== null)
-            ->map(function ($productUom) {
-                $uom = $productUom->uom;
+        $productUomById = $product->productUoms->keyBy(fn ($pu) => (string) $pu->uom_id);
+
+        $uoms = $product->getAllowedUoms()
+            ->map(function (array $allowed) use ($product, $productUomById) {
+                $productUom = $productUomById->get((string) $allowed['id']);
 
                 return [
-                    'id' => (string) $uom->id,
-                    'name' => $uom->name,
-                    'code' => $uom->code,
-                    'conversion_factor' => (float) $productUom->conversion_factor,
-                    'is_base' => (bool) $productUom->is_base,
-                    'selling_price' => $productUom->selling_price,
-                    'purchase_price' => $productUom->purchase_price,
-                    'label' => $uom->name . ' (' . $uom->code . ')',
+                    'id' => (string) $allowed['id'],
+                    'name' => $allowed['name'],
+                    'code' => $allowed['code'],
+                    'conversion_factor' => (float) ($productUom?->conversion_factor ?? 1),
+                    'is_base' => (bool) ($allowed['is_base'] ?? false),
+                    'selling_price' => $productUom?->selling_price ?? $product->selling_price,
+                    'purchase_price' => $productUom?->purchase_price ?? $product->purchase_price,
+                    'label' => ($allowed['name'] ?: $allowed['code']).' ('.$allowed['code'].')',
                 ];
             })
             ->values();
-
-        if ($uoms->isEmpty() && $product->baseUom) {
-            $uoms = collect([[
-                'id' => (string) $product->baseUom->id,
-                'name' => $product->baseUom->name,
-                'code' => $product->baseUom->code,
-                'conversion_factor' => 1.0,
-                'is_base' => true,
-                'selling_price' => $product->selling_price,
-                'purchase_price' => $product->purchase_price,
-                'label' => $product->baseUom->name . ' (' . $product->baseUom->code . ')',
-            ]]);
-        }
 
         return response()->json($uoms);
     }

@@ -959,30 +959,20 @@
                                 </template>
                             </td>
 
-                            {{-- UOM Column --}}
+                            {{-- UOM Column: stable select (no x-if) so product autofill stays visible --}}
                             <td class="p-3 align-top min-w-[95px] w-28 text-center">
-                                <template x-if="!row.allow_unit_change">
-                                    <div class="relative">
-                                        <input type="hidden" :name="`items[${i}][uom_id]`" :value="row.uom_id">
-                                        <span class="inline-flex items-center justify-center w-full h-[38px] px-2 text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 rounded-md cursor-not-allowed select-none"
-                                              x-text="row.unit || '—'"
-                                              :title="row.product_id ? ('Unit locked to ' + (row.unit || 'configured unit') + ' (single unit configured)') : 'Select a product'">
-                                        </span>
-                                    </div>
-                                </template>
-                                <template x-if="row.allow_unit_change">
-                                    <div>
-                                        <select :name="`items[${i}][uom_id]`"
-                                                x-model="row.uom_id"
-                                                @change="onUomChange(i)"
-                                                required
-                                                class="block w-full rounded-md border-gray-300 text-xs font-semibold text-slate-700 h-[38px] px-2 bg-white shadow-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500">
-                                            <template x-for="u in (row.allowed_uoms || [])" :key="u.id">
-                                                <option :value="String(u.id)" x-text="u.code || u.name" :selected="String(u.id) === String(row.uom_id)"></option>
-                                            </template>
-                                        </select>
-                                    </div>
-                                </template>
+                                <select :name="`items[${i}][uom_id]`"
+                                        x-model="row.uom_id"
+                                        @change="onUomChange(i)"
+                                        :disabled="!row.product_id || !(row.allowed_uoms || []).length"
+                                        :required="!!row.product_id"
+                                        data-no-search
+                                        class="block w-full rounded-md border-gray-300 text-xs font-semibold text-slate-700 h-[38px] px-2 bg-white shadow-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 disabled:bg-slate-100 disabled:text-slate-600">
+                                    <option value="" x-text="row.product_id ? 'Select UOM' : '—'"></option>
+                                    <template x-for="u in (row.allowed_uoms || [])" :key="'uom-'+row._key+'-'+u.id">
+                                        <option :value="String(u.id)" x-text="u.code || u.name"></option>
+                                    </template>
+                                </select>
                             </td>
 
                             {{-- Quantity Column --}}
@@ -3623,16 +3613,23 @@ function salesInvoiceForm(products, uoms, schemes, customers, initialOrder, init
             const p = this.products.find(item => String(item.id) === String(prodId));
             if (p) {
                 const uomInfo = this.resolveLineUom(p.id, null, p.unit);
-                row.uom_id = uomInfo.uom_id;
-                row.unit = uomInfo.unit;
                 row.allowed_uoms = uomInfo.allowed_uoms;
                 row.allow_unit_change = uomInfo.allow_unit_change;
+                row.unit = uomInfo.unit;
+                row.uom_id = uomInfo.uom_id;
 
                 row.tracking_type = p.tracking_type || 'none';
                 row.unit_price = Number(p.selling_price) || 0;
                 row.discount_type = p.selling_discount_type || 'percent';
                 row.discount_value = Number(p.selling_discount_value) || 0;
                 row.tax_rate = Number(p.tax_rate) || 0;
+
+                // Re-bind after Alpine renders UOM <option>s
+                this.$nextTick(() => {
+                    row.uom_id = uomInfo.uom_id;
+                    row.unit = uomInfo.unit;
+                    this.recalc();
+                });
             }
             this.recalc();
         },

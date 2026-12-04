@@ -15,25 +15,26 @@
             :reset-url="route('purchasing.landed-costs.index')"
         >
             <x-slot name="filters">
-                <div class="flex items-center gap-1">
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">From</label>
                     <input
                         type="date"
                         name="date_from"
                         value="{{ request('date_from') }}"
                         data-dynamic-filter
-                        placeholder="From"
                         title="From Date"
-                        class="rounded-lg border-slate-300 py-1 px-2 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                     />
-                    <span class="text-xs text-slate-400">to</span>
+                </div>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">To</label>
                     <input
                         type="date"
                         name="date_to"
                         value="{{ request('date_to') }}"
                         data-dynamic-filter
-                        placeholder="To"
                         title="To Date"
-                        class="rounded-lg border-slate-300 py-1 px-2 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                     />
                 </div>
             </x-slot>

@@ -1,6 +1,9 @@
 @extends('layouts.dms')
 @section('title', 'Create Credit Note')
 @section('content')
+@php
+    $productUomMap = $products->mapWithKeys(fn ($p) => [(string) $p->id => (string) ($p->base_uom_id ?? '')])->all();
+@endphp
 <x-ui.page-header title="Create Credit Note">
     <x-slot name="actions"><x-ui.button variant="secondary" :href="route('credit-notes.index')">Back</x-ui.button></x-slot>
 </x-ui.page-header>
@@ -32,18 +35,31 @@
         <label class="block text-sm font-medium text-gray-700 mb-1">Notes</label>
         <textarea name="notes" rows="2" class="block w-full rounded-lg border-gray-300 text-sm">{{ old('notes') }}</textarea>
     </div>
-    <div class="border rounded-xl overflow-hidden" x-data="{ rows: [{product_id:'',uom_id:'',quantity:1,unit_price:0,tax_amount:0,description:''}] }">
+    <div
+        class="border rounded-xl overflow-hidden"
+        x-data="{
+            rows: [{product_id:'',uom_id:'',quantity:1,unit_price:0,tax_amount:0,description:''}],
+            productUoms: @js($productUomMap),
+            onProductChange(row) {
+                row.uom_id = this.productUoms[String(row.product_id)] || '';
+                this.$nextTick(() => {
+                    row.uom_id = this.productUoms[String(row.product_id)] || '';
+                    window.DmsSearchableSelect?.syncAll?.();
+                });
+            }
+        }"
+    >
         <div class="bg-slate-50 px-3 py-2 text-sm font-semibold">Lines</div>
         <div class="p-3 space-y-3">
             <template x-for="(row, index) in rows" :key="index">
                 <div class="grid grid-cols-1 md:grid-cols-6 gap-2">
-                    <select :name="`items[${index}][product_id]`" x-model="row.product_id" class="rounded-lg border-gray-300 text-sm">
+                    <select :name="`items[${index}][product_id]`" x-model="row.product_id" @change="onProductChange(row)" class="rounded-lg border-gray-300 text-sm">
                         <option value="">Product</option>
                         @foreach($products as $product)
                             <option value="{{ $product->id }}">{{ $product->name }}</option>
                         @endforeach
                     </select>
-                    <select :name="`items[${index}][uom_id]`" x-model="row.uom_id" class="rounded-lg border-gray-300 text-sm">
+                    <select :name="`items[${index}][uom_id]`" x-model="row.uom_id" class="rounded-lg border-gray-300 text-sm" data-no-search>
                         <option value="">UOM</option>
                         @foreach($uoms as $uom)
                             <option value="{{ $uom->id }}">{{ $uom->code }}</option>

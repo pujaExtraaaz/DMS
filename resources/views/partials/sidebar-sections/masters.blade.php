@@ -88,6 +88,9 @@
             @if($can('designations.view', 'masters.view', 'customers.view'))
                 <a href="{{ route('masters.designations.index') }}" class="{{ $itemClass }} {{ $linkClass(['masters.designations.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Designations</span></a>
             @endif
+            @if($can('masters.view', 'customers.view', 'sales.view', 'sales.manage'))
+                <a href="{{ route('masters.areas.index') }}" class="{{ $itemClass }} {{ $linkClass(['masters.areas.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Regions / Areas</span></a>
+            @endif
             @if($can('price-master.view', 'masters.view'))
                 <a href="{{ route('masters.price-masters.index') }}" class="{{ $itemClass }} {{ $linkClass(['masters.price-masters.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Price List</span></a>
             @endif

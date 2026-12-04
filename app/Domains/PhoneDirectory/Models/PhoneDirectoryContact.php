@@ -342,9 +342,15 @@ class PhoneDirectoryContact extends Model
             $query->where('state', $filters['state']);
         }
 
-        // City
+        // City (also match area — many contacts store locality in area)
         if (! empty($filters['city'])) {
-            $query->where('city', 'like', "%{$filters['city']}%");
+            $city = trim((string) $filters['city']);
+            $query->where(function ($q) use ($city) {
+                $q->where('city', 'like', "%{$city}%")
+                    ->orWhere('area', 'like', "%{$city}%")
+                    ->orWhereRaw('LOWER(TRIM(city)) = ?', [mb_strtolower($city)])
+                    ->orWhereRaw('LOWER(TRIM(area)) = ?', [mb_strtolower($city)]);
+            });
         }
 
         // Category

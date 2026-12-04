@@ -43,6 +43,17 @@ return Application::configure(basePath: dirname(__DIR__))
 
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Windows/XAMPP: a broken Monolog stream must not replace the real exception
+        // (and must not recurse while trying to log the logging failure).
+        $exceptions->report(function (\UnexpectedValueException $e) {
+            $message = $e->getMessage();
+            if (str_contains($message, 'Writing to the log file failed')
+                || str_contains($message, 'Exclusive locks are not supported')
+                || str_contains($message, 'Bad file descriptor')) {
+                return false;
+            }
+        });
+
         $exceptions->render(function (\Illuminate\Session\TokenMismatchException $e, \Illuminate\Http\Request $request) {
             if ($request->expectsJson()) {
                 return response()->json(['message' => 'Page expired.'], 419);

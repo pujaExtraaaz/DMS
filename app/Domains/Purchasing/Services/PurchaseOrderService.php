@@ -1819,16 +1819,21 @@ class PurchaseOrderService
             }
         }
 
+        $collisionCheck = fn (string $no) => PurchaseOrder::query()
+            ->where('po_no', $no)
+            ->when($companyId, fn ($q) => $q->where('company_id', $companyId))
+            ->exists();
+
         if ($series) {
             return $this->documentNumberService->nextFromSeries(
                 $series,
                 $poDate,
                 $companyId,
-                fn (string $no) => PurchaseOrder::query()->where('po_no', $no)->when($companyId, fn ($q) => $q->where('company_id', $companyId))->exists()
+                $collisionCheck
             );
         }
 
-        return $this->documentNumberService->next('PO', $poDate, 4, $companyId);
+        return $this->documentNumberService->next('PO', $poDate, 4, $companyId, null, null, $collisionCheck);
     }
 
     protected function resolvePurchaseInvoiceNumber(array $data, ?int $companyId): string

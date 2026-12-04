@@ -203,7 +203,7 @@
                         <th class="px-2 py-2 text-right font-semibold text-slate-600 w-20">Qty</th>
                         <th class="px-2 py-2 text-left font-semibold text-slate-600 w-24">UOM</th>
                         <th class="px-2 py-2 text-right font-semibold text-slate-600 w-24">Rate</th>
-                        <th class="px-2 py-2 text-right font-semibold text-slate-600 w-28">Discount</th>
+                        <th class="px-2 py-2 text-right font-semibold text-slate-600 min-w-[140px]">Discount</th>
                         <th class="px-2 py-2 text-right font-semibold text-slate-600 w-20">GST %</th>
                         <th class="px-2 py-2 text-right font-semibold text-slate-600 w-24">Line Total</th>
                         <th class="px-2 py-2 text-center font-semibold text-slate-600 w-10"></th>
@@ -232,7 +232,7 @@
                                 <input type="number" step="0.0001" min="0.0001" :name="`items[${index}][quantity]`" x-model="line.quantity" required class="block w-full rounded border-gray-300 text-xs text-right" />
                             </td>
                             <td class="px-2 py-2 align-top">
-                                <select :name="`items[${index}][uom_id]`" x-model="line.uom_id" class="block w-full rounded border-gray-300 text-xs">
+                                <select :name="`items[${index}][uom_id]`" x-model="line.uom_id" class="block w-full rounded border-gray-300 text-xs" data-no-search>
                                     <option value="">—</option>
                                     @foreach($uoms as $u)
                                         <option value="{{ $u->id }}">{{ $u->code ?? $u->name }}</option>
@@ -243,12 +243,21 @@
                                 <input type="number" step="0.01" min="0" :name="`items[${index}][unit_price]`" x-model="line.unit_price" required class="block w-full rounded border-gray-300 text-xs text-right" />
                             </td>
                             <td class="px-2 py-2 align-top">
-                                <div class="flex gap-1">
-                                    <select :name="`items[${index}][discount_type]`" x-model="line.discount_type" class="rounded border-gray-300 text-[11px] px-1">
+                                <div class="flex items-center gap-1.5 min-w-[130px]">
+                                    <select :name="`items[${index}][discount_type]`"
+                                            x-model="line.discount_type"
+                                            data-no-search
+                                            class="w-14 shrink-0 rounded border-gray-300 text-[11px] px-1 py-1.5 bg-white">
                                         <option value="percent">%</option>
                                         <option value="amount">₹</option>
                                     </select>
-                                    <input type="number" step="0.01" min="0" :name="`items[${index}][discount_value]`" x-model="line.discount_value" class="block w-full rounded border-gray-300 text-xs text-right" />
+                                    <input type="number"
+                                           step="0.01"
+                                           min="0"
+                                           :name="`items[${index}][discount_value]`"
+                                           x-model="line.discount_value"
+                                           placeholder="0"
+                                           class="min-w-0 flex-1 rounded border-gray-300 text-xs text-right py-1.5 px-2" />
                                 </div>
                             </td>
                             <td class="px-2 py-2 align-top">
@@ -286,11 +295,11 @@
                 <div class="flex items-center justify-between gap-2">
                     <span class="text-slate-600">Extra Discount:</span>
                     <div class="flex items-center gap-1 w-40">
-                        <select name="universal_discount_type" x-model="universalDiscountType" class="rounded border-gray-300 text-xs px-1.5 py-1">
+                        <select name="universal_discount_type" x-model="universalDiscountType" data-no-search class="w-14 shrink-0 rounded border-gray-300 text-xs px-1.5 py-1.5 bg-white">
                             <option value="percent">%</option>
                             <option value="amount">₹</option>
                         </select>
-                        <input type="number" step="0.01" min="0" name="universal_discount_value" x-model="universalDiscountValue" class="block w-full rounded border-gray-300 text-xs text-right py-1" />
+                        <input type="number" step="0.01" min="0" name="universal_discount_value" x-model="universalDiscountValue" placeholder="0" class="block w-full min-w-[4.5rem] rounded border-gray-300 text-xs text-right py-1.5 px-2" />
                     </div>
                 </div>
                 <div class="flex justify-between"><span class="text-slate-600">Taxable Amount:</span><span class="font-mono">₹<span x-text="totals.taxable.toFixed(2)"></span></span></div>
@@ -372,11 +381,15 @@ function proformaForm(config) {
             line.is_general = false;
             line.description = p.name;
             line.hsn_code = p.hsn_code || '';
-            line.uom_id = p.uom_id || '';
+            const resolvedUom = p.uom_id || '';
+            line.uom_id = resolvedUom;
             line.unit_price = p.selling_price || 0;
             line.tax_rate = p.tax_rate || 0;
             line.discount_type = p.discount_type || 'percent';
             line.discount_value = p.discount_value || 0;
+            this.$nextTick(() => {
+                line.uom_id = resolvedUom;
+            });
         },
 
         addLine() {

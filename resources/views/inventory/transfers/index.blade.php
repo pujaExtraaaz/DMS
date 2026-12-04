@@ -42,38 +42,40 @@
                 :reset-url="route('inventory.transfers.index', ['tab' => 'name'])"
             >
                 <x-slot name="filters">
-                    <input type="hidden" name="tab" value="name" data-dynamic-filter>
+                    <div class="hidden" aria-hidden="true"><input type="hidden" name="tab" value="name" data-dynamic-filter></div>
 
-                    <select
-                        name="warehouse_id"
-                        data-dynamic-filter
-                        class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
-                    >
-                        <option value="">Warehouse: All</option>
-                        @foreach($warehouses ?? [] as $w)
-                            <option value="{{ $w->id }}" @selected(request('warehouse_id') == $w->id)>{{ $w->name }}</option>
-                        @endforeach
-                    </select>
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">Warehouse</label>
+                        <select
+                            name="warehouse_id"
+                            data-dynamic-filter
+                            class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                        >
+                            <option value="">All Warehouses</option>
+                            @foreach($warehouses ?? [] as $w)
+                                <option value="{{ $w->id }}" @selected(request('warehouse_id') == $w->id)>{{ $w->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
 
-                    <div class="flex items-center gap-1">
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">From</label>
                         <input
                             type="date"
                             name="date_from"
                             value="{{ request('date_from') }}"
                             data-dynamic-filter
-                            placeholder="From"
-                            title="From Date"
-                            class="rounded-lg border-slate-300 py-1 px-2 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
+                            class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                         />
-                        <span class="text-xs text-slate-400">to</span>
+                    </div>
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">To</label>
                         <input
                             type="date"
                             name="date_to"
                             value="{{ request('date_to') }}"
                             data-dynamic-filter
-                            placeholder="To"
-                            title="To Date"
-                            class="rounded-lg border-slate-300 py-1 px-2 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
+                            class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                         />
                     </div>
                 </x-slot>
@@ -167,60 +169,69 @@
                 :reset-url="route('inventory.transfers.index', ['tab' => 'location'])"
             >
                 <x-slot name="filters">
-                    <input type="hidden" name="tab" value="location" data-dynamic-filter>
+                    <div class="hidden" aria-hidden="true"><input type="hidden" name="tab" value="location" data-dynamic-filter></div>
 
-                    <select
-                        name="status"
-                        data-dynamic-filter
-                        class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
-                    >
-                        <option value="">Status: All</option>
-                        @foreach(['draft', 'in_transit', 'received', 'completed', 'cancelled'] as $st)
-                            <option value="{{ $st }}" @selected(request('status') === $st)>{{ ucfirst(str_replace('_', ' ', $st)) }}</option>
-                        @endforeach
-                    </select>
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">Status</label>
+                        <select
+                            name="status"
+                            data-dynamic-filter
+                            data-no-search
+                            class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                        >
+                            <option value="">All Statuses</option>
+                            @foreach(['draft', 'in_transit', 'received', 'completed', 'cancelled'] as $st)
+                                <option value="{{ $st }}" @selected(request('status') === $st)>{{ ucfirst(str_replace('_', ' ', $st)) }}</option>
+                            @endforeach
+                        </select>
+                    </div>
 
-                    <select
-                        name="from_warehouse_id"
-                        data-dynamic-filter
-                        class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
-                    >
-                        <option value="">From: All</option>
-                        @foreach($warehouses ?? [] as $w)
-                            <option value="{{ $w->id }}" @selected(request('from_warehouse_id') == $w->id)>{{ $w->name }}</option>
-                        @endforeach
-                    </select>
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">From Warehouse</label>
+                        <select
+                            name="from_warehouse_id"
+                            data-dynamic-filter
+                            class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                        >
+                            <option value="">All From Warehouses</option>
+                            @foreach($warehouses ?? [] as $w)
+                                <option value="{{ $w->id }}" @selected(request('from_warehouse_id') == $w->id)>{{ $w->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
 
-                    <select
-                        name="to_warehouse_id"
-                        data-dynamic-filter
-                        class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
-                    >
-                        <option value="">To: All</option>
-                        @foreach($warehouses ?? [] as $w)
-                            <option value="{{ $w->id }}" @selected(request('to_warehouse_id') == $w->id)>{{ $w->name }}</option>
-                        @endforeach
-                    </select>
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">To Warehouse</label>
+                        <select
+                            name="to_warehouse_id"
+                            data-dynamic-filter
+                            class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                        >
+                            <option value="">All To Warehouses</option>
+                            @foreach($warehouses ?? [] as $w)
+                                <option value="{{ $w->id }}" @selected(request('to_warehouse_id') == $w->id)>{{ $w->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
 
-                    <div class="flex items-center gap-1">
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">From</label>
                         <input
                             type="date"
                             name="date_from"
                             value="{{ request('date_from') }}"
                             data-dynamic-filter
-                            placeholder="From"
-                            title="From Date"
-                            class="rounded-lg border-slate-300 py-1 px-2 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
+                            class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                         />
-                        <span class="text-xs text-slate-400">to</span>
+                    </div>
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">To</label>
                         <input
                             type="date"
                             name="date_to"
                             value="{{ request('date_to') }}"
                             data-dynamic-filter
-                            placeholder="To"
-                            title="To Date"
-                            class="rounded-lg border-slate-300 py-1 px-2 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
+                            class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                         />
                     </div>
                 </x-slot>

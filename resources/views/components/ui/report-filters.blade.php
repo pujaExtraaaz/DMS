@@ -49,164 +49,61 @@
     $products = collect($products ?? []);
     $warehouses = collect($warehouses ?? []);
 
-    $toOpts = fn ($items) => $items->map(function ($item) {
-        if (is_array($item)) {
-            return [
-                'id' => (string) ($item['id'] ?? ''),
-                'name' => (string) ($item['name'] ?? ''),
-                'code' => isset($item['code']) ? (string) $item['code'] : null,
-            ];
-        }
+    $filterControlClass = 'box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500';
 
-        return [
-            'id' => (string) ($item->id ?? ''),
-            'name' => (string) ($item->name ?? ''),
-            'code' => isset($item->code) ? (string) $item->code : (isset($item->sku) ? (string) $item->sku : null),
-        ];
-    })->values()->all();
+    $activeKeys = array_filter([
+        'search',
+        $showParty ? 'customer_id' : null,
+        $showSupplier ? 'supplier_id' : null,
+        $showSalesperson ? 'salesperson_id' : null,
+        $showStatus ? 'status' : null,
+        $showBranch ? 'branch_id' : null,
+        $showBrand ? 'brand_id' : null,
+        $showCategory ? 'category_id' : null,
+        $showProduct ? 'product_id' : null,
+        $showWarehouse ? 'warehouse_id' : null,
+        $showFulfilment ? 'fulfilment_mode' : null,
+        $showBackOrder ? 'back_order_only' : null,
+        $showLowStock ? 'low_only' : null,
+        $showIncludeArchived ? 'include_archived' : null,
+        $showAsOf ? 'as_of' : null,
+        $showDates ? 'date_from' : null,
+        $showDates ? 'date_to' : null,
+        'doc_type',
+    ]);
+    $filtersActive = request()->anyFilled($activeKeys)
+        || ($showBackOrder && request()->boolean('back_order_only'))
+        || ($showLowStock && request()->boolean('low_only'))
+        || ($showIncludeArchived && request()->boolean('include_archived'));
 
-    $salespersonOptions = $toOpts($salespeople);
-    if ($showUnassignedSalesperson) {
-        array_unshift($salespersonOptions, ['id' => 'unassigned', 'name' => 'Unassigned', 'code' => null]);
-    }
+    $hasSlotContent = isset($slot) && ! $slot->isEmpty();
+    $hasExpandableFilters = $showDates || $showAsOf || $showParty || $showSupplier || $showSalesperson
+        || $showStatus || $showBranch || $showBrand || $showCategory || $showProduct || $showWarehouse
+        || $showFulfilment || $showBackOrder || $showLowStock || $showIncludeArchived
+        || $hasSlotContent;
 
-    $statusOptions = collect($statuses)->map(fn ($st) => [
-        'id' => (string) $st,
-        'name' => ucfirst(str_replace('_', ' ', $st)),
-        'code' => null,
-    ])->values()->all();
-
-    $productOptions = $products->map(fn ($p) => [
-        'id' => (string) $p->id,
-        'name' => (string) $p->name,
-        'code' => $p->sku ?? $p->barcode ?? null,
-    ])->values()->all();
-
-    $dateLabel = '';
-    if ($showAsOf && $asOf) {
-        $dateLabel = \Illuminate\Support\Carbon::parse($asOf)->format('d M Y');
-    } elseif ($showDates && $dateFrom && $dateTo) {
-        $dateLabel = \Illuminate\Support\Carbon::parse($dateFrom)->format('d M').' – '.\Illuminate\Support\Carbon::parse($dateTo)->format('d M Y');
-    } else {
-        $dateLabel = 'Date range';
-    }
-
-    $chipClass = 'inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 whitespace-nowrap shrink-0';
+    $filtersExpanded = $filtersOpen ?? $filtersActive;
 @endphp
 
 <div
     {{ $attributes->merge(['class' => 'report-filters mb-5']) }}
-    x-data="dmsReportFilters({ search: @js($searchValue) })"
+    x-data="dmsReportFilters({ search: @js($searchValue), filtersExpanded: {{ $filtersExpanded ? 'true' : 'false' }} })"
 >
-    <form method="GET" class="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1">
-        @foreach(['sort', 'direction'] as $preserve)
+    <form method="GET" class="rounded-xl border border-slate-200/70 bg-slate-50/50 p-3.5">
+        @foreach(['sort', 'direction', 'type'] as $preserve)
             @if(request()->filled($preserve))
                 <input type="hidden" name="{{ $preserve }}" value="{{ request($preserve) }}">
             @endif
         @endforeach
-        {{-- Date range + filter chips (single scrollable row) --}}
-        @if($showAsOf)
-            <div class="relative shrink-0" x-data="{ open: false }" @click.outside="open = false">
-                <button type="button" @click="open = !open" class="{{ $chipClass }}">
-                    <svg class="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" /></svg>
-                    <span>{{ $dateLabel }}</span>
-                    <svg class="h-3.5 w-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" /></svg>
-                </button>
-                <div x-show="open" x-cloak x-transition class="absolute left-0 top-full z-40 mt-1.5 w-56 rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
-                    <label class="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-400">As of</label>
-                    <input id="as_of" type="date" name="as_of" value="{{ $asOf }}" class="w-full rounded-lg border-slate-200 text-sm focus:border-indigo-500 focus:ring-indigo-500" @change="$el.form.requestSubmit()" />
+        @isset($prepend)
+            {{ $prepend }}
+        @endisset
+
+        <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
+            <div class="relative flex-1 min-w-0">
+                <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
                 </div>
-            </div>
-        @elseif($showDates)
-            <div class="relative shrink-0" x-data="{ open: false }" @click.outside="open = false">
-                <button type="button" @click="open = !open" class="{{ $chipClass }}">
-                    <svg class="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" /></svg>
-                    <span>{{ $dateLabel }}</span>
-                    <svg class="h-3.5 w-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" /></svg>
-                </button>
-                <div x-show="open" x-cloak x-transition class="absolute left-0 top-full z-40 mt-1.5 w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
-                    <div class="grid grid-cols-2 gap-2">
-                        <div>
-                            <label class="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-400">{{ $dateFromLabel }}</label>
-                            <input type="date" name="date_from" value="{{ $dateFrom }}" class="w-full rounded-lg border-slate-200 text-sm focus:border-indigo-500 focus:ring-indigo-500" />
-                        </div>
-                        <div>
-                            <label class="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-400">{{ $dateToLabel }}</label>
-                            <input type="date" name="date_to" value="{{ $dateTo }}" class="w-full rounded-lg border-slate-200 text-sm focus:border-indigo-500 focus:ring-indigo-500" />
-                        </div>
-                    </div>
-                    <button type="button" class="mt-3 w-full rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-                            @click="$el.closest('form')?.requestSubmit()">Apply dates</button>
-                </div>
-            </div>
-        @endif
-
-        {{-- Filter chips (center) --}}
-        @if($showParty)
-            <x-ui.report-filter-chip name="customer_id" label="Party" placeholder="All parties" search-placeholder="Type party or initials..." :options="$toOpts($customers)" :value="request('customer_id')" :required="$partyRequired" />
-        @endif
-        @if($showSupplier)
-            <x-ui.report-filter-chip name="supplier_id" label="Supplier" placeholder="All suppliers" search-placeholder="Type supplier..." :options="$toOpts($suppliers)" :value="request('supplier_id')" />
-        @endif
-        @if($showSalesperson)
-            <x-ui.report-filter-chip name="salesperson_id" label="Salesperson" placeholder="All salespersons" search-placeholder="Type name..." :options="$salespersonOptions" :value="request('salesperson_id')" />
-        @endif
-        @if($showStatus)
-            <x-ui.report-filter-chip name="status" label="Status" placeholder="All statuses" search-placeholder="Type status..." :options="$statusOptions" :value="request('status')" />
-        @endif
-        @if($showBranch)
-            <x-ui.report-filter-chip name="branch_id" label="Branch" placeholder="All branches" search-placeholder="Type branch..." :options="$toOpts($branches)" :value="request('branch_id')" />
-        @endif
-        @if($showBrand)
-            <x-ui.report-filter-chip name="brand_id" label="Brand" placeholder="All brands" search-placeholder="Type brand..." :options="$toOpts($brands)" :value="request('brand_id')" />
-        @endif
-        @if($showCategory)
-            <x-ui.report-filter-chip name="category_id" label="Category" placeholder="All categories" search-placeholder="Type category..." :options="$toOpts($categories)" :value="request('category_id')" />
-        @endif
-        @if($showProduct)
-            <x-ui.report-filter-chip name="product_id" label="Item" placeholder="All items" search-placeholder="Type item / SKU..." :options="$productOptions" :value="request('product_id')" />
-        @endif
-        @if($showWarehouse)
-            <x-ui.report-filter-chip name="warehouse_id" label="Warehouse" placeholder="All warehouses" search-placeholder="Type warehouse..." :options="$toOpts($warehouses)" :value="request('warehouse_id')" />
-        @endif
-        @if($showFulfilment)
-            <x-ui.report-filter-chip
-                name="fulfilment_mode"
-                label="Fulfilment"
-                placeholder="All modes"
-                search-placeholder="Type mode..."
-                :options="[['id' => 'warehouse', 'name' => 'Warehouse', 'code' => null], ['id' => 'van', 'name' => 'Van', 'code' => null]]"
-                :value="request('fulfilment_mode')"
-            />
-        @endif
-
-        @if($showBackOrder)
-            <label class="{{ $chipClass }} cursor-pointer {{ request()->boolean('back_order_only') ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : '' }}">
-                <input type="checkbox" name="back_order_only" value="1" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" @checked(request()->boolean('back_order_only')) onchange="this.form.requestSubmit()">
-                Back-order
-            </label>
-        @endif
-        @if($showLowStock)
-            <label class="{{ $chipClass }} cursor-pointer {{ request()->boolean('low_only') ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : '' }}">
-                <input type="checkbox" name="low_only" value="1" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" @checked(request()->boolean('low_only')) onchange="this.form.requestSubmit()">
-                Low stock
-            </label>
-        @endif
-        @if($showIncludeArchived)
-            <label class="{{ $chipClass }} cursor-pointer {{ request()->boolean('include_archived') ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : '' }}">
-                <input type="checkbox" name="include_archived" value="1" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" @checked(request()->boolean('include_archived')) onchange="this.form.requestSubmit()">
-                Include Archived Locations
-            </label>
-        @endif
-
-        {{ $slot }}
-
-        {{-- Search (right) --}}
-        <div class="ml-auto flex items-center gap-1.5 shrink-0 min-w-[14rem] w-56">
-            <div class="relative w-full min-w-0">
-                <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5 text-slate-400">
-                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" /></svg>
-                </span>
                 <input
                     type="search"
                     name="search"
@@ -215,14 +112,272 @@
                     @keydown.enter="$el.form.requestSubmit()"
                     placeholder="{{ \App\Support\TitleCase::format($searchPlaceholder) }}"
                     autocomplete="off"
-                    class="block w-full rounded-lg border-slate-200 bg-white py-1.5 pl-8 pr-7 text-xs shadow-sm placeholder:text-slate-400 focus:border-indigo-500 focus:ring-indigo-500"
+                    class="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-10 text-xs text-slate-800 placeholder-slate-400 shadow-xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
                 />
-                <button type="button" x-show="search.length" x-cloak @click="clearSearch()" class="absolute inset-y-0 right-0 flex items-center pr-2 text-slate-400 hover:text-slate-600" title="Clear">
-                    <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                <button
+                    type="button"
+                    x-show="search.length"
+                    x-cloak
+                    @click="clearSearch()"
+                    class="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600"
+                    title="Clear search"
+                >
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
                 </button>
             </div>
-            <a href="{{ $resetUrl }}" class="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-600 hover:bg-slate-50" title="Reset">Reset</a>
+
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                @if($hasExpandableFilters)
+                    <button
+                        type="button"
+                        @click="filtersExpanded = !filtersExpanded"
+                        class="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-xs transition whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        :class="filtersExpanded ? 'border-indigo-400 bg-indigo-50 text-indigo-950 font-bold' : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-50 hover:border-slate-400'"
+                    >
+                        <svg class="h-4 w-4 shrink-0" :class="filtersExpanded ? 'text-indigo-700' : 'text-slate-800'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+                        </svg>
+                        <span>Filter Options</span>
+                        <svg class="h-3 w-3 shrink-0 transition-transform" :class="[filtersExpanded ? 'rotate-180 text-indigo-700' : 'text-slate-700']" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                        </svg>
+                    </button>
+                @endif
+
+                <button
+                    type="submit"
+                    class="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 whitespace-nowrap"
+                >
+                    <svg class="h-3.5 w-3.5 shrink-0 text-white" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                    </svg>
+                    <span>{{ $submitLabel }}</span>
+                </button>
+
+                @if($filtersActive)
+                    <a
+                        href="{{ $resetUrl }}"
+                        class="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 shadow-xs transition hover:bg-slate-50 hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 whitespace-nowrap"
+                        title="Reset all filters"
+                    >
+                        <svg class="h-3.5 w-3.5 shrink-0 text-slate-700" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                        <span>Reset</span>
+                    </a>
+                @endif
+            </div>
         </div>
+
+        @if($hasExpandableFilters)
+            <div
+                x-show="filtersExpanded"
+                x-cloak
+                class="mt-3 grid grid-cols-2 gap-2.5 border-t border-slate-200/60 pt-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+            >
+                @if($showAsOf)
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">As of</label>
+                        <input type="date" name="as_of" value="{{ $asOf }}" class="{{ $filterControlClass }}">
+                    </div>
+                @elseif($showDates)
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">{{ $dateFromLabel }}</label>
+                        <input type="date" name="date_from" value="{{ $dateFrom }}" class="{{ $filterControlClass }}">
+                    </div>
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">{{ $dateToLabel }}</label>
+                        <input type="date" name="date_to" value="{{ $dateTo }}" class="{{ $filterControlClass }}">
+                    </div>
+                @endif
+
+                @if($showParty)
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">Party</label>
+                        <select name="customer_id" @if($partyRequired) required @endif class="{{ $filterControlClass }}">
+                            <option value="">All Parties</option>
+                            @foreach($customers as $c)
+                                @php
+                                    $cid = is_array($c) ? ($c['id'] ?? '') : ($c->id ?? '');
+                                    $cname = is_array($c) ? ($c['name'] ?? '') : ($c->name ?? '');
+                                @endphp
+                                <option value="{{ $cid }}" @selected((string) request('customer_id') === (string) $cid)>{{ $cname }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                @endif
+
+                @if($showSupplier)
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">Supplier</label>
+                        <select name="supplier_id" class="{{ $filterControlClass }}">
+                            <option value="">All Suppliers</option>
+                            @foreach($suppliers as $s)
+                                @php
+                                    $sid = is_array($s) ? ($s['id'] ?? '') : ($s->id ?? '');
+                                    $sname = is_array($s) ? ($s['name'] ?? '') : ($s->name ?? '');
+                                @endphp
+                                <option value="{{ $sid }}" @selected((string) request('supplier_id') === (string) $sid)>{{ $sname }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                @endif
+
+                @if($showSalesperson)
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">Salesperson</label>
+                        <select name="salesperson_id" data-no-search class="{{ $filterControlClass }}">
+                            <option value="">All Salespersons</option>
+                            @if($showUnassignedSalesperson)
+                                <option value="unassigned" @selected(request('salesperson_id') === 'unassigned')>Unassigned</option>
+                            @endif
+                            @foreach($salespeople as $sp)
+                                @php
+                                    $spid = is_array($sp) ? ($sp['id'] ?? '') : ($sp->id ?? '');
+                                    $spname = is_array($sp) ? ($sp['name'] ?? '') : ($sp->name ?? '');
+                                @endphp
+                                <option value="{{ $spid }}" @selected((string) request('salesperson_id') === (string) $spid)>{{ $spname }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                @endif
+
+                @if($showStatus)
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">Status</label>
+                        <select name="status" data-no-search class="{{ $filterControlClass }}">
+                            <option value="">All Statuses</option>
+                            @foreach($statuses as $st)
+                                <option value="{{ $st }}" @selected(request('status') === (string) $st)>{{ ucfirst(str_replace('_', ' ', $st)) }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                @endif
+
+                @if($showBranch)
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">Branch</label>
+                        <select name="branch_id" data-no-search class="{{ $filterControlClass }}">
+                            <option value="">All Branches</option>
+                            @foreach($branches as $b)
+                                @php
+                                    $bid = is_array($b) ? ($b['id'] ?? '') : ($b->id ?? '');
+                                    $bname = is_array($b) ? ($b['name'] ?? '') : ($b->name ?? '');
+                                @endphp
+                                <option value="{{ $bid }}" @selected((string) request('branch_id') === (string) $bid)>{{ $bname }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                @endif
+
+                @if($showBrand)
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">Brand</label>
+                        <select name="brand_id" class="{{ $filterControlClass }}">
+                            <option value="">All Brands</option>
+                            @foreach($brands as $b)
+                                @php
+                                    $bid = is_array($b) ? ($b['id'] ?? '') : ($b->id ?? '');
+                                    $bname = is_array($b) ? ($b['name'] ?? '') : ($b->name ?? '');
+                                @endphp
+                                <option value="{{ $bid }}" @selected((string) request('brand_id') === (string) $bid)>{{ $bname }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                @endif
+
+                @if($showCategory)
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">Category</label>
+                        <select name="category_id" class="{{ $filterControlClass }}">
+                            <option value="">All Categories</option>
+                            @foreach($categories as $cat)
+                                @php
+                                    $cid = is_array($cat) ? ($cat['id'] ?? '') : ($cat->id ?? '');
+                                    $cname = is_array($cat) ? ($cat['name'] ?? '') : ($cat->name ?? '');
+                                @endphp
+                                <option value="{{ $cid }}" @selected((string) request('category_id') === (string) $cid)>{{ $cname }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                @endif
+
+                @if($showProduct)
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">Item</label>
+                        <select name="product_id" class="{{ $filterControlClass }}">
+                            <option value="">All Items</option>
+                            @foreach($products as $p)
+                                @php
+                                    $pid = is_array($p) ? ($p['id'] ?? '') : ($p->id ?? '');
+                                    $pname = is_array($p) ? ($p['name'] ?? '') : ($p->name ?? '');
+                                    $pcode = is_array($p) ? ($p['code'] ?? $p['sku'] ?? null) : ($p->sku ?? $p->barcode ?? null);
+                                @endphp
+                                <option value="{{ $pid }}" @selected((string) request('product_id') === (string) $pid)>
+                                    {{ $pname }}{{ $pcode ? ' ('.$pcode.')' : '' }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                @endif
+
+                @if($showWarehouse)
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">Warehouse</label>
+                        <select name="warehouse_id" data-no-search class="{{ $filterControlClass }}">
+                            <option value="">All Warehouses</option>
+                            @foreach($warehouses as $w)
+                                @php
+                                    $wid = is_array($w) ? ($w['id'] ?? '') : ($w->id ?? '');
+                                    $wname = is_array($w) ? ($w['name'] ?? '') : ($w->name ?? '');
+                                @endphp
+                                <option value="{{ $wid }}" @selected((string) request('warehouse_id') === (string) $wid)>{{ $wname }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                @endif
+
+                @if($showFulfilment)
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">Fulfilment</label>
+                        <select name="fulfilment_mode" data-no-search class="{{ $filterControlClass }}">
+                            <option value="">All Modes</option>
+                            <option value="warehouse" @selected(request('fulfilment_mode') === 'warehouse')>Warehouse</option>
+                            <option value="van" @selected(request('fulfilment_mode') === 'van')>Van</option>
+                        </select>
+                    </div>
+                @endif
+
+                @if($showBackOrder)
+                    <div class="min-w-0 flex items-end">
+                        <label class="flex h-9 w-full cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 shadow-xs">
+                            <input type="checkbox" name="back_order_only" value="1" @checked(request()->boolean('back_order_only')) class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                            Back-order only
+                        </label>
+                    </div>
+                @endif
+
+                @if($showLowStock)
+                    <div class="min-w-0 flex items-end">
+                        <label class="flex h-9 w-full cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 shadow-xs">
+                            <input type="checkbox" name="low_only" value="1" @checked(request()->boolean('low_only')) class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                            Low stock only
+                        </label>
+                    </div>
+                @endif
+
+                @if($showIncludeArchived)
+                    <div class="min-w-0 flex items-end">
+                        <label class="flex h-9 w-full cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 shadow-xs">
+                            <input type="checkbox" name="include_archived" value="1" @checked(request()->boolean('include_archived')) class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                            Include archived
+                        </label>
+                    </div>
+                @endif
+
+                {{ $slot }}
+            </div>
+        @endif
     </form>
 </div>
 
@@ -232,8 +387,14 @@
 function dmsReportFilters(config) {
     return {
         search: config.search || '',
+        filtersExpanded: !!config.filtersExpanded,
         init() { this.$nextTick(() => this.liveFilter()); },
-        clearSearch() { this.search = ''; this.liveFilter(); },
+        clearSearch() {
+            this.search = '';
+            this.liveFilter();
+            const input = this.$el.querySelector('input[name="search"]');
+            if (input) input.value = '';
+        },
         liveFilter() {
             const q = (this.search || '').trim().toLowerCase();
             const tokens = q.split(/\s+/).filter(Boolean);

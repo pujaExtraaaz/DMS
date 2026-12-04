@@ -515,14 +515,6 @@ class PurchaseInvoiceController extends Controller
     {
         $this->authorizeInvoiceAction($request, $invoice, 'edit');
 
-        if (! $invoice->isEditable()) {
-            return $this->flashError(
-                "Purchase invoice {$invoice->invoice_no} cannot be edited in its current status.",
-                'purchasing.invoices.show',
-                ['invoice' => $invoice]
-            );
-        }
-
         $invoice->load([
             'supplier',
             'warehouse',
@@ -660,14 +652,6 @@ class PurchaseInvoiceController extends Controller
     public function update(Request $request, PurchaseInvoice $invoice): RedirectResponse
     {
         $this->authorizeInvoiceAction($request, $invoice, 'edit');
-
-        if (! $invoice->isEditable()) {
-            return $this->flashError(
-                "Purchase invoice {$invoice->invoice_no} cannot be edited in its current status.",
-                'purchasing.invoices.show',
-                ['invoice' => $invoice]
-            );
-        }
 
         $validated = $request->validate([
             'save_mode' => 'nullable|in:draft,open',

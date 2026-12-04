@@ -210,18 +210,25 @@
         <div id="listing-container" data-dynamic-container class="lg:col-span-2">
             <x-ui.card title="Ledger Entries">
                 <x-ui.table-toolbar
-                    searchPlaceholder="Search Ledger By Description, Type..."
+                    search-placeholder="Search Ledger By Description, Type..."
                     :search="request('search')"
-                    :resetUrl="route('outstanding.index', ['tab' => 'ledger'])"
+                    :reset-url="route('outstanding.index', ['tab' => 'ledger'])"
                 >
                     <x-slot name="filters">
                         <input type="hidden" name="tab" value="ledger" data-dynamic-filter>
-                        <select name="customer_id" class="rounded-full border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500" data-dynamic-filter>
-                            <option value="">All Customers</option>
-                            @foreach($customers as $c)
-                                <option value="{{ $c->id }}" @selected(request('customer_id')==$c->id)>{{ $c->name }}</option>
-                            @endforeach
-                        </select>
+                        <div class="min-w-0">
+                            <label class="mb-1 block text-[11px] font-semibold text-slate-600">Customer</label>
+                            <select
+                                name="customer_id"
+                                data-dynamic-filter
+                                class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                            >
+                                <option value="">All Customers</option>
+                                @foreach($customers as $c)
+                                    <option value="{{ $c->id }}" @selected(request('customer_id')==$c->id)>{{ $c->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
                     </x-slot>
                 </x-ui.table-toolbar>
 

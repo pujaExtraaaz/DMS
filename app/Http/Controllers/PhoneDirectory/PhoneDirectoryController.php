@@ -128,12 +128,21 @@ class PhoneDirectoryController extends Controller
                 ->pluck('designation');
         }
 
-        $cities = PhoneDirectoryContact::whereNotNull('city')
-            ->where('city', '!=', '')
-            ->distinct()
-            ->orderBy('city')
-            ->limit(50)
-            ->pluck('city');
+        $cities = PhoneDirectoryContact::query()
+            ->where(function ($q) {
+                $q->where(function ($inner) {
+                    $inner->whereNotNull('city')->where('city', '!=', '');
+                })->orWhere(function ($inner) {
+                    $inner->whereNotNull('area')->where('area', '!=', '');
+                });
+            })
+            ->get(['city', 'area'])
+            ->flatMap(fn ($row) => [trim((string) $row->city), trim((string) $row->area)])
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values()
+            ->take(100);
 
         $classifications = CustomerType::where('is_active', true)->orderBy('name')->get();
         $masterCompanies = Company::where('is_active', true)->orderBy('name')->get(['id', 'name']);

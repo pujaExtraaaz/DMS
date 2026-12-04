@@ -138,9 +138,26 @@ class WarehousesImport implements ToCollection, WithHeadingRow
                 ->first();
 
             if ($existing) {
+                $nameTaken = Warehouse::query()
+                    ->where('company_id', $company->id)
+                    ->whereKeyNot($existing->id)
+                    ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($name)])
+                    ->exists();
+                if ($nameTaken) {
+                    $this->skip($rowNo, 'name', 'A warehouse with this name already exists for the company');
+                    continue;
+                }
                 $existing->update($payload);
                 $this->updated++;
             } else {
+                $nameTaken = Warehouse::query()
+                    ->where('company_id', $company->id)
+                    ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($name)])
+                    ->exists();
+                if ($nameTaken) {
+                    $this->skip($rowNo, 'name', 'A warehouse with this name already exists for the company');
+                    continue;
+                }
                 Warehouse::create($payload);
                 $this->created++;
             }
