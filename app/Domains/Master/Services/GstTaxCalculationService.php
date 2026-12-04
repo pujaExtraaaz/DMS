@@ -170,6 +170,74 @@ class GstTaxCalculationService
     }
 
     /**
+     * Resolve round-off from form/API input.
+     * Forms often default round_off to 0, which previously skipped auto nearest-rupee rounding.
+     */
+    public static function resolveRoundOff(
+        array $data,
+        float $totalBeforeRound,
+        string $key = 'round_off',
+        bool $treatExplicitZeroAsAuto = true,
+    ): float {
+        $auto = static::computeRoundOff($totalBeforeRound);
+        $hasProvided = array_key_exists($key, $data)
+            && $data[$key] !== null
+            && $data[$key] !== '';
+
+        if (! $hasProvided) {
+            return $auto;
+        }
+
+        $provided = round((float) $data[$key], 2);
+
+        // Treat explicit 0 as "use auto" whenever the total still has paise.
+        if ($treatExplicitZeroAsAuto && abs($provided) < 0.00001 && abs($auto) >= 0.005) {
+            return $auto;
+        }
+
+        return $provided;
+    }
+
+    /**
+     * Persist auto round-off when a document was saved with round_off=0 but still has paise.
+     * Does not override an intentional non-zero round_off.
+     *
+     * @param  object{round_off?: mixed, grand_total?: mixed}  $document
+     */
+    public static function healMissingRoundOffOnDocument(object $document, float $totalBeforeRound): object
+    {
+        $auto = static::computeRoundOff($totalBeforeRound);
+        $currentRound = round((float) ($document->round_off ?? 0), 2);
+        $expectedGrand = round(max(0, $totalBeforeRound + $auto), 2);
+
+        if (abs($auto) < 0.005) {
+            return $document;
+        }
+
+        if (abs($currentRound) >= 0.005) {
+            return $document;
+        }
+
+        if (abs((float) ($document->grand_total ?? 0) - $expectedGrand) < 0.005
+            && abs($currentRound - $auto) < 0.005) {
+            return $document;
+        }
+
+        if (! method_exists($document, 'forceFill')) {
+            return $document;
+        }
+
+        $document->forceFill([
+            'round_off' => $auto,
+            'grand_total' => $expectedGrand,
+        ])->save();
+
+        return method_exists($document, 'fresh')
+            ? ($document->fresh(method_exists($document, 'getRelations') ? array_keys($document->getRelations()) : []) ?? $document)
+            : $document;
+    }
+
+    /**
      * Normalize state strings for reliable comparison.
      */
     public static function normalizeState(?string $state): string

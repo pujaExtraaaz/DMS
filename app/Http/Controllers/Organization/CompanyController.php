@@ -230,15 +230,17 @@ class CompanyController extends Controller
     {
         $user = $request->user();
 
-        if ($user && ! $user->hasRole('super-admin') && ! $user->can('organization.manage')) {
+        if ($user && ! $user->hasRole('super-admin')
+            && ! $user->can('organization.manage')
+            && ! $user->can('organization.delete')) {
             if ($request->wantsJson()) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Unauthorized to delete company.',
+                    'message' => 'Unauthorized to delete company. Requires organization.manage or organization.delete.',
                 ], 403);
             }
 
-            return back()->with('error', 'Unauthorized to delete company.');
+            return back()->with('error', 'Unauthorized to delete company. Requires organization.manage or organization.delete.');
         }
 
         $blockReason = $company->getDeleteBlockReason();

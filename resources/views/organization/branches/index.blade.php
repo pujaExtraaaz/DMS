@@ -82,6 +82,14 @@
                                 <div class="flex items-center justify-end gap-1.5">
                                     <x-ui.button variant="secondary" size="sm" :href="route('organization.branches.show', $item)" title="View Branch" aria-label="View Branch">View</x-ui.button>
                                     <x-ui.button variant="secondary" size="sm" :href="route('organization.branches.edit', $item)" title="Edit Branch" aria-label="Edit Branch">Edit</x-ui.button>
+                                    @if(! $item->is_default)
+                                        <form method="POST" action="{{ route('organization.branches.set-default', $item) }}" class="inline">
+                                            @csrf
+                                            <button type="submit" class="inline-flex items-center rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100" title="Set as default branch">
+                                                Set Default
+                                            </button>
+                                        </form>
+                                    @endif
                                     <button type="button"
                                             @click="promptDelete('{{ $item->id }}', '{{ addslashes($item->name) }}', '{{ addslashes($item->company?->name ?? '—') }}')"
                                             class="inline-flex items-center gap-1 font-medium rounded-lg transition focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-40 disabled:cursor-not-allowed bg-red-600 text-white hover:bg-red-700 focus:ring-red-500 shadow-xs px-2.5 py-1.5 text-xs"

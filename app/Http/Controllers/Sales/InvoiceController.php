@@ -11,6 +11,7 @@ use App\Domains\Master\Models\Product;
 use App\Domains\Master\Models\Uom;
 use App\Domains\Master\Services\PriceMasterService;
 use App\Domains\Master\Services\ProductDiscountService;
+use App\Domains\Master\Services\GstTaxCalculationService;
 use App\Domains\Master\Services\SalePricingService;
 use App\Domains\Organization\Services\FinancialYearService;
 use App\Domains\Organization\Models\Company;
@@ -104,7 +105,12 @@ class InvoiceController extends Controller
     public static function getSalespersons(): \Illuminate\Database\Eloquent\Collection
     {
         // Keep HRCRM salesperson employees mirrored as selectable Users on invoices.
-        \App\Http\Controllers\Hrms\EmployeeController::syncMissingSalespersonUsers();
+        // Must never break report/invoice pages if one employee email already exists.
+        try {
+            \App\Http\Controllers\Hrms\EmployeeController::syncMissingSalespersonUsers();
+        } catch (\Throwable $e) {
+            report($e);
+        }
 
         $employeeSalespersonIds = \App\Domains\Hrms\Models\Employee::query()
             ->where('is_salesperson', true)
@@ -148,26 +154,71 @@ class InvoiceController extends Controller
         ?Customer $customer = null,
         ?Invoice $existingInvoice = null
     ): ?int {
-        $posted = array_key_exists('salesperson_id', $validated);
-        $value = $posted ? $validated['salesperson_id'] : null;
+        $ids = self::resolveSalespersonIds($validated, $linkedOrder, $customer, $existingInvoice);
 
-        if ($posted && filled($value)) {
-            return (int) $value;
+        return $ids[0] ?? null;
+    }
+
+    /**
+     * @return list<int>
+     */
+    public static function resolveSalespersonIds(
+        array $validated,
+        ?Order $linkedOrder = null,
+        ?Customer $customer = null,
+        ?Invoice $existingInvoice = null
+    ): array {
+        $ids = collect($validated['salesperson_ids'] ?? [])
+            ->filter(fn ($id) => filled($id))
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($ids === [] && array_key_exists('salesperson_id', $validated) && filled($validated['salesperson_id'])) {
+            $ids = [(int) $validated['salesperson_id']];
         }
 
-        if ($posted && blank($value) && $existingInvoice) {
-            return null;
+        $postedMulti = array_key_exists('salesperson_ids', $validated);
+        $postedSingle = array_key_exists('salesperson_id', $validated);
+
+        if ($ids === [] && ($postedMulti || $postedSingle) && $existingInvoice) {
+            return [];
+        }
+
+        if ($ids !== []) {
+            return $ids;
         }
 
         if ($linkedOrder?->salesperson_id) {
-            return (int) $linkedOrder->salesperson_id;
+            return [(int) $linkedOrder->salesperson_id];
         }
 
         if ($customer?->salesperson_id) {
-            return (int) $customer->salesperson_id;
+            return [(int) $customer->salesperson_id];
         }
 
-        return $existingInvoice?->salesperson_id ? (int) $existingInvoice->salesperson_id : null;
+        if ($existingInvoice?->salesperson_id) {
+            return [(int) $existingInvoice->salesperson_id];
+        }
+
+        return [];
+    }
+
+    /**
+     * @param  list<int>  $salespersonIds
+     */
+    protected function syncInvoiceSalespersons(Invoice $invoice, array $salespersonIds): void
+    {
+        $sync = [];
+        foreach (array_values($salespersonIds) as $index => $userId) {
+            $sync[$userId] = [
+                'sort_order' => $index,
+                'is_primary' => $index === 0,
+            ];
+        }
+
+        $invoice->salespersons()->sync($sync);
     }
 
     /**
@@ -186,13 +237,17 @@ class InvoiceController extends Controller
     public function index(Request $request): View|Response
     {
         $query = Invoice::query()
-            ->with(['customer', 'salesperson', 'eInvoice', 'eWayBill'])
+            ->with(['customer', 'salesperson', 'salespersons', 'eInvoice', 'eWayBill'])
             ->when($request->filled('customer_id'), fn ($q) => $q->where('customer_id', $request->customer_id))
             ->when($request->filled('salesperson_id'), function ($q) use ($request) {
                 if ($request->salesperson_id === 'unassigned') {
-                    $q->whereNull('salesperson_id');
+                    $q->whereNull('salesperson_id')
+                        ->whereDoesntHave('salespersons');
                 } else {
-                    $q->where('salesperson_id', $request->salesperson_id);
+                    $q->where(function ($inner) use ($request) {
+                        $inner->where('salesperson_id', $request->salesperson_id)
+                            ->orWhereHas('salespersons', fn ($sp) => $sp->where('users.id', $request->salesperson_id));
+                    });
                 }
             })
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
@@ -212,15 +267,49 @@ class InvoiceController extends Controller
                 };
 
                 if ($dueFilter === 'due_today') {
-                    $q->where($openUnpaid)->whereDate('due_date', '=', $today);
+                    $q->where($openUnpaid)->where(function ($dueQ) use ($today) {
+                        $dueQ->whereDate('due_date', '=', $today)
+                            ->orWhere(function ($implied) use ($today) {
+                                $implied->whereNull('due_date')
+                                    ->whereNotNull('invoice_date')
+                                    ->whereRaw(
+                                        \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'sqlite'
+                                            ? "date(invoice_date, '+' || COALESCE(credit_days, 0) || ' days') = ?"
+                                            : 'DATE_ADD(invoice_date, INTERVAL COALESCE(credit_days, 0) DAY) = ?',
+                                        [$today]
+                                    );
+                            });
+                    });
                 } elseif ($dueFilter === 'due_soon') {
-                    $q->where($openUnpaid)
-                        ->whereDate('due_date', '>=', now()->addDay()->toDateString())
-                        ->whereDate('due_date', '<=', now()->addDays(15)->toDateString());
+                    $soonEnd = now()->addDays(15)->toDateString();
+                    $q->where($openUnpaid)->where(function ($dueQ) use ($today, $soonEnd) {
+                        $dueQ->where(function ($explicit) use ($today, $soonEnd) {
+                            $explicit->whereNotNull('due_date')
+                                ->whereDate('due_date', '>', $today)
+                                ->whereDate('due_date', '<=', $soonEnd);
+                        })->orWhere(function ($implied) use ($today, $soonEnd) {
+                            $expr = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'sqlite'
+                                ? "date(invoice_date, '+' || COALESCE(credit_days, 0) || ' days')"
+                                : 'DATE_ADD(invoice_date, INTERVAL COALESCE(credit_days, 0) DAY)';
+                            $implied->whereNull('due_date')
+                                ->whereNotNull('invoice_date')
+                                ->whereRaw("{$expr} > ?", [$today])
+                                ->whereRaw("{$expr} <= ?", [$soonEnd]);
+                        });
+                    });
                 } elseif ($dueFilter === 'overdue') {
-                    $q->where($openUnpaid)
-                        ->whereNotNull('due_date')
-                        ->whereDate('due_date', '<', $today);
+                    $q->where($openUnpaid)->where(function ($dueQ) use ($today) {
+                        $dueQ->where(function ($explicit) use ($today) {
+                            $explicit->whereNotNull('due_date')->whereDate('due_date', '<', $today);
+                        })->orWhere(function ($implied) use ($today) {
+                            $expr = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'sqlite'
+                                ? "date(invoice_date, '+' || COALESCE(credit_days, 0) || ' days')"
+                                : 'DATE_ADD(invoice_date, INTERVAL COALESCE(credit_days, 0) DAY)';
+                            $implied->whereNull('due_date')
+                                ->whereNotNull('invoice_date')
+                                ->whereRaw("{$expr} < ?", [$today]);
+                        });
+                    });
                 }
             });
 
@@ -270,6 +359,9 @@ class InvoiceController extends Controller
         }
 
         $invoices = $query->paginate(15)->withQueryString();
+        $invoices->setCollection(
+            $invoices->getCollection()->map(fn (Invoice $invoice) => $this->healMissingInvoiceRoundOff($invoice))
+        );
 
         return view('sales.invoices.index', [
             'invoices' => $invoices,
@@ -656,6 +748,8 @@ class InvoiceController extends Controller
             'customer_id' => 'required|exists:customers,id',
             'order_id' => 'nullable|exists:orders,id',
             'salesperson_id' => 'nullable|exists:users,id',
+            'salesperson_ids' => 'nullable|array',
+            'salesperson_ids.*' => 'integer|exists:users,id',
             'scheme_id' => 'nullable|exists:schemes,id',
             'invoice_date' => 'required|date',
             'notes' => 'nullable|string',
@@ -966,9 +1060,10 @@ class InvoiceController extends Controller
                 $totalDiscount = round($itemDiscountTotal + $universalDiscount, 2);
 
                 $totalBeforeRound = round($taxableAmount + $totalTax, 2);
-                $roundOff = isset($validated['round_off']) && $validated['round_off'] !== null && $validated['round_off'] !== ''
-                    ? round((float) $validated['round_off'], 2)
-                    : (float) $pricing['round_off'];
+                $roundOff = GstTaxCalculationService::resolveRoundOff(
+                    array_merge($validated, ['round_off' => $validated['round_off'] ?? $pricing['round_off'] ?? null]),
+                    $totalBeforeRound
+                );
                 $adjustedTotal = round(max(0, $totalBeforeRound + $roundOff), 2);
 
                 // Scheme evaluation
@@ -1022,7 +1117,8 @@ class InvoiceController extends Controller
                     $lrRrNo = trim((string)($validated['lr_rr_no'] ?? '')) ?: null;
                     $lrRrDate = !empty($validated['lr_rr_date']) ? $validated['lr_rr_date'] : null;
 
-                    $salespersonId = self::resolveSalespersonId($validated, $linkedOrder, $customer);
+                    $salespersonIds = self::resolveSalespersonIds($validated, $linkedOrder, $customer);
+                    $salespersonId = $salespersonIds[0] ?? null;
 
                     $buyerGstin = trim((string) ($billingAddress?->gstin ?: ($customer->gstin ?: '')));
                     $isB2B = $buyerGstin !== '' && strtoupper($buyerGstin) !== 'URP' && strlen($buyerGstin) === 15;
@@ -1152,6 +1248,8 @@ class InvoiceController extends Controller
                         'distance_km' => !empty($validated['distance_km']) ? (int) $validated['distance_km'] : null,
                         'vehicle_type' => $validated['vehicle_type'] ?? 'R',
                     ]);
+
+                    $this->syncInvoiceSalespersons($invoice, $salespersonIds);
 
                     if ($ewayBillNo) {
                         EWayBill::updateOrCreate(
@@ -1324,6 +1422,7 @@ class InvoiceController extends Controller
             'shippingAddress',
             'order',
             'salesperson',
+            'salespersons',
             'eInvoice',
             'eWayBill',
             'packingSlip.boxes.items',
@@ -1335,6 +1434,11 @@ class InvoiceController extends Controller
         $salespersons = self::getSalespersons();
         if ($invoice->salesperson && ! $salespersons->contains('id', $invoice->salesperson_id)) {
             $salespersons->prepend($invoice->salesperson);
+        }
+        foreach ($invoice->salespersons as $sp) {
+            if (! $salespersons->contains('id', $sp->id)) {
+                $salespersons->prepend($sp);
+            }
         }
 
         $updatedProduct = null;
@@ -1450,6 +1554,8 @@ class InvoiceController extends Controller
 
         $rules = [
             'salesperson_id' => 'nullable|exists:users,id',
+            'salesperson_ids' => 'nullable|array',
+            'salesperson_ids.*' => 'integer|exists:users,id',
             'notes' => 'nullable|string',
             'terms_and_conditions' => 'nullable|string',
             'vehicle_no' => 'nullable|string|max:60',
@@ -1694,13 +1800,15 @@ class InvoiceController extends Controller
                     'line_total' => (float) $it->line_total,
                 ])->toArray();
 
+                $salespersonIds = self::resolveSalespersonIds(
+                    $validated,
+                    $invoice->order,
+                    $invoice->customer ?? Customer::find($invoice->customer_id),
+                    $invoice
+                );
+
                 $updatePayload = [
-                    'salesperson_id' => self::resolveSalespersonId(
-                        $validated,
-                        $invoice->order,
-                        $invoice->customer ?? Customer::find($invoice->customer_id),
-                        $invoice
-                    ),
+                    'salesperson_id' => $salespersonIds[0] ?? null,
                     'delivery_note_no' => $deliveryNoteNo,
                     'delivery_note_na' => $deliveryNoteNa,
                     'dispatch_doc_no' => trim((string)($validated['dispatch_doc_no'] ?? '')) ?: null,
@@ -1778,9 +1886,10 @@ class InvoiceController extends Controller
                     $totalDiscount = round($itemDiscountTotal + $universalDiscount, 2);
 
                     $totalBeforeRound = round($taxableAmount + $totalTax, 2);
-                    $roundOff = isset($validated['round_off']) && $validated['round_off'] !== null && $validated['round_off'] !== ''
-                        ? round((float) $validated['round_off'], 2)
-                        : (float) $pricing['round_off'];
+                    $roundOff = GstTaxCalculationService::resolveRoundOff(
+                        array_merge($validated, ['round_off' => $validated['round_off'] ?? $pricing['round_off'] ?? null]),
+                        $totalBeforeRound
+                    );
                     $adjustedTotal = round(max(0, $totalBeforeRound + $roundOff), 2);
 
                     if ($adjustedTotal < (float) $invoice->paid_amount) {
@@ -1967,6 +2076,7 @@ class InvoiceController extends Controller
                 }
 
                 $invoice->update($updatePayload);
+                $this->syncInvoiceSalespersons($invoice, $salespersonIds);
 
                 // Recalculate sales target achievements with newly committed line items & totals
                 try {
@@ -2019,6 +2129,7 @@ class InvoiceController extends Controller
             'company',
             'customer',
             'salesperson',
+            'salespersons',
             'items.product',
             'items.uom',
             'payments',
@@ -2033,6 +2144,7 @@ class InvoiceController extends Controller
             'billingAddress',
             'shippingAddress',
         ]);
+        $invoice = $this->healMissingInvoiceRoundOff($invoice);
 
         $company = $invoice->selling_company
             ?? $invoice->company
@@ -2043,6 +2155,20 @@ class InvoiceController extends Controller
         $eWayBillEligibility = $this->complianceService->evaluateEWayBillEligibility($invoice);
 
         return view('sales.invoices.show', compact('invoice', 'company', 'eInvoiceEligibility', 'eWayBillEligibility'));
+    }
+
+    protected function healMissingInvoiceRoundOff(Invoice $invoice): Invoice
+    {
+        $before = round(
+            (float) ($invoice->taxable_amount ?? $invoice->subtotal)
+            + (float) $invoice->tax_amount,
+            2
+        );
+
+        /** @var Invoice $healed */
+        $healed = GstTaxCalculationService::healMissingRoundOffOnDocument($invoice, $before);
+
+        return $healed;
     }
 
     /**
@@ -2088,7 +2214,7 @@ class InvoiceController extends Controller
 
     public function pdf(Request $request, Invoice $invoice): Response
     {
-        $invoice->load(['customer', 'salesperson', 'items.product', 'items.uom', 'eInvoice', 'eWayBill', 'scheme.brand']);
+        $invoice->load(['customer', 'salesperson', 'salespersons', 'items.product', 'items.uom', 'eInvoice', 'eWayBill', 'scheme.brand']);
 
         $company = Company::resolveCurrent() ?? Company::query()->first();
 

@@ -28,7 +28,7 @@
 
 <div class="grid grid-cols-1 gap-4 mb-6 md:grid-cols-3">
     <x-ui.stat-card label="Purchase Orders" value="{{ $summary['count'] }}" accent="indigo" />
-    <x-ui.stat-card label="Grand Total" value="₹{{ number_format($summary['total'], 2) }}" accent="violet" />
+    <x-ui.stat-card label="Grand Total" value="₹{{ dms_format_total($summary['total']) }}" accent="violet" />
     <x-ui.stat-card label="Open" value="{{ $summary['open'] }}" accent="amber" />
 </div>
 
@@ -56,7 +56,7 @@
                         <td class="px-3 py-2">{{ $o->supplier?->name }}</td>
                         <td class="px-3 py-2">{{ $o->warehouse?->name }}</td>
                         <td class="px-3 py-2"><span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs">{{ $o->status }}</span></td>
-                        <td class="px-3 py-2 text-right">₹{{ number_format((float) $o->grand_total, 2) }}</td>
+                        <td class="px-3 py-2 text-right">₹{{ dms_format_total($o->grand_total) }}</td>
                         <td class="px-3 py-2">{{ optional($o->expected_date)->format('d M Y') ?: '—' }}</td>
                     </tr>
                 @empty

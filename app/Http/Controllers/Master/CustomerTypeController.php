@@ -191,10 +191,21 @@ class CustomerTypeController extends Controller
             ], 422);
         }
 
-        if ($customerType->customers()->exists()) {
+        if ($customerType->customers()->exists() || $customerType->taggedCustomers()->exists()) {
             return response()->json([
                 'success' => false,
                 'message' => 'This classification is assigned to one or more parties and cannot be deleted.',
+            ], 422);
+        }
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('phone_directory_contacts')
+            && \Illuminate\Support\Facades\Schema::hasColumn('phone_directory_contacts', 'customer_type_id')
+            && \Illuminate\Support\Facades\DB::table('phone_directory_contacts')
+                ->where('customer_type_id', $customerType->id)
+                ->exists()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This classification is used in Phone Directory and cannot be deleted.',
             ], 422);
         }
 

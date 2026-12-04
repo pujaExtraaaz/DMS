@@ -1,7 +1,7 @@
-@if($can('inventory.view', 'stock.view', 'purchases.view'))
+@if($can('inventory.view', 'stock.view', 'purchases.view', 'tally.view', 'tally.manage'))
     @php
         $sNum = $num();
-        $sectionActive = $is('inventory.*');
+        $sectionActive = $is('inventory.*') || $is('books.tally.stock.rejection_in.*') || $is('books.tally.stock.rejection_out.*');
     @endphp
     <div
         data-sidebar-section="inventory"
@@ -74,6 +74,10 @@
                 <a href="{{ route('inventory.adjustments.index') }}" class="{{ $itemClass }} {{ $linkClass(['inventory.adjustments.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Adjustments</span></a>
                 <a href="{{ route('inventory.serials.index') }}" class="{{ $itemClass }} {{ $linkClass(['inventory.serials.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Serial Numbers</span></a>
                 <a href="{{ route('inventory.valuation.index') }}" class="{{ $itemClass }} {{ $linkClass(['inventory.valuation.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Stock Valuation</span></a>
+            @endif
+            @if($can('stock.view', 'inventory.view', 'tally.view', 'tally.manage'))
+                <a href="{{ route('books.tally.stock.rejection_in.index') }}" class="{{ $itemClass }} {{ $linkClass(['books.tally.stock.rejection_in.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Rejection In</span></a>
+                <a href="{{ route('books.tally.stock.rejection_out.index') }}" class="{{ $itemClass }} {{ $linkClass(['books.tally.stock.rejection_out.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Rejection Out</span></a>
             @endif
         </div>
     </div>

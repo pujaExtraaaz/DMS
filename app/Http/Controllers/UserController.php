@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Support\DmsAccess;
 use App\Support\DmsPermissionCatalog;
 use App\Support\TitleCase;
 use Illuminate\Http\JsonResponse;
@@ -15,6 +16,9 @@ use Spatie\Permission\Models\Role;
 
 class UserController extends Controller
 {
+    /** Roles that imply full Admin Access. Only Super Admin may assign these. */
+    public const ADMIN_LEVEL_ROLES = ['super-admin', 'client-admin'];
+
     public function index(): View
     {
         $users = User::with(['roles', 'permissions'])
@@ -34,18 +38,20 @@ class UserController extends Controller
                 return sprintf('%02d_%s', $roleRank, strtolower(trim((string) $user->name)));
             });
 
-        $permissionKeys = [];
-        foreach (DmsPermissionCatalog::uiModules() as $module) {
-            foreach (DmsPermissionCatalog::uiActions() as $action) {
-                $permissionKeys[] = $module.'.'.$action;
-            }
+        $permissionKeys = DmsPermissionCatalog::uiPermissionKeys();
+        $isSuperAdmin = (bool) auth()->user()?->hasRole('super-admin');
+        $roles = Role::query()->where('guard_name', 'web')->orderBy('name')->get();
+        if (! $isSuperAdmin) {
+            $roles = $roles->reject(fn (Role $role) => in_array($role->name, self::ADMIN_LEVEL_ROLES, true))->values();
         }
 
         return view('users.index', [
             'users' => $users,
-            'roles' => Role::query()->where('guard_name', 'web')->orderBy('name')->get(),
+            'roles' => $roles,
             'permissionKeys' => $permissionKeys,
-            'isSuperAdmin' => (bool) auth()->user()?->hasRole('super-admin'),
+            'isSuperAdmin' => $isSuperAdmin,
+            'adminAccessPermission' => DmsPermissionCatalog::ADMIN_ACCESS,
+            'adminLevelRoles' => self::ADMIN_LEVEL_ROLES,
         ]);
     }
 
@@ -59,10 +65,19 @@ class UserController extends Controller
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'role' => ['required', 'string', Rule::exists('roles', 'name')->where('guard_name', 'web')],
             'password' => ['required', 'string', 'min:8'],
-            'permissions' => ['required', 'array', 'min:1'],
+            'permissions' => ['nullable', 'array'],
             'permissions.*' => ['string'],
+            'admin_access' => ['nullable', 'boolean'],
             'avatar' => ['nullable', 'image', 'max:2048'],
         ]);
+
+        $adminAccess = $request->boolean('admin_access');
+        $this->ensureCanAssignRole($request, null, $validated['role']);
+
+        $permissions = $validated['permissions'] ?? [];
+        if (! $adminAccess && $permissions === [] && ! in_array($validated['role'], self::ADMIN_LEVEL_ROLES, true)) {
+            return back()->withErrors(['permissions' => 'Grant Admin Access or at least one module permission.'])->withInput();
+        }
 
         $user = User::create([
             'company_id' => $request->user()->company_id,
@@ -80,7 +95,18 @@ class UserController extends Controller
         }
 
         $user->assignRole($validated['role']);
-        UserPermissionController::apply($user, $validated['permissions']);
+
+        // client-admin keeps historical full-access behaviour via direct Admin Access.
+        if ($validated['role'] === 'client-admin') {
+            $adminAccess = true;
+        }
+
+        UserPermissionController::apply(
+            $user,
+            $permissions,
+            $adminAccess,
+            true
+        );
 
         return redirect()
             ->route('users.index')
@@ -97,10 +123,31 @@ class UserController extends Controller
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'role' => ['required', 'string', Rule::exists('roles', 'name')->where('guard_name', 'web')],
             'password' => ['nullable', 'string', 'min:8'],
-            'permissions' => ['required', 'array', 'min:1'],
+            'permissions' => ['nullable', 'array'],
             'permissions.*' => ['string'],
+            'admin_access' => ['nullable', 'boolean'],
             'avatar' => ['nullable', 'image', 'max:2048'],
         ]);
+
+        $actorIsSuperAdmin = (bool) $request->user()->hasRole('super-admin');
+        $this->ensureCanAssignRole($request, $user, $validated['role']);
+
+        // Only Super Admin may grant or revoke Admin Access. Others keep existing state.
+        $adminAccess = null;
+        if ($actorIsSuperAdmin && $request->has('admin_access')) {
+            $adminAccess = $request->boolean('admin_access');
+            if ($validated['role'] === 'client-admin') {
+                $adminAccess = true;
+            }
+        }
+
+        $permissions = $validated['permissions'] ?? [];
+        $willHaveAdmin = $adminAccess === true
+            || ($adminAccess === null && DmsAccess::hasAdminAccess($user))
+            || in_array($validated['role'], self::ADMIN_LEVEL_ROLES, true);
+        if (! $willHaveAdmin && $permissions === []) {
+            return back()->withErrors(['permissions' => 'Grant Admin Access or at least one module permission.'])->withInput();
+        }
 
         $user->fill([
             'name' => $validated['name'],
@@ -115,7 +162,12 @@ class UserController extends Controller
         }
         $user->save();
         $user->syncRoles([$validated['role']]);
-        UserPermissionController::apply($user, $validated['permissions']);
+        UserPermissionController::apply(
+            $user,
+            $permissions,
+            $adminAccess,
+            $actorIsSuperAdmin
+        );
 
         return redirect()
             ->route('users.index')
@@ -152,6 +204,10 @@ class UserController extends Controller
             return response()->json(['message' => 'Enter a role name.'], 422);
         }
 
+        if (in_array($slug, self::ADMIN_LEVEL_ROLES, true)) {
+            return response()->json(['message' => 'That role name is reserved.'], 422);
+        }
+
         $role = Role::firstOrCreate([
             'name' => $slug,
             'guard_name' => 'web',
@@ -180,10 +236,46 @@ class UserController extends Controller
 
     private function ensureCanEdit(Request $request, User $user): void
     {
-        abort_unless($request->user()?->hasAnyRole(['super-admin', 'client-admin']), 403);
+        abort_unless(
+            $request->user()?->hasAnyRole(['super-admin', 'client-admin'])
+            || DmsAccess::hasAdminAccess($request->user()),
+            403
+        );
 
         if (! $request->user()->hasRole('super-admin') && $user->hasRole('super-admin')) {
             abort(403, 'Only a super admin can change another super admin.');
+        }
+
+        // Client Admins cannot edit other Client Admins (admin-level peers).
+        if (
+            ! $request->user()->hasRole('super-admin')
+            && $user->hasRole('client-admin')
+            && ! $user->is($request->user())
+        ) {
+            abort(403, 'Only a Super Admin can change a Client Admin.');
+        }
+    }
+
+    /**
+     * Only Super Admin may assign or remove admin-level roles (super-admin / client-admin).
+     * Keeping the same role is always allowed.
+     */
+    private function ensureCanAssignRole(Request $request, ?User $target, string $newRole): void
+    {
+        if ($request->user()?->hasRole('super-admin')) {
+            return;
+        }
+
+        $currentRole = $target?->roles->first()?->name;
+        if ($currentRole === $newRole) {
+            return;
+        }
+
+        $touchingAdminRole = in_array($newRole, self::ADMIN_LEVEL_ROLES, true)
+            || ($currentRole !== null && in_array($currentRole, self::ADMIN_LEVEL_ROLES, true));
+
+        if ($touchingAdminRole) {
+            abort(403, 'Only a Super Admin can assign or change Admin Access roles.');
         }
     }
 }

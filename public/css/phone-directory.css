@@ -207,6 +207,8 @@
 
 .pd-dropdown {
     position: absolute;
+    left: 0;
+    right: 0;
     z-index: 40;
     margin-top: 0.25rem;
     max-height: 14rem;
@@ -236,10 +238,41 @@
     color: var(--pd-blue-text);
 }
 
+.pd-dropdown--party {
+    z-index: 50;
+    max-height: 16rem;
+    min-width: 100%;
+}
+.pd-dropdown--party .pd-party-name {
+    display: block;
+    font-weight: 600;
+    font-size: 0.75rem;
+    line-height: 1.25;
+    color: #1e293b;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.pd-dropdown--party .pd-party-meta {
+    display: block;
+    margin-top: 0.125rem;
+    font-size: 10px;
+    line-height: 1.25;
+    color: #64748b;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.pd-dropdown--party button.is-active .pd-party-name,
+.pd-dropdown--party button.is-active .pd-party-meta {
+    color: var(--pd-blue-text);
+}
+
 .pd-form-grid {
     display: grid;
     grid-template-columns: 1fr;
     gap: 1rem;
+    overflow: visible;
 }
 @media (min-width: 768px) {
     .pd-form-grid {

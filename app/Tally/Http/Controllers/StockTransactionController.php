@@ -2,18 +2,23 @@
 
 namespace Tally\Http\Controllers;
 
+use App\Domains\Master\Models\Customer;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Tally\Accounting\VoucherStatus;
 use Tally\Context\WorkspaceContext;
 use Tally\Http\Requests\StockTransactionRequest;
+use Tally\Inventory\StockMovementService;
 use Tally\Inventory\StockTransactionService;
 use Tally\Inventory\StockTransactionType;
 use Tally\Models\Branch;
 use Tally\Models\Company;
 use Tally\Models\FinancialYear;
+use Tally\Models\Godown;
+use Tally\Models\Product;
 use Tally\Models\StockTransaction;
-use Illuminate\Contracts\View\View;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 
 class StockTransactionController extends Controller
 {
@@ -30,15 +35,21 @@ class StockTransactionController extends Controller
         $search = trim($request->string('q')->toString());
         $like = '%'.addcslashes($search, '%_\\').'%';
 
+        $isRejection = in_array($type, [StockTransactionType::RejectionIn, StockTransactionType::RejectionOut], true);
+
         $transactions = StockTransaction::query()
             ->with(['branch'])
             ->where('company_id', $company->id)
             ->where('financial_year_id', $year->id)
             ->where('branch_id', $branch->id)
             ->where('type', $type)
-            ->when($search !== '', function ($query) use ($like) {
-                $query->where(function ($query) use ($like) {
+            ->when($search !== '', function ($query) use ($like, $isRejection) {
+                $query->where(function ($query) use ($like, $isRejection) {
                     $query->where('number', 'like', $like)->orWhere('narration', 'like', $like);
+                    if ($isRejection) {
+                        $query->orWhere('party_name', 'like', $like)
+                            ->orWhere('rejection_reason', 'like', $like);
+                    }
                 });
             })
             ->orderByDesc('transaction_date')
@@ -46,7 +57,9 @@ class StockTransactionController extends Controller
             ->paginate(25)
             ->withQueryString();
 
-        return view('tally::stock.index', [
+        $view = $isRejection ? 'inventory.rejections.index' : 'tally::stock.index';
+
+        return view($view, [
             'type' => $type,
             'company' => $company,
             'branch' => $branch,
@@ -66,32 +79,88 @@ class StockTransactionController extends Controller
         }
 
         [$company, $branch, $year] = $scope;
+        $date = $this->defaultDate($year);
+        $isRejection = in_array($type, [StockTransactionType::RejectionIn, StockTransactionType::RejectionOut], true);
 
-        return view('tally::stock.create', [
+        $parties = collect();
+        if ($isRejection) {
+            $parties = Customer::query()
+                ->where('is_active', true)
+                ->when($type === StockTransactionType::RejectionOut, function ($q) {
+                    $q->whereIn('party_type', [
+                        Customer::PARTY_TYPE_SUNDRY_CREDITORS,
+                        Customer::PARTY_TYPE_BOTH,
+                        'supplier',
+                    ]);
+                })
+                ->when($type === StockTransactionType::RejectionIn, function ($q) {
+                    $q->whereIn('party_type', [
+                        Customer::PARTY_TYPE_SUNDRY_DEBTORS,
+                        Customer::PARTY_TYPE_BOTH,
+                        'customer',
+                        'dealer',
+                    ]);
+                })
+                ->orderBy('name')
+                ->limit(800)
+                ->get(['id', 'name', 'code']);
+        }
+
+        $view = $isRejection ? 'inventory.rejections.create' : 'tally::stock.create';
+
+        return view($view, [
             'type' => $type,
             'company' => $company,
             'branch' => $branch,
             'year' => $year,
-            'products' => $company->products()->where('is_active', true)->orderBy('name')->get(),
+            'products' => $company->products()->with('primaryUnit')->where('is_active', true)->orderBy('name')->get(),
             'godowns' => $company->godowns()->where('is_active', true)->orderBy('name')->get(),
-            'date' => $this->defaultDate($year),
+            'parties' => $parties,
+            'date' => $date,
+            'previewNumber' => app(StockTransactionService::class)->peekNumber($company, $branch, $year, $type, $date),
+            'rejectedQtyUrl' => $isRejection ? tally_route('stock.rejected-qty') : null,
         ]);
     }
 
     public function store(StockTransactionRequest $request, WorkspaceContext $context, StockTransactionService $stock): RedirectResponse
     {
         $type = $this->type($request);
+        $payload = $request->validated();
+        $payload['action'] = $request->input('action', 'post');
+        $payload['attachment'] = $request->file('attachment');
+
         $transaction = $stock->save(
             $context->company(),
             $context->branch(),
             $context->financialYear(),
             $request->user(),
             $type,
-            $request->validated(),
+            $payload,
         );
 
+        $verb = ($payload['action'] ?? 'post') === 'draft' ? 'saved as draft' : 'posted';
+
         return tally_redirect($type->routeName('show'), $transaction)
-            ->with('status', $type->label().' posted.');
+            ->with('status', $type->label().' '.$verb.'.');
+    }
+
+    public function rejectedQty(Request $request, WorkspaceContext $context, StockMovementService $movements): JsonResponse
+    {
+        $company = $context->company();
+        abort_unless($company, 404);
+
+        $product = Product::query()
+            ->where('company_id', $company->id)
+            ->whereKey((int) $request->input('product_id'))
+            ->firstOrFail();
+        $godown = Godown::query()
+            ->where('company_id', $company->id)
+            ->whereKey((int) $request->input('godown_id'))
+            ->firstOrFail();
+
+        return response()->json([
+            'quantity' => $movements->rejectedQuantity($product, $godown),
+        ]);
     }
 
     public function show(Request $request, StockTransaction $stockTransaction): View
@@ -99,7 +168,10 @@ class StockTransactionController extends Controller
         $this->guard($request, $stockTransaction);
         $stockTransaction->load(['lines.product', 'lines.godown', 'sourceGodown', 'destinationGodown', 'creator', 'branch']);
 
-        return view('tally::stock.show', [
+        $isRejection = in_array($stockTransaction->type, [StockTransactionType::RejectionIn, StockTransactionType::RejectionOut], true);
+        $view = $isRejection ? 'inventory.rejections.show' : 'tally::stock.show';
+
+        return view($view, [
             'type' => $stockTransaction->type,
             'transaction' => $stockTransaction,
         ]);
@@ -130,7 +202,6 @@ class StockTransactionController extends Controller
     private function guard(Request $request, StockTransaction $transaction): void
     {
         abort_unless($transaction->type === $this->type($request), 404);
-        abort_unless($transaction->status !== VoucherStatus::Draft, 404);
     }
 
     /**
@@ -147,10 +218,24 @@ class StockTransactionController extends Controller
             ]);
         }
 
-        if (! $context->branch() || ! $context->financialYear()) {
+        if (! $context->branch() && ! $context->financialYear()) {
             return view('tally::workspace.needs-company', [
                 'title' => $type->label(),
                 'message' => 'Select a branch and a financial year before recording '.$type->label().'.',
+            ]);
+        }
+
+        if (! $context->branch()) {
+            return view('tally::workspace.needs-company', [
+                'title' => $type->label(),
+                'message' => 'Select a branch (or set a default branch under Setup → Branches) before recording '.$type->label().'.',
+            ]);
+        }
+
+        if (! $context->financialYear()) {
+            return view('tally::workspace.needs-company', [
+                'title' => $type->label(),
+                'message' => 'Select a financial year before recording '.$type->label().'.',
             ]);
         }
 

@@ -24,6 +24,12 @@ class RolePermissionSeeder extends Seeder
                 'reports.view',
             ],
 
+            // Tenant admin: Admin Access toggle (full DMS via Gate / DmsAccess).
+            'client-admin' => [
+                DmsPermissionCatalog::ADMIN_ACCESS,
+                'dashboard.view',
+            ],
+
             'super-admin' => $permissions,
 
             'sales-manager' => [
@@ -84,6 +90,9 @@ class RolePermissionSeeder extends Seeder
 
                 'reports.view',
                 'reports.manage',
+
+                'warranty_status.view',
+                'warranty_status.search',
             ],
 
             'salesperson' => [
@@ -122,6 +131,9 @@ class RolePermissionSeeder extends Seeder
                 'service-support.create',
                 'service-support.edit',
                 'service-support.assign',
+
+                'warranty_status.view',
+                'warranty_status.search',
             ],
 
             'purchase' => [
@@ -201,6 +213,12 @@ class RolePermissionSeeder extends Seeder
                 'tally.view',
                 'accounting.view',
                 'reports.view',
+                'document_vault.view',
+                'document_vault.download',
+                'document_vault.upload',
+                'document_vault.edit',
+                'warranty_status.view',
+                'warranty_status.search',
             ],
 
             'management' => [
@@ -213,6 +231,18 @@ class RolePermissionSeeder extends Seeder
                 'deals.view',
                 'organization.view',
                 'od.view',
+                'document_vault.view',
+                'document_vault.download',
+                'document_vault.upload',
+                'document_vault.edit',
+                'document_vault.delete',
+                'document_vault.manage',
+                'visitor_register.view',
+                'visitor_register.create',
+                'visitor_register.edit',
+                'visitor_register.manage',
+                'warranty_status.view',
+                'warranty_status.search',
             ],
 
             'warehouse' => [
@@ -277,6 +307,15 @@ class RolePermissionSeeder extends Seeder
 
                 'reports.view',
                 'manage settlements',
+
+                'document_vault.view',
+                'document_vault.download',
+                'document_vault.upload',
+                'document_vault.edit',
+                'document_vault.delete',
+                'document_vault.manage',
+                'warranty_status.view',
+                'warranty_status.search',
             ],
 
             'driver' => [
@@ -322,6 +361,21 @@ class RolePermissionSeeder extends Seeder
             $existing = $role->permissions()->pluck('name')->all();
             $merged = array_values(array_unique(array_merge($existing, $rolePermissions)));
             $role->syncPermissions($merged);
+        }
+
+        // Preserve existing client-admin users: grant direct Admin Access (toggle source of truth).
+        $adminAccess = Permission::firstOrCreate([
+            'name' => DmsPermissionCatalog::ADMIN_ACCESS,
+            'guard_name' => 'web',
+        ]);
+        $clientAdminRole = Role::query()->where('name', 'client-admin')->where('guard_name', 'web')->first();
+        if ($clientAdminRole) {
+            $clientAdminRole->givePermissionTo($adminAccess);
+            foreach ($clientAdminRole->users as $clientAdminUser) {
+                if (! $clientAdminUser->hasDirectPermission(DmsPermissionCatalog::ADMIN_ACCESS)) {
+                    $clientAdminUser->givePermissionTo($adminAccess);
+                }
+            }
         }
 
         // Custom / hand-tuned roles: inherit new voucher module perms from related parents.
@@ -416,6 +470,51 @@ class RolePermissionSeeder extends Seeder
                 'delivery-challans.dispatch',
                 'delivery-challans.deliver',
                 'delivery-challans.cancel',
+            ]);
+        }
+
+        if ($has('organization.view') || $has('organization.manage')) {
+            $extra = array_merge($extra, [
+                'document_vault.view',
+                'document_vault.download',
+            ]);
+        }
+        if ($has('organization.create') || $has('organization.manage')) {
+            $extra = array_merge($extra, [
+                'document_vault.upload',
+                'document_vault.create',
+            ]);
+        }
+        if ($has('organization.edit') || $has('organization.manage')) {
+            $extra[] = 'document_vault.edit';
+        }
+        if ($has('organization.manage')) {
+            $extra = array_merge($extra, [
+                'document_vault.delete',
+                'document_vault.manage',
+            ]);
+        }
+
+        if ($has('hrms.view') || $has('hrms.manage')) {
+            $extra[] = 'visitor_register.view';
+        }
+        if ($has('hrms.create') || $has('hrms.manage')) {
+            $extra[] = 'visitor_register.create';
+        }
+        if ($has('hrms.edit') || $has('hrms.manage')) {
+            $extra[] = 'visitor_register.edit';
+        }
+        if ($has('hrms.manage')) {
+            $extra = array_merge($extra, [
+                'visitor_register.delete',
+                'visitor_register.manage',
+            ]);
+        }
+
+        if ($has('sales.view') || $has('invoices.view')) {
+            $extra = array_merge($extra, [
+                'warranty_status.view',
+                'warranty_status.search',
             ]);
         }
 

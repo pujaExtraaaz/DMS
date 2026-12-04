@@ -43,7 +43,9 @@ class StockMovementService
         bool $reversal = false,
         ?StockBatch $batch = null,
         ?StockSerial $serial = null,
+        string $stockQuality = 'saleable',
     ): StockMovement {
+        $stockQuality = in_array($stockQuality, ['saleable', 'rejected'], true) ? $stockQuality : 'saleable';
         $this->assertContext($company, $branch, $financialYear, $product, $godown);
         $date = $this->date($financialYear, $date);
         $this->assertSign($type, $signedQuantity);
@@ -58,16 +60,17 @@ class StockMovementService
         }
 
         Product::query()->whereKey($product->id)->lockForUpdate()->first();
-        $onHand = $this->scaledOnHand($company->id, $product->id, $godown->id, null, null, true);
+        $onHand = $this->scaledOnHand($company->id, $product->id, $godown->id, null, null, true, $stockQuality);
 
         if (! $company->allow_negative_stock && $onHand + $signedQuantity < 0) {
+            $pool = $stockQuality === 'rejected' ? 'rejected stock' : 'stock';
             throw ValidationException::withMessages([
-                'quantity' => 'Not enough stock of '.$product->name.' in '.$godown->name.'.',
+                'quantity' => 'Not enough '.$pool.' of '.$product->name.' in '.$godown->name.'.',
             ]);
         }
 
         if ($batch && ! $company->allow_negative_stock) {
-            $batchOnHand = $this->scaledOnHand($company->id, $product->id, $godown->id, $batch->id, null, true);
+            $batchOnHand = $this->scaledOnHand($company->id, $product->id, $godown->id, $batch->id, null, true, $stockQuality);
 
             if ($batchOnHand + $signedQuantity < 0) {
                 throw ValidationException::withMessages([
@@ -77,8 +80,8 @@ class StockMovementService
         }
 
         if ($serial) {
-            $inGodown = $this->scaledOnHand($company->id, $product->id, $godown->id, null, $serial->id, true);
-            $inCompany = $this->scaledOnHand($company->id, $product->id, null, null, $serial->id, true);
+            $inGodown = $this->scaledOnHand($company->id, $product->id, $godown->id, null, $serial->id, true, $stockQuality);
+            $inCompany = $this->scaledOnHand($company->id, $product->id, null, null, $serial->id, true, $stockQuality);
 
             if ($signedQuantity < 0 && $inGodown + $signedQuantity < 0) {
                 throw ValidationException::withMessages([
@@ -105,6 +108,7 @@ class StockMovementService
             'rate' => Money::format($rateCents),
             'value' => Quantity::valueFromScaled($signedQuantity, Money::format($rateCents)),
             'movement_type' => $type,
+            'stock_quality' => $stockQuality,
             'reference_type' => $reference->getMorphClass(),
             'reference_id' => $reference->getKey(),
             'movement_date' => $date,
@@ -176,6 +180,7 @@ class StockMovementService
             true,
             $movement->batch,
             $movement->serial,
+            (string) ($movement->stock_quality ?: 'saleable'),
         );
     }
 
@@ -183,16 +188,21 @@ class StockMovementService
      * Godown quantity is movements only. Company quantity adds opening stock
      * that is not already sitting in a godown.
      */
-    public function quantity(Product $product, ?Godown $godown = null): string
+    public function quantity(Product $product, ?Godown $godown = null, string $stockQuality = 'saleable'): string
     {
-        $scaled = $this->scaledOnHand($product->company_id, $product->id, $godown?->id);
+        $scaled = $this->scaledOnHand($product->company_id, $product->id, $godown?->id, null, null, false, $stockQuality);
 
-        if ($godown === null) {
+        if ($godown === null && $stockQuality === 'saleable') {
             $scaled += Quantity::scale((string) $product->opening_quantity, 4);
             $scaled -= $this->placedOpeningScaled($product);
         }
 
         return Quantity::format($scaled);
+    }
+
+    public function rejectedQuantity(Product $product, Godown $godown): string
+    {
+        return $this->quantity($product, $godown, 'rejected');
     }
 
     public function batchQuantity(Product $product, StockBatch $batch, ?Godown $godown = null): string
@@ -262,11 +272,30 @@ class StockMovementService
         return $totals;
     }
 
-    private function scaledOnHand(int $companyId, int $productId, ?int $godownId, ?int $batchId = null, ?int $serialId = null, bool $lock = false): int
-    {
+    private function scaledOnHand(
+        int $companyId,
+        int $productId,
+        ?int $godownId,
+        ?int $batchId = null,
+        ?int $serialId = null,
+        bool $lock = false,
+        string $stockQuality = 'saleable',
+    ): int {
         $query = StockMovement::query()
             ->where('company_id', $companyId)
-            ->where('product_id', $productId);
+            ->where('product_id', $productId)
+            ->where(function ($q) use ($stockQuality) {
+                if ($stockQuality === 'rejected') {
+                    $q->where('stock_quality', 'rejected');
+                } else {
+                    // Legacy rows without quality count as saleable.
+                    $q->where(function ($inner) {
+                        $inner->whereNull('stock_quality')
+                            ->orWhere('stock_quality', 'saleable')
+                            ->orWhere('stock_quality', '');
+                    });
+                }
+            });
 
         if ($godownId !== null) {
             $query->where('godown_id', $godownId);

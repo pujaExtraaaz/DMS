@@ -284,9 +284,18 @@ class WorkspaceContext
 
     private function preferredBranch(Company $company): ?Branch
     {
-        $branches = $company->branches()->where('is_active', true)->orderBy('name')->limit(2)->get();
+        $query = $company->branches()->where('is_active', true);
 
-        return $branches->count() === 1 ? $branches->first() : null;
+        if (\Illuminate\Support\Facades\Schema::hasColumn('acct_branches', 'is_default')) {
+            $default = (clone $query)->where('is_default', true)->orderBy('name')->first();
+            if ($default) {
+                return $default;
+            }
+        }
+
+        $branches = $query->orderBy('name')->limit(2)->get();
+
+        return $branches->first();
     }
 
     private function preferredFinancialYear(Company $company): ?FinancialYear

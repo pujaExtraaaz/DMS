@@ -24,7 +24,13 @@ class DmsPermissionCatalogTest extends TestCase
         $this->assertContains('customers.delete', $names);
         $this->assertContains('orders.override-credit', $names);
         $this->assertContains('accounting.view', $names);
+        $this->assertContains(DmsPermissionCatalog::ADMIN_ACCESS, $names);
+        $this->assertContains('invoices.print', $names);
         $this->assertSame('sales_targets', DmsPermissionCatalog::uiModules()['Sales Targets']);
+        $this->assertContains('delete', DmsPermissionCatalog::uiActions());
+        $this->assertContains('approve', DmsPermissionCatalog::uiActions());
+        $this->assertContains('export', DmsPermissionCatalog::uiActions());
+        $this->assertContains('print', DmsPermissionCatalog::uiActions());
     }
 
     public function test_role_permission_seeder_is_additive_for_non_super_admin_roles(): void

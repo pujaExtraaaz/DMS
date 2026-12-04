@@ -152,8 +152,17 @@
                         </button>
 
                         <div class="min-w-0">
-                            <p class="hidden sm:block text-xs font-medium uppercase tracking-wider text-slate-400">10 · Books</p>
-                            <h1 class="truncate text-base sm:text-lg font-semibold text-slate-900">{{ $title ?: 'Books' }}</h1>
+                            @php
+                                $dmsModuleShell = \App\Support\BooksWorkspace::isDmsModuleShell();
+                                $dmsModuleEyebrow = $dmsModuleShell
+                                    ? (request()->routeIs('books.tally.payment-requests.*', 'books.tally.employee-loans.*', 'hrms.*') ? 'HR · CRM'
+                                        : (request()->routeIs('books.tally.recurring-invoices.*', 'sales.*') ? 'Sales & Orders'
+                                        : (request()->routeIs('books.tally.stock.rejection_*', 'inventory.*') ? 'Inventory'
+                                        : (request()->routeIs('books.tally.vouchers.*') ? 'Receivables' : 'DMS'))))
+                                    : '10 · Books';
+                            @endphp
+                            <p class="hidden sm:block text-xs font-medium uppercase tracking-wider text-slate-400">{{ $dmsModuleEyebrow }}</p>
+                            <h1 class="truncate text-base sm:text-lg font-semibold text-slate-900">{{ $title ?: ($dmsModuleShell ? 'DMS' : 'Books') }}</h1>
                         </div>
                     </div>
 

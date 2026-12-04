@@ -9,7 +9,7 @@ class StoreContactRequest extends FormRequest
     public function authorize(): bool
     {
         return auth()->check() && (
-            auth()->user()->hasAnyRole(['super-admin', 'client-admin']) ||
+            \App\Support\DmsAccess::hasAdminAccess() ||
             auth()->user()->hasAnyPermission(['phone_directory.create', 'phone_directory.manage'])
         );
     }
@@ -61,7 +61,7 @@ class StoreContactRequest extends FormRequest
             'status' => ['nullable', 'in:active,inactive'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'return_to' => ['nullable', 'string', 'max:50'],
-            'party_id' => ['nullable', 'integer'],
+            'party_id' => ['nullable', 'integer', 'exists:customers,id'],
         ];
     }
 

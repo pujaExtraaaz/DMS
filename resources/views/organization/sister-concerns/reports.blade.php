@@ -633,7 +633,7 @@
                                 <td class="py-3 px-3 text-right font-mono text-slate-700">{{ number_format($totalQty, 2) }}</td>
                                 <td class="py-3 px-3 text-right font-mono text-slate-700">{{ number_format((float) $inv->subtotal, 2) }}</td>
                                 <td class="py-3 px-3 text-right font-mono text-slate-700">{{ number_format((float) $inv->tax_amount, 2) }}</td>
-                                <td class="py-3 px-3 text-right font-bold text-purple-900 font-mono">₹{{ number_format((float) $inv->grand_total, 2) }}</td>
+                                <td class="py-3 px-3 text-right font-bold text-purple-900 font-mono">₹{{ dms_format_total($inv->grand_total) }}</td>
                                 <td class="py-3 px-3 text-right font-bold text-emerald-600 font-mono">₹{{ number_format((float) $inv->paid_amount, 2) }}</td>
                                 <td class="py-3 px-3 text-right font-bold text-rose-600 font-mono">₹{{ number_format($outstanding, 2) }}</td>
                                 <td class="py-3 px-3 text-center whitespace-nowrap">
@@ -788,7 +788,7 @@
                                 <td class="py-3 px-3 text-right font-mono text-slate-700">{{ number_format($totalQty, 2) }}</td>
                                 <td class="py-3 px-3 text-right font-mono text-slate-700">{{ number_format((float) $pi->subtotal, 2) }}</td>
                                 <td class="py-3 px-3 text-right font-mono text-slate-700">{{ number_format((float) $pi->tax_amount, 2) }}</td>
-                                <td class="py-3 px-3 text-right font-bold text-indigo-900 font-mono">₹{{ number_format((float) $pi->grand_total, 2) }}</td>
+                                <td class="py-3 px-3 text-right font-bold text-indigo-900 font-mono">₹{{ dms_format_total($pi->grand_total) }}</td>
                                 <td class="py-3 px-3 text-right font-bold text-emerald-600 font-mono">₹{{ number_format($paid, 2) }}</td>
                                 <td class="py-3 px-3 text-right font-bold text-rose-600 font-mono">₹{{ number_format($outstanding, 2) }}</td>
                                 <td class="py-3 px-3 text-center whitespace-nowrap">

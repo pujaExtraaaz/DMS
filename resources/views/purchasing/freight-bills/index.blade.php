@@ -12,7 +12,7 @@
     <x-ui.card>
         <x-ui.table-toolbar
             :search="$search ?? request('search')"
-            search-placeholder="Search Freight No, Transporter, LR No..."
+            search-placeholder="Search Freight No, Party, Transporter, Vehicle, LR No..."
             :reset-url="route('purchasing.freight-bills.index')"
         >
             <x-slot name="filters">
@@ -27,14 +27,26 @@
                     <option value="allocated" @selected(request('status') === 'allocated')>Allocated</option>
                 </select>
 
+                <select
+                    name="party_id"
+                    data-dynamic-filter
+                    class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm max-w-[200px]"
+                >
+                    <option value="">Party: All</option>
+                    @foreach($parties ?? [] as $party)
+                        <option value="{{ $party->id }}" @selected((string) request('party_id') === (string) $party->id)>{{ $party->name }}</option>
+                    @endforeach
+                </select>
+
                 <div class="flex items-center gap-1">
+                    <span class="text-[11px] text-slate-500">Bill:</span>
                     <input
                         type="date"
                         name="date_from"
                         value="{{ request('date_from') }}"
                         data-dynamic-filter
                         placeholder="From"
-                        title="From Date"
+                        title="Bill Date From"
                         class="rounded-lg border-slate-300 py-1 px-2 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
                     />
                     <span class="text-xs text-slate-400">to</span>
@@ -44,7 +56,30 @@
                         value="{{ request('date_to') }}"
                         data-dynamic-filter
                         placeholder="To"
-                        title="To Date"
+                        title="Bill Date To"
+                        class="rounded-lg border-slate-300 py-1 px-2 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
+                    />
+                </div>
+
+                <div class="flex items-center gap-1">
+                    <span class="text-[11px] text-slate-500">Purchase:</span>
+                    <input
+                        type="date"
+                        name="purchase_date_from"
+                        value="{{ request('purchase_date_from') }}"
+                        data-dynamic-filter
+                        placeholder="From"
+                        title="Purchase Date From"
+                        class="rounded-lg border-slate-300 py-1 px-2 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
+                    />
+                    <span class="text-xs text-slate-400">to</span>
+                    <input
+                        type="date"
+                        name="purchase_date_to"
+                        value="{{ request('purchase_date_to') }}"
+                        data-dynamic-filter
+                        placeholder="To"
+                        title="Purchase Date To"
                         class="rounded-lg border-slate-300 py-1 px-2 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
                     />
                 </div>
@@ -56,19 +91,28 @@
                 <thead class="bg-slate-50">
                     <tr>
                         <x-ui.sortable-th column="freight_no" :current-sort="$sort ?? request('sort', 'bill_date')" :current-direction="$direction ?? request('direction', 'desc')">
-                            Freight No
+                            Freight Bill No
                         </x-ui.sortable-th>
                         <x-ui.sortable-th column="bill_date" :current-sort="$sort ?? request('sort', 'bill_date')" :current-direction="$direction ?? request('direction', 'desc')" default-direction="desc">
-                            Date
+                            Bill Date
+                        </x-ui.sortable-th>
+                        <x-ui.sortable-th column="party_name" :current-sort="$sort ?? request('sort', 'bill_date')" :current-direction="$direction ?? request('direction', 'desc')">
+                            Party Name
+                        </x-ui.sortable-th>
+                        <x-ui.sortable-th column="purchase_date" :current-sort="$sort ?? request('sort', 'bill_date')" :current-direction="$direction ?? request('direction', 'desc')" default-direction="desc">
+                            Purchase Date
                         </x-ui.sortable-th>
                         <x-ui.sortable-th column="transporter_name" :current-sort="$sort ?? request('sort', 'bill_date')" :current-direction="$direction ?? request('direction', 'desc')">
                             Transporter
                         </x-ui.sortable-th>
-                        <x-ui.sortable-th column="status" :current-sort="$sort ?? request('sort', 'bill_date')" :current-direction="$direction ?? request('direction', 'desc')">
-                            Status
+                        <x-ui.sortable-th column="vehicle_no" :current-sort="$sort ?? request('sort', 'bill_date')" :current-direction="$direction ?? request('direction', 'desc')">
+                            Vehicle No
                         </x-ui.sortable-th>
                         <x-ui.sortable-th column="total_amount" :current-sort="$sort ?? request('sort', 'bill_date')" :current-direction="$direction ?? request('direction', 'desc')" default-direction="desc" align="right">
-                            Total
+                            Amount
+                        </x-ui.sortable-th>
+                        <x-ui.sortable-th column="status" :current-sort="$sort ?? request('sort', 'bill_date')" :current-direction="$direction ?? request('direction', 'desc')">
+                            Status
                         </x-ui.sortable-th>
                         <th class="px-3 py-2 text-right text-xs font-semibold text-slate-500">Actions</th>
                     </tr>
@@ -77,14 +121,17 @@
                     @forelse($items as $item)
                         <tr class="hover:bg-slate-50/75 transition-colors">
                             <td class="px-3 py-2 font-medium font-mono text-xs text-slate-900">{{ $item->freight_no }}</td>
-                            <td class="px-3 py-2 text-slate-600">{{ $item->bill_date?->format('d M Y') }}</td>
+                            <td class="px-3 py-2 text-slate-600 whitespace-nowrap">{{ $item->bill_date?->format('d M Y') }}</td>
+                            <td class="px-3 py-2 text-slate-900">{{ $item->party?->name ?? '—' }}</td>
+                            <td class="px-3 py-2 text-slate-600 whitespace-nowrap">{{ $item->purchase_date?->format('d M Y') ?? '—' }}</td>
                             <td class="px-3 py-2 text-slate-900">{{ $item->transporter_name ?? '—' }}</td>
+                            <td class="px-3 py-2 text-slate-600 font-mono text-xs">{{ $item->vehicle_no ?? '—' }}</td>
+                            <td class="px-3 py-2 text-right font-medium text-slate-900 whitespace-nowrap">₹{{ number_format($item->total_amount, 2) }}</td>
                             <td class="px-3 py-2">
                                 <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium {{ $item->status === 'allocated' ? 'bg-purple-100 text-purple-800' : ($item->status === 'posted' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-800') }}">
                                     {{ ucfirst($item->status) }}
                                 </span>
                             </td>
-                            <td class="px-3 py-2 text-right font-medium text-slate-900">₹{{ number_format($item->total_amount, 2) }}</td>
                             <td class="px-3 py-2 text-right whitespace-nowrap">
                                 <div class="flex items-center justify-end gap-1.5">
                                     <x-ui.button size="sm" variant="secondary" :href="route('purchasing.freight-bills.show', $item)">View</x-ui.button>
@@ -120,7 +167,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="p-0">
+                            <td colspan="9" class="p-0">
                                 <x-ui.empty-state
                                     title="No freight bills found"
                                     description="Try clearing search or filters to see more results."

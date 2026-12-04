@@ -191,16 +191,57 @@ class InTransitStockService
      */
     public function getInTransitDetails(int $productId, ?int $warehouseId = null): Collection
     {
+        return $this->getInTransitLinesForPairs(
+            [['product_id' => $productId, 'warehouse_id' => $warehouseId]]
+        );
+    }
+
+    /**
+     * Batch-fetch pending in-transit invoice lines for many product/warehouse pairs (one query).
+     *
+     * @param  array<int, array{product_id:int, warehouse_id?:int|null}>  $pairs
+     * @param  array<int, int>  $itemIds  optional filter to specific purchase_invoice_items.id
+     */
+    public function getInTransitLinesForPairs(array $pairs, array $itemIds = []): Collection
+    {
+        $pairs = collect($pairs)
+            ->map(fn ($pair) => [
+                'product_id' => (int) ($pair['product_id'] ?? 0),
+                'warehouse_id' => isset($pair['warehouse_id']) ? (int) $pair['warehouse_id'] : null,
+            ])
+            ->filter(fn ($pair) => $pair['product_id'] > 0)
+            ->unique(fn ($pair) => $pair['product_id'].':'.($pair['warehouse_id'] ?? 'all'))
+            ->values();
+
+        if ($pairs->isEmpty()) {
+            return collect();
+        }
+
+        $productIds = $pairs->pluck('product_id')->unique()->values()->all();
+        $warehouseIds = $pairs->pluck('warehouse_id')->filter()->unique()->values()->all();
+        $itemIds = collect($itemIds)->map(fn ($id) => (int) $id)->filter()->unique()->values()->all();
+
         $query = DB::table('purchase_invoice_items')
             ->join('purchase_invoices', 'purchase_invoice_items.purchase_invoice_id', '=', 'purchase_invoices.id')
             ->leftJoin('customers', 'purchase_invoices.supplier_id', '=', 'customers.id')
             ->leftJoin('warehouses', 'purchase_invoices.warehouse_id', '=', 'warehouses.id')
-            ->where('purchase_invoice_items.product_id', $productId)
+            ->whereIn('purchase_invoice_items.product_id', $productIds)
             ->where('purchase_invoices.status', '!=', 'cancelled')
             ->where('purchase_invoices.material_receipt_status', '!=', PurchaseInvoice::MATERIAL_RECEIVED)
             ->whereNull('purchase_invoice_items.receipt_note_item_id')
             ->whereRaw('purchase_invoice_items.quantity > COALESCE(purchase_invoice_items.received_qty, 0)')
-            ->when($warehouseId, fn ($q) => $q->where('purchase_invoices.warehouse_id', $warehouseId))
+            ->when($warehouseIds !== [], fn ($q) => $q->whereIn('purchase_invoices.warehouse_id', $warehouseIds))
+            ->when($itemIds !== [], fn ($q) => $q->whereIn('purchase_invoice_items.id', $itemIds))
+            ->where(function ($q) use ($pairs) {
+                foreach ($pairs as $pair) {
+                    $q->orWhere(function ($inner) use ($pair) {
+                        $inner->where('purchase_invoice_items.product_id', $pair['product_id']);
+                        if ($pair['warehouse_id']) {
+                            $inner->where('purchase_invoices.warehouse_id', $pair['warehouse_id']);
+                        }
+                    });
+                }
+            })
             ->select([
                 'purchase_invoice_items.id as item_id',
                 'purchase_invoice_items.purchase_invoice_id',
@@ -221,6 +262,7 @@ class InTransitStockService
 
         return $query->get()->map(function ($row) {
             $expDate = $row->expected_delivery_date ? Carbon::parse($row->expected_delivery_date) : null;
+
             return [
                 'item_id' => $row->item_id,
                 'invoice_id' => $row->purchase_invoice_id,

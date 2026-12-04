@@ -21,9 +21,11 @@ use App\Domains\Target\Models\SalesTeam;
 use App\Domains\Target\Services\SalesTargetCalculationService;
 use App\Exports\SalesTargetsExport;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Hrms\EmployeeController;
 use App\Models\User;
 use App\Support\Traits\SortableAndSearchable;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -39,6 +41,44 @@ class SalesTargetController extends Controller
     public function __construct(
         protected SalesTargetCalculationService $calculationService
     ) {}
+
+    /**
+     * Salesmen for target forms: employees marked salesperson (linked User) + salesperson-role users.
+     *
+     * @return EloquentCollection<int, User>
+     */
+    protected function salespersonOptions(?int $includeUserId = null): EloquentCollection
+    {
+        try {
+            EmployeeController::syncMissingSalespersonUsers();
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        $salespeople = User::query()
+            ->with(['employee:id,user_id,name,employee_code,status,is_salesperson'])
+            ->where(function ($q) {
+                $q->whereHas('employee', function ($e) {
+                    $e->where('is_salesperson', true)
+                        ->whereIn('status', ['active', 'on_leave']);
+                })->orWhereHas('roles', function ($r) {
+                    $r->whereIn('name', ['salesperson', 'sales_person', 'sales-executive', 'sales-manager']);
+                });
+            })
+            ->orderBy('name')
+            ->get();
+
+        if ($includeUserId && ! $salespeople->contains('id', $includeUserId)) {
+            $extra = User::query()
+                ->with(['employee:id,user_id,name,employee_code,status,is_salesperson'])
+                ->find($includeUserId);
+            if ($extra) {
+                $salespeople->prepend($extra);
+            }
+        }
+
+        return $salespeople;
+    }
 
     /**
      * Keep only the owner FK that matches owner_type, and auto-fill FY from period when missing.
@@ -329,7 +369,7 @@ class SalesTargetController extends Controller
 
         $companies = Company::orderBy('name')->get();
         $brands = Brand::orderBy('name')->get();
-        $salespeople = User::orderBy('name')->get();
+        $salespeople = $this->salespersonOptions();
         $teams = SalesTeam::where('is_active', true)->orderBy('name')->get();
         $branches = Branch::orderBy('name')->get();
         $financialYears = FinancialYear::orderByDesc('starts_on')->get();
@@ -348,7 +388,11 @@ class SalesTargetController extends Controller
      */
     public function create(Request $request): View
     {
-        $salespeople = User::orderBy('name')->get();
+        $includeSalespersonId = (int) ($request->query('new_salesperson_id')
+            ?? $request->query('salesperson_id')
+            ?? 0) ?: null;
+
+        $salespeople = $this->salespersonOptions($includeSalespersonId);
         $teams = SalesTeam::where('is_active', true)->orderBy('name')->get();
         $branches = Branch::orderBy('name')->get();
         $companies = Company::orderBy('name')->get();
@@ -367,9 +411,15 @@ class SalesTargetController extends Controller
             $copyTarget = SalesTarget::with('items')->find($request->copy_from);
         }
 
+        $selectedSalespersonId = old(
+            'salesperson_id',
+            $includeSalespersonId ?: ($copyTarget?->salesperson_id)
+        );
+
         return view('sales-targets.form', compact(
             'salespeople', 'teams', 'branches', 'companies', 'financialYears',
-            'currentFy', 'brands', 'products', 'categories', 'subCategories', 'copyTarget', 'parties'
+            'currentFy', 'brands', 'products', 'categories', 'subCategories', 'copyTarget', 'parties',
+            'selectedSalespersonId'
         ));
     }
 
@@ -554,7 +604,7 @@ class SalesTargetController extends Controller
     public function edit(SalesTarget $salesTarget): View
     {
         $salesTarget->load(['items', 'customer']);
-        $salespeople = User::orderBy('name')->get();
+        $salespeople = $this->salespersonOptions($salesTarget->salesperson_id ? (int) $salesTarget->salesperson_id : null);
         $teams = SalesTeam::where('is_active', true)->orderBy('name')->get();
         $branches = Branch::orderBy('name')->get();
         $companies = Company::orderBy('name')->get();
@@ -566,10 +616,12 @@ class SalesTargetController extends Controller
         $categories = Category::orderBy('name')->get();
         $subCategories = SubCategory::orderBy('name')->get();
         $parties = Customer::orderBy('name')->get(['id', 'name', 'code', 'trade_name']);
+        $selectedSalespersonId = old('salesperson_id', $salesTarget->salesperson_id);
 
         return view('sales-targets.form', compact(
             'salesTarget', 'salespeople', 'teams', 'branches', 'companies',
-            'financialYears', 'currentFy', 'brands', 'products', 'categories', 'subCategories', 'parties'
+            'financialYears', 'currentFy', 'brands', 'products', 'categories', 'subCategories', 'parties',
+            'selectedSalespersonId'
         ));
     }
 

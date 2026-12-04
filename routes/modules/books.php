@@ -209,6 +209,8 @@ Route::middleware(['auth', 'tally.workspace'])->prefix('books/tally')->name('boo
     Route::get('/masters/tax-accounts/alter', [TaxAccountController::class, 'edit'])->name('tax-accounts.edit');
     Route::put('/masters/tax-accounts', [TaxAccountController::class, 'update'])->name('tax-accounts.update');
 
+    Route::get('/transactions/stock/rejected-qty', [StockTransactionController::class, 'rejectedQty'])->name('stock.rejected-qty');
+
     foreach ([
         'stock-in' => 'in',
         'stock-out' => 'out',

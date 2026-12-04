@@ -12,6 +12,7 @@ use App\Domains\Master\Models\Area;
 use App\Domains\Master\Models\Customer;
 use App\Domains\Master\Models\Product;
 use App\Domains\Master\Models\Uom;
+use App\Domains\Master\Services\GstTaxCalculationService;
 use App\Domains\Master\Services\PriceMasterService;
 use App\Domains\Master\Services\SalePricingService;
 use App\Domains\Order\Models\Order;
@@ -147,6 +148,9 @@ class OrderController extends Controller
         $orders = $orders->orderByDesc('orders.id')
             ->paginate(15)
             ->withQueryString();
+        $orders->setCollection(
+            $orders->getCollection()->map(fn (Order $order) => $this->healMissingOrderRoundOff($order))
+        );
 
         return view('orders.index', [
             'orders' => $orders,
@@ -268,7 +272,8 @@ class OrderController extends Controller
 
         $customers = $query
             ->orderBy('name')
-            ->limit(100)
+            ->orderBy('id')
+            ->limit(150)
             ->get([
                 'id',
                 'code',
@@ -276,7 +281,10 @@ class OrderController extends Controller
                 'phone',
                 'credit_days',
                 'customer_type_id',
-            ]);
+            ])
+            ->unique(fn (Customer $customer) => mb_strtolower(trim((string) $customer->name)))
+            ->take(100)
+            ->values();
 
         return response()->json(
             $customers->map(fn (Customer $customer) => [
@@ -938,11 +946,22 @@ class OrderController extends Controller
             'deliveryChallans',
             'approver',
         ]);
+        $order = $this->healMissingOrderRoundOff($order);
 
         return view(
             'orders.show',
             compact('order')
         );
+    }
+
+    protected function healMissingOrderRoundOff(Order $order): Order
+    {
+        $before = round((float) $order->subtotal + (float) $order->tax_amount, 2);
+
+        /** @var Order $healed */
+        $healed = GstTaxCalculationService::healMissingRoundOffOnDocument($order, $before);
+
+        return $healed;
     }
 
     public function approve(

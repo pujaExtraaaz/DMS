@@ -150,7 +150,9 @@ class CreateSalespersonFromDirectBillingInvoiceTest extends TestCase
         $response = $this->actingAs($this->user)->get(route('invoices.create'));
         $response->assertStatus(200);
         $response->assertSee('Neha Kapoor');
-        $response->assertSee('value="'.$employee->user_id.'"', false);
+        // Salesperson options are Alpine JSON (`id`/`name`), not classic <option value=""> markup.
+        $response->assertSee('"id":"'.$employee->user_id.'"', false);
+        $response->assertSee('"name":"Neha Kapoor"', false);
     }
 
     public function test_quick_add_salesperson_creates_employee_and_user_and_returns_json(): void
@@ -295,6 +297,69 @@ class CreateSalespersonFromDirectBillingInvoiceTest extends TestCase
             'new_salesperson_id' => $salesUser->id,
             'returned_from' => 'salesperson_create',
         ]));
+    }
+
+    public function test_salesperson_create_reuses_soft_deleted_user_email_without_unique_crash(): void
+    {
+        $existing = User::factory()->create([
+            'name' => 'Old Sales User',
+            'email' => 'sales@avitdigital.in',
+            'company_id' => $this->company->id,
+            'branch_id' => $this->branch->id,
+        ]);
+        $existing->delete();
+        $this->assertSoftDeleted('users', ['id' => $existing->id]);
+
+        $payload = [
+            'name' => 'Kapil Dhir S/A',
+            'employee_code' => 'EMP-SALES-SOFT',
+            'email' => 'sales@avitdigital.in',
+            'phone' => '7009075702',
+            'is_salesperson' => '1',
+            'status' => 'active',
+        ];
+
+        $response = $this->actingAs($this->user)->post(route('hrms.employees.store'), $payload);
+
+        $response->assertRedirect();
+        $this->assertDatabaseCount('users', User::withTrashed()->count());
+        $this->assertEquals(1, User::withTrashed()->where('email', 'sales@avitdigital.in')->count());
+
+        $restored = User::where('email', 'sales@avitdigital.in')->first();
+        $this->assertNotNull($restored);
+        $this->assertFalse($restored->trashed());
+        $this->assertTrue($restored->hasRole('salesperson'));
+        $this->assertEquals('Kapil Dhir S/A', $restored->name);
+
+        $employee = Employee::where('employee_code', 'EMP-SALES-SOFT')->first();
+        $this->assertNotNull($employee);
+        $this->assertEquals($restored->id, $employee->user_id);
+    }
+
+    public function test_salesperson_create_reuses_active_user_email_without_duplicate(): void
+    {
+        $existing = User::factory()->create([
+            'name' => 'Existing Sales',
+            'email' => 'Sales@AvitDigital.in',
+            'company_id' => $this->company->id,
+            'branch_id' => $this->branch->id,
+        ]);
+
+        $payload = [
+            'name' => 'Kapil Linked',
+            'employee_code' => 'EMP-SALES-ACTIVE',
+            'email' => 'sales@avitdigital.in',
+            'is_salesperson' => '1',
+            'status' => 'active',
+        ];
+
+        $this->actingAs($this->user)->post(route('hrms.employees.store'), $payload)->assertRedirect();
+
+        $this->assertEquals(1, User::withTrashed()->whereRaw('LOWER(email) = ?', ['sales@avitdigital.in'])->count());
+        $employee = Employee::where('employee_code', 'EMP-SALES-ACTIVE')->first();
+        $this->assertNotNull($employee);
+        $this->assertEquals($existing->id, $employee->user_id);
+        $this->assertTrue($existing->fresh()->hasRole('salesperson'));
     }
 
     public function test_invoice_create_restores_draft_and_selects_new_salesperson(): void

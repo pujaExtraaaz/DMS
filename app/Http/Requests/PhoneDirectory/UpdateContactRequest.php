@@ -9,7 +9,7 @@ class UpdateContactRequest extends FormRequest
     public function authorize(): bool
     {
         return auth()->check() && (
-            auth()->user()->hasAnyRole(['super-admin', 'client-admin']) ||
+            \App\Support\DmsAccess::hasAdminAccess() ||
             auth()->user()->hasAnyPermission(['phone_directory.edit', 'phone_directory.manage'])
         );
     }
@@ -61,6 +61,7 @@ class UpdateContactRequest extends FormRequest
             'is_important' => ['nullable', 'boolean'],
             'status' => ['nullable', 'in:active,inactive'],
             'notes' => ['nullable', 'string', 'max:2000'],
+            'party_id' => ['nullable', 'integer', 'exists:customers,id'],
         ];
     }
 

@@ -37,6 +37,9 @@
         oemQuickUrl: @js(route('service.oem-centres.quick-store')),
         brandQuickUrl: @js(route('masters.brands.quick-store')),
         categoryQuickUrl: @js(route('masters.categories.quick-store')),
+        partyTypeStoreUrl: @js($partyTypeStoreUrl ?? route('service.party-types.quick-store')),
+        partyTypes: @js($partyTypes ?? []),
+        partyType: @js(old('party_type', $ticket->party_type ?? 'end_user')),
         csrf: @js(csrf_token()),
     })"
 >
@@ -117,19 +120,29 @@
                 <h3 class="text-sm font-semibold text-slate-800 border-b border-slate-100 pb-2 mb-3">Party &amp; Contact</h3>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">Party type *</label>
-                        <select name="party_type" class="w-full rounded-lg border-slate-300 text-sm" required>
-                            @foreach(['dealer','end_user','company'] as $p)
-                                <option value="{{ $p }}" @selected(old('party_type', $ticket->party_type ?? 'end_user') === $p)>{{ str_replace('_',' ',ucfirst($p)) }}</option>
+                        <div class="flex items-center justify-between mb-1 gap-2">
+                            <label class="block text-xs font-semibold text-slate-700">Party type *</label>
+                            <button type="button" @click="createPartyType()" class="text-xs text-indigo-600 hover:text-indigo-800 font-semibold">+ Create</button>
+                        </div>
+                        <select name="party_type" x-model="partyType" x-ref="partyTypeSelect" class="w-full rounded-lg border-slate-300 text-sm" required>
+                            @foreach(($partyTypes ?? []) as $type)
+                                <option value="{{ $type['code'] }}" @selected(old('party_type', $ticket->party_type ?? 'end_user') === $type['code'])>
+                                    {{ $type['name'] }}
+                                </option>
                             @endforeach
                         </select>
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Customer master</label>
-                        <select name="customer_id" class="w-full rounded-lg border-slate-300 text-sm">
+                        <select name="customer_id" id="ticket_customer_id" class="w-full rounded-lg border-slate-300 text-sm"
+                                onchange="(function(sel){ var opt=sel.options[sel.selectedIndex]; var nameInput=document.querySelector('[name=customer_name]'); if(nameInput && opt && opt.value){ nameInput.value=opt.getAttribute('data-name')||opt.textContent.trim(); } })(this)">
                             <option value="">— Free text only —</option>
                             @foreach($customers as $c)
-                                <option value="{{ $c->id }}" @selected(old('customer_id', $ticket->customer_id) == $c->id)>{{ $c->name }}</option>
+                                <option value="{{ $c->id }}"
+                                        data-name="{{ $c->name }}"
+                                        @selected(old('customer_id', $ticket->customer_id) == $c->id)>
+                                    {{ $c->name }}@if(filled($c->code)) ({{ $c->code }})@endif
+                                </option>
                             @endforeach
                         </select>
                     </div>
@@ -267,10 +280,14 @@ function serviceTicketForm(cfg) {
         brands: cfg.brands || [],
         categories: cfg.categories || [],
         products: cfg.products || [],
+        partyTypes: cfg.partyTypes || [],
+        partyType: cfg.partyType || 'end_user',
+        partyTypeStoreUrl: cfg.partyTypeStoreUrl || '',
         requestTypeOptions: [
             { value: 'complaint', label: 'Complaint' },
             { value: 'installation', label: 'Installation' },
             { value: 'service', label: 'Service' },
+            { value: 'pm', label: 'Preventive Maintenance' },
         ],
         handlerOptions: [
             { value: 'avit', label: 'Avit' },
@@ -336,6 +353,43 @@ function serviceTicketForm(cfg) {
         },
         slugify(label) {
             return String(label || '').trim().toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '').slice(0, 40);
+        },
+        async createPartyType() {
+            const name = prompt('New party type name');
+            if (!name || !name.trim()) return;
+            try {
+                const res = await fetch(this.partyTypeStoreUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': cfg.csrf,
+                    },
+                    body: JSON.stringify({ name: name.trim() }),
+                });
+                const data = await res.json();
+                if (!data.success || !data.item) {
+                    alert(data.message || 'Could not create party type');
+                    return;
+                }
+                const code = String(data.item.code);
+                const label = data.item.name;
+                if (!this.partyTypes.some(t => String(t.code) === code)) {
+                    this.partyTypes = [...this.partyTypes, { code, name: label }];
+                }
+                const sel = this.$refs.partyTypeSelect;
+                if (sel && !Array.from(sel.options).some(o => o.value === code)) {
+                    sel.add(new Option(label, code, true, true));
+                }
+                this.partyType = code;
+                if (sel) {
+                    sel.value = code;
+                    sel.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                this.refreshSearchables();
+            } catch (e) {
+                alert('Could not create party type');
+            }
         },
         createRequestType() {
             const name = prompt('New request type name');

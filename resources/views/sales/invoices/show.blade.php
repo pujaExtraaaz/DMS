@@ -302,7 +302,7 @@
         <dl class="space-y-2 text-sm">
             <div class="flex justify-between"><dt>Status</dt><dd><x-ui.badge>{{ ucfirst($invoice->status) }}</x-ui.badge></dd></div>
             <div class="flex justify-between"><dt>Date</dt><dd>{{ $invoice->invoice_date->format('d M Y') }}</dd></div>
-            <div class="flex justify-between"><dt>Salesperson</dt><dd class="font-medium text-slate-800">{{ $invoice->salesperson?->name ?? '—' }}</dd></div>
+            <div class="flex justify-between"><dt>Salesperson</dt><dd class="font-medium text-slate-800">{{ $invoice->salespersonNames() !== '' ? $invoice->salespersonNames() : '—' }}</dd></div>
             @if($invoice->price_type)
                 <div class="flex justify-between"><dt>Pricing</dt><dd class="font-medium text-slate-700 capitalize">{{ $invoice->price_type }} Tax</dd></div>
             @endif
@@ -325,7 +325,7 @@
             @if(!empty($invoice->round_off) && (float)$invoice->round_off != 0)
                 <div class="flex justify-between"><dt class="text-slate-500">Round Off</dt><dd class="font-mono font-medium">₹{{ number_format($invoice->round_off, 2) }}</dd></div>
             @endif
-            <div class="flex justify-between border-t pt-2"><dt class="font-bold text-slate-800">Grand Total</dt><dd class="font-bold font-mono text-indigo-700">₹{{ number_format($invoice->grand_total, 2) }}</dd></div>
+            <div class="flex justify-between border-t pt-2"><dt class="font-bold text-slate-800">Grand Total</dt><dd class="font-bold font-mono text-indigo-700">₹{{ dms_format_total($invoice->grand_total) }}</dd></div>
             <div class="flex justify-between"><dt>Paid</dt><dd class="font-mono">₹{{ number_format($invoice->paid_amount, 2) }}</dd></div>
             <div class="flex justify-between"><dt>Outstanding</dt><dd class="font-mono font-semibold text-rose-600">₹{{ number_format($invoice->grand_total - $invoice->paid_amount, 2) }}</dd></div>
         </dl>
@@ -681,7 +681,7 @@
                         <button type="button" @click="generateEwayModal = false" class="text-slate-400 hover:text-slate-600 text-sm">✕</button>
                     </div>
                     <div class="p-5 space-y-3.5 text-xs">
-                        <p class="text-slate-600 text-[11px]">Confirm or update movement details for Tax Invoice <strong class="text-slate-800">{{ $invoice->invoice_no }}</strong> (₹{{ number_format($invoice->grand_total, 2) }}).</p>
+                        <p class="text-slate-600 text-[11px]">Confirm or update movement details for Tax Invoice <strong class="text-slate-800">{{ $invoice->invoice_no }}</strong> (₹{{ dms_format_total($invoice->grand_total) }}).</p>
 
                         <div>
                             <label class="block font-semibold text-slate-700 mb-1">Transport Mode *</label>

@@ -494,6 +494,7 @@
                             <td class="p-3 min-w-[340px] lg:min-w-[380px]">
                                 <input type="hidden" :name="`items[${i}][is_general]`" :value="row.is_general ? 1 : 0">
                                 <input type="hidden" :name="`items[${i}][receipt_note_item_id]`" :value="row.receipt_note_item_id || ''">
+                                <input type="hidden" :name="`items[${i}][purchase_order_item_id]`" :value="row.purchase_order_item_id || ''">
 
                                 <template x-if="row.is_general">
                                     <div>
@@ -863,7 +864,7 @@ function purchaseInvoiceForm(products, initialOrder, initialOrders, odAccounts, 
         formErrors: {},
         itemsError: '',
         isSubmitting: false,
-        submitSaveMode: 'draft',
+        submitSaveMode: 'open',
 
         syncSupplierLabel() {
             const sel = document.querySelector('select[name="supplier_id"]');
@@ -1930,6 +1931,8 @@ function purchaseInvoiceForm(products, initialOrder, initialOrders, odAccounts, 
                                 : (p ? Boolean(p.is_serial_tracked || (p.tracking_type && String(p.tracking_type).toLowerCase().includes('serial'))) : false);
                             const uomInfo = this.resolveLineUom(it.product_id, it.uom_id, it.unit);
                             return {
+                                _key: 'po_' + (it.purchase_order_item_id || it.product_id || 'x') + '_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
+                                purchase_order_item_id: it.purchase_order_item_id || null,
                                 product_id: it.product_id,
                                 uom_id: uomInfo.uom_id,
                                 unit: uomInfo.unit,

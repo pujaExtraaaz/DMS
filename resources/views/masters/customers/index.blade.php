@@ -46,7 +46,7 @@
                     data-dynamic-filter
                     class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
                 >
-                    <option value="">Category: All</option>
+                    <option value="">Tags: All</option>
                     @foreach($customerTypes ?? [] as $ct)
                         <option value="{{ $ct->id }}" @selected(request('customer_type_id') == $ct->id)>{{ $ct->name }}</option>
                     @endforeach
@@ -136,6 +136,7 @@
                     <x-ui.sortable-th column="party_type" :current-sort="$sort ?? request('sort', 'name')" :current-direction="$direction ?? request('direction', 'asc')">
                         Party Type
                     </x-ui.sortable-th>
+                    <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500">Tags</th>
                     <x-ui.sortable-th column="phone" :current-sort="$sort ?? request('sort', 'name')" :current-direction="$direction ?? request('direction', 'asc')">
                         Phone
                     </x-ui.sortable-th>
@@ -165,6 +166,22 @@
                             {{ $item->party_type_key === 'sundry_creditors' ? 'bg-amber-100 text-amber-800' : ($item->party_type_key === 'both' ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800') }}">
                             {{ $item->party_type_label }}
                         </span>
+                    </td>
+                    <td class="px-6 py-4 text-sm text-slate-600">
+                        @php
+                            $tagNames = $item->relationLoaded('customerTypes') && $item->customerTypes->isNotEmpty()
+                                ? $item->customerTypes->pluck('name')->filter()->values()
+                                : collect(array_filter([$item->customerType?->name]));
+                        @endphp
+                        @if($tagNames->isNotEmpty())
+                            <div class="flex flex-wrap gap-1">
+                                @foreach($tagNames as $tagName)
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-700">{{ $tagName }}</span>
+                                @endforeach
+                            </div>
+                        @else
+                            <span class="text-slate-400">—</span>
+                        @endif
                     </td>
                     <td class="px-6 py-4 text-sm text-slate-600">{{ $item->phone ?: '—' }}</td>
                     <td class="px-6 py-4 text-sm font-mono text-slate-600">{{ $item->gstin ?: '—' }}</td>
@@ -220,7 +237,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="7" class="p-0">
+                    <td colspan="8" class="p-0">
                         <x-ui.empty-state
                             title="No matching parties found"
                             description="Try clearing search or filters to see more results."

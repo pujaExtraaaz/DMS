@@ -3,6 +3,21 @@
 
 @section('content')
 @php
+    $editDefaultSpIds = $invoice->relationLoaded('salespersons') && $invoice->salespersons->isNotEmpty()
+        ? $invoice->salespersons->pluck('id')->map(fn ($id) => (string) $id)->all()
+        : array_values(array_filter([(string) ($invoice->salesperson_id ?? '')]));
+    if (request()->filled('new_salesperson_id') || request()->filled('salesperson_id')) {
+        $incoming = (string) (request('new_salesperson_id') ?: request('salesperson_id'));
+        if ($incoming !== '' && ! in_array($incoming, $editDefaultSpIds, true)) {
+            $editDefaultSpIds[] = $incoming;
+        }
+    }
+    $selectedSalespersonIds = collect(old('salesperson_ids', $editDefaultSpIds))
+        ->filter()
+        ->map(fn ($id) => (string) $id)
+        ->values()
+        ->all();
+
     $company = ($company ?? null)
         ?: ($invoice->selling_company ?? $invoice->company ?? \App\Domains\Organization\Models\Company::resolveCurrent() ?? \App\Domains\Organization\Models\Company::query()->first());
     $companyState = $company?->state ?? '';
@@ -195,7 +210,42 @@ function editSalesInvoiceForm() {
           savedDraft: @js($savedDraft ?? null),
 
           customerId: '{{ $invoice->customer_id }}',
-          salespersonId: @js(old('salesperson_id', (string) (request('new_salesperson_id') ?: request('salesperson_id') ?: ($invoice->salesperson_id ?? '')))),
+          salespersonIds: @js($selectedSalespersonIds ?? []),
+          salespersonOptions: @js(($salespersons ?? collect())->map(fn ($sp) => ['id' => (string) $sp->id, 'name' => $sp->name])->values()),
+          salespersonDropdownOpen: false,
+          salespersonSearch: '',
+          get salespersonId() { return this.salespersonIds[0] || ''; },
+          set salespersonId(val) {
+              const sid = val ? String(val) : '';
+              if (!sid) { this.salespersonIds = []; return; }
+              if (!this.salespersonIds.includes(sid)) {
+                  this.salespersonIds = [sid, ...this.salespersonIds];
+              } else {
+                  this.salespersonIds = [sid, ...this.salespersonIds.filter(id => id !== sid)];
+              }
+          },
+          get filteredSalespersonOptions() {
+              const q = (this.salespersonSearch || '').trim().toLowerCase();
+              if (!q) return this.salespersonOptions;
+              return this.salespersonOptions.filter(sp => String(sp.name || '').toLowerCase().includes(q));
+          },
+          get salespersonDropdownLabel() {
+              if (!this.salespersonIds.length) return 'Select Salesperson (Optional)';
+              const names = this.salespersonIds
+                  .map(id => this.salespersonOptions.find(sp => String(sp.id) === String(id))?.name)
+                  .filter(Boolean);
+              if (!names.length) return `${this.salespersonIds.length} selected`;
+              if (names.length <= 2) return names.join(' + ');
+              return `${names[0]} + ${names[1]} +${names.length - 2}`;
+          },
+          toggleSalesperson(id, checked) {
+              const sid = String(id);
+              if (checked) {
+                  if (!this.salespersonIds.includes(sid)) this.salespersonIds.push(sid);
+              } else {
+                  this.salespersonIds = this.salespersonIds.filter(v => v !== sid);
+              }
+          },
           invoiceDate: '{{ $invoice->invoice_date?->format('Y-m-d') }}',
           deliveryState: '{{ $invoice->delivery_state }}',
           companyState: @js(\App\Domains\Master\Services\GstTaxCalculationService::resolveSellerState($company)),
@@ -1197,8 +1247,14 @@ function editSalesInvoiceForm() {
             </div>
 
             <div>
+                @php
+                    $salespersonOptionsJson = ($salespersons ?? collect())->map(fn ($sp) => [
+                        'id' => (string) $sp->id,
+                        'name' => $sp->name,
+                    ])->values();
+                @endphp
                 <div class="flex items-center justify-between mb-1">
-                    <label for="salesperson_id" class="block text-xs font-semibold text-slate-700 tracking-wider">Salesperson</label>
+                    <label class="block text-xs font-semibold text-slate-700 tracking-wider">Salesperson(s)</label>
                     <a href="{{ route('hrms.employees.create', [
                             'is_salesperson' => 1,
                             'return_to' => 'invoices.edit',
@@ -1209,17 +1265,46 @@ function editSalesInvoiceForm() {
                         + Create Salesperson
                     </a>
                 </div>
-                <select name="salesperson_id"
-                        id="salesperson_id"
-                        x-model="salespersonId"
-                        class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
-                    <option value="">Select Salesperson (Optional)</option>
-                    @foreach($salespersons as $sp)
-                        <option value="{{ $sp->id }}" @selected((old('salesperson_id', request('new_salesperson_id', request('salesperson_id', $invoice->salesperson_id)))) == $sp->id)>
-                            {{ $sp->name }}
-                        </option>
-                    @endforeach
-                </select>
+                <input type="hidden" name="salesperson_id" :value="salespersonIds[0] || ''">
+                <template x-for="id in salespersonIds" :key="'sp-hid-'+id">
+                    <input type="hidden" name="salesperson_ids[]" :value="id">
+                </template>
+                <div class="relative" @keydown.escape.window="salespersonDropdownOpen = false">
+                    <button type="button"
+                            @click="salespersonDropdownOpen = !salespersonDropdownOpen"
+                            class="flex w-full items-center justify-between gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-left text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                        <span class="truncate" :class="salespersonIds.length ? 'text-slate-800' : 'text-slate-400'" x-text="salespersonDropdownLabel"></span>
+                        <svg class="h-4 w-4 shrink-0 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                    </button>
+                    <div x-show="salespersonDropdownOpen"
+                         x-cloak
+                         @click.outside="salespersonDropdownOpen = false"
+                         class="absolute z-40 mt-1 w-full overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
+                        <div class="border-b border-slate-100 p-2">
+                            <input type="search"
+                                   x-model="salespersonSearch"
+                                   placeholder="Type to search..."
+                                   class="w-full rounded-md border-slate-200 text-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                   @click.stop>
+                        </div>
+                        <div class="max-h-52 overflow-y-auto py-1">
+                            <template x-for="sp in filteredSalespersonOptions" :key="sp.id">
+                                <label class="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-indigo-50">
+                                    <input type="checkbox"
+                                           class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                           :checked="salespersonIds.includes(String(sp.id))"
+                                           @change="toggleSalesperson(sp.id, $event.target.checked)">
+                                    <span x-text="sp.name"></span>
+                                </label>
+                            </template>
+                            <p x-show="filteredSalespersonOptions.length === 0" class="px-3 py-2 text-xs text-slate-400">No match</p>
+                        </div>
+                    </div>
+                </div>
+                <p class="mt-1 text-[11px] text-slate-500">Multi-select. First selected is primary for targets.</p>
+                @error('salesperson_ids')
+                    <p class="text-xs text-rose-600 mt-1">{{ $message }}</p>
+                @enderror
                 @error('salesperson_id')
                     <p class="text-xs text-rose-600 mt-1">{{ $message }}</p>
                 @enderror

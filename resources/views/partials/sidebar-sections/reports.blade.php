@@ -1,7 +1,9 @@
 @if($can('reports.view', 'reports.manage'))
     @php
         $sNum = $num();
-        $sectionActive = $is('reports.*', 'od.report*');
+        $sectionActive = $is('reports.*', 'od.report*')
+            || (request()->routeIs('books.tally.vouchers.*') && in_array(request('voucher_type'), ['receipt', 'payment', 'contra', 'journal'], true))
+            || $is('books.tally.payment-requests.*', 'books.tally.employee-loans.*', 'books.tally.recurring-invoices.*', 'books.tally.stock.rejection_in.*', 'books.tally.stock.rejection_out.*', 'inventory.transfers.*', 'hrms.visitor-register.*', 'sales.warranty-status.*', 'organization.document-vault.*');
     @endphp
     <div
         data-sidebar-section="reports"
@@ -70,10 +72,21 @@
             <a href="{{ route('reports.purchase-register') }}" class="{{ $itemClass }} {{ $linkClass(['reports.purchase-register', 'reports.purchase-orders']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Purchase Register</span></a>
             <a href="{{ route('reports.sales') }}" class="{{ $itemClass }} {{ $linkClass(['reports.sales']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Sales Register</span></a>
             <a href="{{ route('reports.quotations') }}" class="{{ $itemClass }} {{ $linkClass(['reports.quotations']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Quotation Register</span></a>
-            <a href="{{ route('books.tally.vouchers.index', ['voucher_type' => 'journal']) }}" class="{{ $itemClass }} {{ request()->routeIs('books.tally.vouchers.*') && request('voucher_type') === 'journal' ? 'bg-indigo-600/90 text-white shadow-lg shadow-indigo-900/30' : 'text-slate-400 hover:bg-slate-800/80 hover:text-white' }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Journal</span></a>
+            <a href="{{ route('books.tally.vouchers.index', ['voucher_type' => 'receipt']) }}" class="{{ $itemClass }} {{ request()->routeIs('books.tally.vouchers.*') && request('voucher_type') === 'receipt' ? 'bg-indigo-600/90 text-white shadow-lg shadow-indigo-900/30' : 'text-slate-400 hover:bg-slate-800/80 hover:text-white' }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Receipt</span></a>
+            <a href="{{ route('books.tally.vouchers.index', ['voucher_type' => 'payment']) }}" class="{{ $itemClass }} {{ request()->routeIs('books.tally.vouchers.*') && request('voucher_type') === 'payment' ? 'bg-indigo-600/90 text-white shadow-lg shadow-indigo-900/30' : 'text-slate-400 hover:bg-slate-800/80 hover:text-white' }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Payment</span></a>
             <a href="{{ route('books.tally.vouchers.index', ['voucher_type' => 'contra']) }}" class="{{ $itemClass }} {{ request()->routeIs('books.tally.vouchers.*') && request('voucher_type') === 'contra' ? 'bg-indigo-600/90 text-white shadow-lg shadow-indigo-900/30' : 'text-slate-400 hover:bg-slate-800/80 hover:text-white' }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Contra</span></a>
+            <a href="{{ route('books.tally.vouchers.index', ['voucher_type' => 'journal']) }}" class="{{ $itemClass }} {{ request()->routeIs('books.tally.vouchers.*') && request('voucher_type') === 'journal' ? 'bg-indigo-600/90 text-white shadow-lg shadow-indigo-900/30' : 'text-slate-400 hover:bg-slate-800/80 hover:text-white' }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Journal</span></a>
             <a href="{{ route('purchasing.receipt-notes.index') }}" class="{{ $itemClass }} {{ $linkClass(['purchasing.receipt-notes.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Receipt Note</span></a>
             <a href="{{ route('reports.payments') }}" class="{{ $itemClass }} {{ $linkClass(['reports.payments']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Payments Report</span></a>
+            <a href="{{ route('books.tally.payment-requests.index') }}" class="{{ $itemClass }} {{ $linkClass(['books.tally.payment-requests.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Payment Requests</span></a>
+            <a href="{{ route('books.tally.employee-loans.index') }}" class="{{ $itemClass }} {{ $linkClass(['books.tally.employee-loans.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Employee Loans</span></a>
+            <a href="{{ route('books.tally.recurring-invoices.index') }}" class="{{ $itemClass }} {{ $linkClass(['books.tally.recurring-invoices.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Recurring Invoices</span></a>
+            <a href="{{ route('inventory.transfers.index') }}" class="{{ $itemClass }} {{ $linkClass(['inventory.transfers.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Stock Transfers</span></a>
+            <a href="{{ route('books.tally.stock.rejection_in.index') }}" class="{{ $itemClass }} {{ $linkClass(['books.tally.stock.rejection_in.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Rejection In</span></a>
+            <a href="{{ route('books.tally.stock.rejection_out.index') }}" class="{{ $itemClass }} {{ $linkClass(['books.tally.stock.rejection_out.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Rejection Out</span></a>
+            <a href="{{ route('hrms.visitor-register.index') }}" class="{{ $itemClass }} {{ $linkClass(['hrms.visitor-register.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Visitor Register</span></a>
+            <a href="{{ route('sales.warranty-status.index') }}" class="{{ $itemClass }} {{ $linkClass(['sales.warranty-status.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Warranty Status</span></a>
+            <a href="{{ route('organization.document-vault.index') }}" class="{{ $itemClass }} {{ $linkClass(['organization.document-vault.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Document Vault</span></a>
             <a href="{{ route('reports.delivery') }}" class="{{ $itemClass }} {{ $linkClass(['reports.delivery']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Delivery Report</span></a>
             <a href="{{ route('reports.pending-orders') }}" class="{{ $itemClass }} {{ $linkClass(['reports.pending-orders']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Pending Orders</span></a>
             <a href="{{ route('reports.stock') }}" class="{{ $itemClass }} {{ $linkClass(['reports.stock']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Stock Report</span></a>

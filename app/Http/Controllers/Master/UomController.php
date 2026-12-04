@@ -95,8 +95,12 @@ class UomController extends Controller
 
     public function destroy(Uom $uom): RedirectResponse
     {
-        if ($blocked = $this->uomDeleteBlock($uom)) {
-            return back()->with('error', $blocked);
+        if ($blocked = $this->uomDeleteDependencies($uom)) {
+            $lines = collect($blocked['steps'] ?? [])
+                ->map(fn (array $step) => $step['step'].'. '.$step['title'].' — '.$step['how'])
+                ->implode(' ');
+
+            return back()->with('error', ($blocked['message'] ?? 'Cannot delete this UOM.').' '.$lines);
         }
 
         $uom->delete();
@@ -170,35 +174,187 @@ class UomController extends Controller
         ], 201);
     }
 
+    public function quickDependencies(Uom $uom): JsonResponse
+    {
+        $blocked = $this->uomDeleteDependencies($uom);
+
+        return response()->json([
+            'success' => true,
+            'can_delete' => $blocked === null,
+            'message' => $blocked['message'] ?? null,
+            'steps' => $blocked['steps'] ?? [],
+        ]);
+    }
+
     public function quickDestroy(Uom $uom): JsonResponse
     {
-        if ($blocked = $this->uomDeleteBlock($uom)) {
-            return response()->json(['success' => false, 'message' => $blocked], 422);
+        if ($blocked = $this->uomDeleteDependencies($uom)) {
+            return response()->json([
+                'success' => false,
+                'can_delete' => false,
+                'message' => $blocked['message'],
+                'steps' => array_values($blocked['steps']),
+            ], 422);
         }
 
         $uom->delete();
 
         return response()->json([
             'success' => true,
+            'can_delete' => true,
             'message' => 'UOM deleted successfully.',
+            'steps' => [],
         ]);
     }
 
-    protected function uomDeleteBlock(Uom $uom): ?string
+    /**
+     * Ordered cleanup steps required before this UOM can be deleted.
+     *
+     * @return array{message: string, steps: list<array<string, mixed>>}|null
+     */
+    protected function uomDeleteDependencies(Uom $uom): ?array
     {
-        if (Product::query()->where('base_uom_id', $uom->id)->orWhere('alternate_uom_id', $uom->id)->exists()) {
-            return 'This UOM is used on one or more products and cannot be deleted.';
+        $steps = [];
+        $stepNo = 1;
+        $label = trim($uom->name.($uom->code ? ' ('.$uom->code.')' : ''));
+
+        if (Schema::hasTable('price_masters')) {
+            $priceQuery = PriceMaster::query()->where('uom_id', $uom->id);
+            $priceCount = (clone $priceQuery)->count();
+            if ($priceCount > 0) {
+                $rows = (clone $priceQuery)
+                    ->with('product')
+                    ->orderByDesc('id')
+                    ->limit(6)
+                    ->get();
+
+                $items = $rows->map(function (PriceMaster $row) {
+                    $productName = $row->product?->name ?: ($row->name ?: 'Price row #'.$row->id);
+                    $sku = $row->product?->sku ? ' · '.$row->product->sku : '';
+
+                    return [
+                        'label' => $productName.$sku,
+                        'url' => $row->product_id
+                            ? route('masters.products.edit', $row->product_id)
+                            : route('masters.price-masters.index'),
+                    ];
+                })->values()->all();
+
+                if ($priceCount > count($items)) {
+                    $items[] = [
+                        'label' => '+'.($priceCount - count($items)).' more price row(s)',
+                        'url' => route('masters.price-masters.index'),
+                    ];
+                }
+
+                $steps[] = [
+                    'step' => $stepNo++,
+                    'title' => 'Clear Price List rows using '.$label,
+                    'why' => $priceCount.' price list '.($priceCount === 1 ? 'row uses' : 'rows use').' this UOM.',
+                    'how' => 'Open Price Master and change the UOM on these rows, or delete the rows. Do this before product changes.',
+                    'items' => $items,
+                    'link' => route('masters.price-masters.index'),
+                    'link_label' => 'Open Price Master',
+                ];
+            }
         }
 
-        if (Schema::hasTable('product_uoms') && ProductUom::query()->where('uom_id', $uom->id)->exists()) {
-            return 'This UOM is used on product unit rows and cannot be deleted.';
+        if (Schema::hasTable('product_uoms')) {
+            $unitQuery = ProductUom::query()->where('uom_id', $uom->id);
+            $unitCount = (clone $unitQuery)->count();
+            if ($unitCount > 0) {
+                $rows = (clone $unitQuery)
+                    ->with('product')
+                    ->orderByDesc('id')
+                    ->limit(6)
+                    ->get();
+
+                $items = $rows->map(function (ProductUom $row) {
+                    $productName = $row->product?->name ?: 'Product #'.$row->product_id;
+                    $sku = $row->product?->sku ? ' · '.$row->product->sku : '';
+
+                    return [
+                        'label' => $productName.$sku,
+                        'url' => $row->product_id
+                            ? route('masters.products.edit', $row->product_id)
+                            : null,
+                    ];
+                })->values()->all();
+
+                if ($unitCount > count($items)) {
+                    $items[] = [
+                        'label' => '+'.($unitCount - count($items)).' more product unit row(s)',
+                        'url' => route('masters.products.index'),
+                    ];
+                }
+
+                $steps[] = [
+                    'step' => $stepNo++,
+                    'title' => 'Remove product unit / conversion rows',
+                    'why' => $unitCount.' product unit '.($unitCount === 1 ? 'row uses' : 'rows use').' this UOM.',
+                    'how' => 'Edit each product below and remove or change the Alternative / conversion UOM that points to this unit.',
+                    'items' => $items,
+                    'link' => route('masters.products.index'),
+                    'link_label' => 'Open Products',
+                ];
+            }
         }
 
-        if (Schema::hasTable('price_masters') && PriceMaster::query()->where('uom_id', $uom->id)->exists()) {
-            return 'This UOM is used on the price list and cannot be deleted.';
+        $productQuery = Product::query()
+            ->where(function ($q) use ($uom) {
+                $q->where('base_uom_id', $uom->id)
+                    ->orWhere('alternate_uom_id', $uom->id);
+            });
+        $productCount = (clone $productQuery)->count();
+        if ($productCount > 0) {
+            $products = (clone $productQuery)
+                ->orderBy('name')
+                ->limit(8)
+                ->get(['id', 'name', 'sku', 'base_uom_id', 'alternate_uom_id']);
+
+            $items = $products->map(function (Product $product) use ($uom) {
+                $roles = [];
+                if ((int) $product->base_uom_id === (int) $uom->id) {
+                    $roles[] = 'Base UOM';
+                }
+                if ((int) $product->alternate_uom_id === (int) $uom->id) {
+                    $roles[] = 'Alternative UOM';
+                }
+                $sku = $product->sku ? ' · '.$product->sku : '';
+                $roleText = $roles !== [] ? ' ('.implode(', ', $roles).')' : '';
+
+                return [
+                    'label' => $product->name.$sku.$roleText,
+                    'url' => route('masters.products.edit', $product),
+                ];
+            })->values()->all();
+
+            if ($productCount > count($items)) {
+                $items[] = [
+                    'label' => '+'.($productCount - count($items)).' more product(s)',
+                    'url' => route('masters.products.index'),
+                ];
+            }
+
+            $steps[] = [
+                'step' => $stepNo++,
+                'title' => 'Change Base / Alternative UOM on products',
+                'why' => $productCount.' '.($productCount === 1 ? 'product still uses' : 'products still use').' this UOM as Base or Alternative.',
+                'how' => 'Open each product, pick a different Base UOM (and Alternative UOM if needed), then Save. After that you can delete '.$label.'.',
+                'items' => $items,
+                'link' => route('masters.products.index'),
+                'link_label' => 'Open Products',
+            ];
         }
 
-        return null;
+        if ($steps === []) {
+            return null;
+        }
+
+        return [
+            'message' => 'Cannot delete '.$label.' yet. Clear the dependencies below in order, then try Delete again.',
+            'steps' => $steps,
+        ];
     }
 
     protected function validated(Request $request, ?Uom $uom = null): array

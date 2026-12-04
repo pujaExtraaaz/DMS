@@ -13,8 +13,8 @@
                 <x-tally::form.field name="customer_ledger_id" label="Customer" required>
                     <select class="input" name="customer_ledger_id" required>
                         <option value="">Select</option>
-                        @foreach ($partyLedgers as $id => $name)
-                            <option value="{{ $id }}" @selected((string) old('customer_ledger_id', $quotation->customer_ledger_id) === (string) $id)>{{ $name }}</option>
+                        @foreach ($partyLedgers as $ledger)
+                            <option value="{{ $ledger->id }}" @selected((string) old('customer_ledger_id', $quotation->customer_ledger_id) === (string) $ledger->id)>{{ $ledger->name }}</option>
                         @endforeach
                     </select>
                 </x-tally::form.field>

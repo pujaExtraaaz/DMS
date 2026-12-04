@@ -481,7 +481,7 @@ class NameCase
             return false;
         }
 
-        if (str_ends_with($field, '_method')) {
+        if (str_ends_with($field, '_method') || str_ends_with($field, '_mode') || str_ends_with($field, '_key')) {
             return false;
         }
 

@@ -4,6 +4,7 @@ namespace App\Domains\Master\Models;
 
 use App\Support\Traits\HasUppercaseNames;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class CustomerType extends Model
@@ -48,6 +49,12 @@ class CustomerType extends Model
     public function customers(): HasMany
     {
         return $this->hasMany(Customer::class);
+    }
+
+    public function taggedCustomers(): BelongsToMany
+    {
+        return $this->belongsToMany(Customer::class, 'customer_customer_type')
+            ->withTimestamps();
     }
 
     public function priceMasters(): HasMany

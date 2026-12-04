@@ -96,7 +96,7 @@
             <div class="flex justify-between"><dt class="text-gray-500">Subtotal</dt><dd>₹{{ number_format($item->subtotal, 2) }}</dd></div>
             <div class="flex justify-between"><dt class="text-gray-500">Discount</dt><dd>₹{{ number_format($item->discount_amount, 2) }}</dd></div>
             <div class="flex justify-between"><dt class="text-gray-500">Tax</dt><dd>₹{{ number_format($item->tax_amount, 2) }}</dd></div>
-            <div class="flex justify-between font-semibold"><dt>Grand Total</dt><dd>₹{{ number_format($item->grand_total, 2) }}</dd></div>
+            <div class="flex justify-between font-semibold"><dt>Grand Total</dt><dd>₹{{ dms_format_total($item->grand_total) }}</dd></div>
             @if($canViewProfit)
                 <div class="flex justify-between text-emerald-700 font-semibold border-t pt-3"><dt>Est. Profit</dt><dd>₹{{ number_format($item->estimated_profit, 2) }}</dd></div>
             @endif

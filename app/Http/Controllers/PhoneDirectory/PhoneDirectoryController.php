@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\PhoneDirectory;
 
+use App\Domains\Master\Models\Customer;
 use App\Domains\Master\Models\CustomerType;
 use App\Domains\Master\Models\Designation;
+use App\Domains\Master\Models\PartyContact;
 use App\Domains\Organization\Models\Company;
 use App\Domains\PhoneDirectory\Models\PhoneDirectoryCategory;
 use App\Domains\PhoneDirectory\Models\PhoneDirectoryContact;
@@ -169,6 +171,10 @@ class PhoneDirectoryController extends Controller
         $stateCities = IndianCities::all();
         $countries = WorldCountries::all();
         $masterDesignations = $this->masterDesignationOptions();
+        $preselectedPartyId = request('party_id');
+        $preselectedPartyName = $preselectedPartyId
+            ? Customer::query()->whereKey($preselectedPartyId)->value('name')
+            : null;
 
         return view('phone_directory.form', [
             'contact' => $contact,
@@ -183,12 +189,16 @@ class PhoneDirectoryController extends Controller
             'stateCities' => $stateCities,
             'countries' => $countries,
             'masterDesignations' => $masterDesignations,
+            'preselectedPartyId' => $preselectedPartyId,
+            'preselectedPartyName' => $preselectedPartyName,
         ]);
     }
 
     public function store(StoreContactRequest $request): RedirectResponse
     {
         $data = $request->validated();
+        $partyId = $data['party_id'] ?? null;
+        unset($data['party_id'], $data['return_to']);
         $this->resolveDesignationFields($data);
 
         if ($request->filled('classification_id') && empty($data['customer_type_id'])) {
@@ -213,11 +223,12 @@ class PhoneDirectoryController extends Controller
         $data['created_by'] = auth()->id();
 
         $contact = PhoneDirectoryContact::create($data);
+        $this->syncPartyLink($contact, $partyId);
 
         if ($request->input('return_to') === 'party' || $request->query('return_to') === 'party') {
-            $partyId = $request->input('party_id') ?: $request->query('party_id');
-            $returnUrl = $partyId
-                ? route('masters.customers.edit', ['customer' => $partyId, 'selected_contact_id' => $contact->id])
+            $returnPartyId = $partyId ?: $request->query('party_id');
+            $returnUrl = $returnPartyId
+                ? route('masters.customers.edit', ['customer' => $returnPartyId, 'selected_contact_id' => $contact->id])
                 : route('masters.customers.create', ['selected_contact_id' => $contact->id]);
 
             return redirect($returnUrl)
@@ -289,6 +300,8 @@ class PhoneDirectoryController extends Controller
         $stateCities = IndianCities::all();
         $countries = WorldCountries::all();
         $masterDesignations = $this->masterDesignationOptions();
+        $contact->loadMissing('parties');
+        $linkedParty = $contact->parties->first();
 
         return view('phone_directory.form', [
             'contact' => $contact,
@@ -302,12 +315,16 @@ class PhoneDirectoryController extends Controller
             'stateCities' => $stateCities,
             'countries' => $countries,
             'masterDesignations' => $masterDesignations,
+            'preselectedPartyId' => $linkedParty?->id,
+            'preselectedPartyName' => $linkedParty?->name,
         ]);
     }
 
     public function update(UpdateContactRequest $request, PhoneDirectoryContact $contact): RedirectResponse
     {
         $data = $request->validated();
+        $partyId = $data['party_id'] ?? null;
+        unset($data['party_id']);
         $this->resolveDesignationFields($data);
 
         if ($request->filled('classification_id') && empty($data['customer_type_id'])) {
@@ -343,9 +360,38 @@ class PhoneDirectoryController extends Controller
         $data['updated_by'] = auth()->id();
 
         $contact->update($data);
+        $this->syncPartyLink($contact, $partyId);
 
         return redirect()->route('phone-directory.index')
             ->with('success', "Contact '{$contact->contact_name}' updated successfully.");
+    }
+
+    protected function syncPartyLink(PhoneDirectoryContact $contact, mixed $partyId): void
+    {
+        $partyId = filled($partyId) ? (int) $partyId : null;
+
+        if (! $partyId) {
+            PartyContact::query()
+                ->where('phone_directory_contact_id', $contact->id)
+                ->delete();
+
+            return;
+        }
+
+        PartyContact::query()->updateOrCreate(
+            [
+                'customer_id' => $partyId,
+                'phone_directory_contact_id' => $contact->id,
+            ],
+            [
+                'name' => $contact->contact_name,
+                'phone' => $contact->mobile_number,
+                'whatsapp_number' => $contact->whatsapp_number,
+                'email' => $contact->email,
+                'designation_id' => $contact->designation_id,
+                'is_active' => true,
+            ]
+        );
     }
 
     /**
@@ -551,7 +597,7 @@ class PhoneDirectoryController extends Controller
             abort(401);
         }
 
-        if ($user->hasAnyRole(['super-admin', 'client-admin'])) {
+        if (\App\Support\DmsAccess::hasAdminAccess($user)) {
             return;
         }
 

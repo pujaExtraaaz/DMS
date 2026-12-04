@@ -2,8 +2,10 @@
 
 use App\Http\Controllers\Sales\DeliveryChallanController;
 use App\Http\Controllers\Sales\InvoiceController;
+use App\Http\Controllers\Sales\ProformaInvoiceController;
 use App\Http\Controllers\Sales\QuotationController;
 use App\Http\Controllers\Sales\RegionBrandPolicyController;
+use App\Http\Controllers\Sales\WarrantyStatusController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('invoices')->name('invoices.')->middleware('role_or_permission:super-admin|invoices.view|invoices.create|invoices.edit|sales.view|sales.create|sales.edit|sales.manage')->group(function () {
@@ -33,6 +35,21 @@ Route::prefix('invoices')->name('invoices.')->middleware('role_or_permission:sup
     Route::put('/{invoice}', [InvoiceController::class, 'update'])->name('update');
     Route::post('/{invoice}/cancel', [InvoiceController::class, 'cancel'])->name('cancel');
     Route::get('/{invoice}', [InvoiceController::class, 'show'])->name('show');
+});
+
+Route::prefix('proforma-invoices')->name('proforma-invoices.')->middleware('role_or_permission:super-admin|invoices.view|invoices.create|invoices.edit|sales.view|sales.create|sales.edit|sales.manage')->group(function () {
+    Route::get('/', [ProformaInvoiceController::class, 'index'])->name('index');
+    Route::get('/create', [ProformaInvoiceController::class, 'create'])->name('create');
+    Route::post('/', [ProformaInvoiceController::class, 'store'])->name('store');
+    Route::get('/{proformaInvoice}/preview', [ProformaInvoiceController::class, 'preview'])->name('preview');
+    Route::get('/{proformaInvoice}/pdf', [ProformaInvoiceController::class, 'pdf'])->name('pdf');
+    Route::get('/{proformaInvoice}/edit', [ProformaInvoiceController::class, 'edit'])->name('edit');
+    Route::put('/{proformaInvoice}', [ProformaInvoiceController::class, 'update'])->name('update');
+    Route::delete('/{proformaInvoice}', [ProformaInvoiceController::class, 'destroy'])->name('destroy');
+    Route::post('/{proformaInvoice}/issue', [ProformaInvoiceController::class, 'issue'])->name('issue');
+    Route::post('/{proformaInvoice}/cancel', [ProformaInvoiceController::class, 'cancel'])->name('cancel');
+    Route::post('/{proformaInvoice}/convert', [ProformaInvoiceController::class, 'convert'])->name('convert');
+    Route::get('/{proformaInvoice}', [ProformaInvoiceController::class, 'show'])->name('show');
 });
 
 Route::prefix('quotations')->name('quotations.')->middleware('role_or_permission:super-admin|quotations.view|quotations.create|quotations.edit|quotations.delete|quotations.manage|sales.view|sales.create|sales.edit|sales.delete|sales.manage')->group(function () {
@@ -68,4 +85,8 @@ Route::prefix('delivery-challans')->name('delivery-challans.')->middleware('role
     Route::post('/{deliveryChallan}/dispatch', [DeliveryChallanController::class, 'dispatchChallan'])->name('dispatch');
     Route::post('/{deliveryChallan}/deliver', [DeliveryChallanController::class, 'deliver'])->name('deliver');
     Route::post('/{deliveryChallan}/cancel', [DeliveryChallanController::class, 'cancel'])->name('cancel');
+});
+
+Route::prefix('sales')->name('sales.')->middleware('role_or_permission:super-admin|warranty_status.view|warranty_status.search|warranty_status.manage|sales.view|invoices.view')->group(function () {
+    Route::get('warranty-status', [WarrantyStatusController::class, 'index'])->name('warranty-status.index');
 });

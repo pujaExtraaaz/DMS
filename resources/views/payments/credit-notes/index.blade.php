@@ -55,7 +55,7 @@
                             <td class="px-3 py-2">{{ $item->customer?->name }}</td>
                             <td class="px-3 py-2">{{ str_replace('_',' ', $item->reason) }}</td>
                             <td class="px-3 py-2"><x-ui.badge variant="info">{{ ucfirst($item->status) }}</x-ui.badge></td>
-                            <td class="px-3 py-2 text-right font-semibold">₹{{ number_format($item->grand_total, 2) }}</td>
+                            <td class="px-3 py-2 text-right font-semibold">₹{{ dms_format_total($item->grand_total) }}</td>
                             <td class="px-3 py-2 text-slate-600 text-sm">{{ $item->credit_note_date?->format('d M Y') ?? '—' }}</td>
                             <td class="px-3 py-2 text-right"><x-ui.button variant="secondary" size="sm" :href="route('credit-notes.show', $item)">View</x-ui.button></td>
                         </tr>

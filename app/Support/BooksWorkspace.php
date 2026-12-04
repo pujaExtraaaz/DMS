@@ -16,6 +16,14 @@ class BooksWorkspace
             return;
         }
 
+        // Modules moved out of Accounting must stay in the DMS shell (no Books aside).
+        if (request()->routeIs(...self::dmsOwnedRoutePatterns()) || self::isReceivablesVoucherRoute()) {
+            session()->forget(self::SESSION_KEY);
+            request()->attributes->set('dms_module_shell', true);
+
+            return;
+        }
+
         if (request()->routeIs('books.tally*')) {
             session([self::SESSION_KEY => true]);
 
@@ -27,6 +35,60 @@ class BooksWorkspace
         }
 
         session()->forget(self::SESSION_KEY);
+    }
+
+    /**
+     * Route patterns that belong to operational DMS modules (not Accounting Books).
+     *
+     * @return list<string>
+     */
+    public static function dmsOwnedRoutePatterns(): array
+    {
+        return [
+            'books.tally.payment-requests.*',
+            'books.tally.employee-loans.*',
+            'books.tally.recurring-invoices.*',
+            'books.tally.stock.rejection_in.*',
+            'books.tally.stock.rejection_out.*',
+            'inventory.transfers.*',
+            'inventory.stock.*',
+            'inventory.stock-register.*',
+            'inventory.adjustments.*',
+            'inventory.serials.*',
+            'inventory.valuation.*',
+            'hrms.payment-requests.*',
+            'hrms.employee-loans.*',
+            'hrms.visitor-register.*',
+            'sales.recurring-invoices.*',
+            'sales.warranty-status.*',
+            'organization.document-vault.*',
+            'payments.*',
+            'cheques.*',
+            'credit-notes.*',
+            'outstanding.*',
+            'reconciliation.*',
+        ];
+    }
+
+    public static function deactivate(): void
+    {
+        session()->forget(self::SESSION_KEY);
+    }
+
+    public static function isDmsModuleShell(): bool
+    {
+        return (bool) request()->attributes->get('dms_module_shell');
+    }
+
+    protected static function isReceivablesVoucherRoute(): bool
+    {
+        if (! request()->routeIs('books.tally.vouchers.*')) {
+            return false;
+        }
+
+        $type = strtolower((string) request()->input('voucher_type', request()->route('voucher_type') ?? ''));
+
+        return in_array($type, ['receipt', 'payment', 'contra'], true);
     }
 
     public static function activate(): void
@@ -44,6 +106,10 @@ class BooksWorkspace
         $user = Auth::user();
         if (! $user) {
             return false;
+        }
+
+        if ($user instanceof \App\Models\User && \App\Support\DmsAccess::hasAdminAccess($user)) {
+            return true;
         }
 
         if (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['super-admin', 'client-admin'])) {

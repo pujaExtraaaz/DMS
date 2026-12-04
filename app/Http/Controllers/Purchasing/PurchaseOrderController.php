@@ -134,6 +134,9 @@ class PurchaseOrderController extends Controller
         }
 
         $orders = $query->paginate(15)->withQueryString();
+        $orders->setCollection(
+            $orders->getCollection()->map(fn ($order) => $this->purchaseOrderService->healMissingRoundOff($order))
+        );
 
         return view('purchasing.orders.index', [
             'orders' => $orders,
@@ -240,6 +243,7 @@ class PurchaseOrderController extends Controller
     public function show(PurchaseOrder $order): View
     {
         $order->load(['items.product', 'items.uom', 'supplier', 'warehouse', 'creator', 'approver', 'inwards']);
+        $order = $this->purchaseOrderService->healMissingRoundOff($order);
 
         return view('purchasing.orders.show', compact('order'));
     }
@@ -488,6 +492,7 @@ class PurchaseOrderController extends Controller
             'creator',
             'approver',
         ]);
+        $order = $this->purchaseOrderService->healMissingRoundOff($order);
         $company = $order->company ?? \App\Domains\Organization\Models\Company::resolveCurrent() ?? \App\Domains\Organization\Models\Company::query()->first();
 
         $consignee = $order->resolveConsigneeDetails($company);
@@ -523,7 +528,7 @@ class PurchaseOrderController extends Controller
     public function submit(PurchaseOrder $order): RedirectResponse
     {
         try {
-            $this->purchaseOrderService->submitForApproval($order);
+            $this->purchaseOrderService->submitForApproval($order, request()->user());
         } catch (\Throwable $e) {
             return $this->flashError($e->getMessage());
         }

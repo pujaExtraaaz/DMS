@@ -46,14 +46,14 @@ class EmployeeController extends Controller
         $this->applySearch(
             $query,
             $request->input('search'),
-            ['name', 'employee_code', 'email', 'phone'],
+            ['employees.name', 'employees.employee_code', 'employees.email', 'employees.phone'],
             ['department' => ['name'], 'designation' => ['name'], 'branch' => ['name']]
         );
 
         $allowedSorts = [
-            'name' => 'name',
-            'employee_code' => 'employee_code',
-            'status' => 'status',
+            'name' => 'employees.name',
+            'employee_code' => 'employees.employee_code',
+            'status' => 'employees.status',
             'department' => function ($q, $dir) {
                 $q->leftJoin('departments', 'employees.department_id', '=', 'departments.id')
                   ->orderBy('departments.name', $dir)
@@ -70,7 +70,7 @@ class EmployeeController extends Controller
             $query,
             $request,
             $allowedSorts,
-            defaultSort: 'name',
+            defaultSort: 'employees.name',
             defaultDirection: 'asc'
         );
 
@@ -92,7 +92,8 @@ class EmployeeController extends Controller
     public function create(Request $request): View
     {
         $companyId = auth()->user()?->company_id ?? Company::defaultCompanyId();
-        $isSalesperson = $request->boolean('is_salesperson') || $request->query('return_to') === 'invoices.create';
+        $isSalesperson = $request->boolean('is_salesperson')
+            || in_array($request->query('return_to'), ['invoices.create', 'sales-targets.create'], true);
 
         return view('hrms.employees.form', [
             'item' => new Employee([
@@ -123,13 +124,27 @@ class EmployeeController extends Controller
             }
         }
 
-        $data = $this->ensureSalespersonUserLinkage($data);
+        try {
+            $data = $this->ensureSalespersonUserLinkage($data);
+        } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+            report($e);
+            $data['user_id'] = $this->findUserByEmailIncludingTrashed($data['email'] ?? null)?->id;
+        }
 
         $employee = Employee::create($data);
         $this->storeEmployeeFiles($request, $employee);
         $this->auditLogService->record($employee, 'created');
 
         $returnTo = $request->input('return_to');
+        if (in_array($returnTo, ['expense-claims.create', 'hrms.expense-claims.create'], true)) {
+            return redirect()->route('hrms.expense-claims.create', [
+                'employee_id' => $employee->id,
+                'returned_from' => 'employee_create',
+            ])
+                ->with('status', "Employee '{$employee->name}' created. Continue with the expense claim.")
+                ->with('success', "Employee '{$employee->name}' created. Continue with the expense claim.");
+        }
+
         if (in_array($returnTo, ['invoices.create', 'sales.invoices.create', 'invoices.edit', 'sales.invoices.edit'], true)) {
             $salespersonUserId = $employee->user_id;
             $invoiceId = $request->input('invoice_id');
@@ -153,11 +168,46 @@ class EmployeeController extends Controller
                 ->with('success', "Salesperson '{$employee->name}' created successfully.");
         }
 
+        if (in_array($returnTo, ['sales-targets.create', 'sales-targets.edit'], true)) {
+            $salespersonUserId = $employee->user_id;
+            $params = [
+                'salesperson_id' => $salespersonUserId,
+                'new_salesperson_id' => $salespersonUserId,
+                'returned_from' => 'salesperson_create',
+            ];
+            if ($returnTo === 'sales-targets.edit' && filled($request->input('sales_target_id'))) {
+                return redirect()->route('sales-targets.edit', array_merge($params, [
+                    'sales_target' => $request->input('sales_target_id'),
+                ]))
+                    ->with('status', "Salesperson '{$employee->name}' created. Continue assigning the target.")
+                    ->with('success', "Salesperson '{$employee->name}' created. Continue assigning the target.");
+            }
+
+            return redirect()->route('sales-targets.create', $params)
+                ->with('status', "Salesperson '{$employee->name}' created. Continue assigning the target.")
+                ->with('success', "Salesperson '{$employee->name}' created. Continue assigning the target.");
+        }
+
         $returnUrl = $this->safeInternalReturnUrl($request->input('return_url'));
         if ($returnUrl) {
             $separator = str_contains($returnUrl, '?') ? '&' : '?';
-            $salespersonUserId = $employee->user_id;
             $queryParams = [];
+
+            if (str_contains($returnUrl, 'expense-claims')) {
+                if (! str_contains($returnUrl, 'employee_id=')) {
+                    $queryParams[] = 'employee_id='.$employee->id;
+                }
+                if (! str_contains($returnUrl, 'returned_from=')) {
+                    $queryParams[] = 'returned_from=employee_create';
+                }
+                $target = ! empty($queryParams) ? $returnUrl.$separator.implode('&', $queryParams) : $returnUrl;
+
+                return redirect()->to($target)
+                    ->with('status', "Employee '{$employee->name}' created. Continue with the expense claim.")
+                    ->with('success', "Employee '{$employee->name}' created. Continue with the expense claim.");
+            }
+
+            $salespersonUserId = $employee->user_id;
             if (! str_contains($returnUrl, 'salesperson_id=')) {
                 $queryParams[] = 'salesperson_id='.$salespersonUserId;
             }
@@ -168,6 +218,7 @@ class EmployeeController extends Controller
                 $queryParams[] = 'returned_from=salesperson_create';
             }
             $target = ! empty($queryParams) ? $returnUrl.$separator.implode('&', $queryParams) : $returnUrl;
+
             return redirect()->to($target)
                 ->with('status', "Salesperson '{$employee->name}' created successfully. Continue with the tax invoice.")
                 ->with('success', "Salesperson '{$employee->name}' created successfully.");
@@ -219,32 +270,169 @@ class EmployeeController extends Controller
     {
         \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'salesperson', 'guard_name' => 'web']);
 
-        $email = ! empty($data['email']) ? trim((string) $data['email']) : null;
-        $user = null;
-        if ($email) {
-            $user = User::where('email', $email)->first();
-        }
+        $email = ! empty($data['email']) ? strtolower(trim((string) $data['email'])) : null;
+        $companyId = $data['company_id'] ?? auth()->user()?->company_id ?? Company::defaultCompanyId() ?? 1;
+        $branchId = $data['branch_id'] ?? auth()->user()?->branch_id;
+        $name = (string) ($data['name'] ?? 'Salesperson');
+        $phone = $data['phone'] ?? null;
+        $created = false;
+
+        $user = $this->findUserByEmailIncludingTrashed($email);
 
         if (! $user) {
-            $companyId = $data['company_id'] ?? auth()->user()?->company_id ?? Company::defaultCompanyId() ?? 1;
-            $branchId = $data['branch_id'] ?? auth()->user()?->branch_id;
-            $generatedEmail = $email ?: \Illuminate\Support\Str::slug((string) ($data['name'] ?? 'salesperson')).'.'.time().'@salesperson.local';
+            $generatedEmail = $email
+                ?: \Illuminate\Support\Str::slug($name).'.'.uniqid('', false).'@salesperson.local';
+            $generatedEmail = strtolower(trim($generatedEmail));
 
-            $user = User::create([
-                'name' => $data['name'] ?? 'Salesperson',
-                'email' => $generatedEmail,
-                'password' => bcrypt(\Illuminate\Support\Str::random(16)),
-                'company_id' => $companyId,
-                'branch_id' => $branchId,
-                'phone' => $data['phone'] ?? null,
-            ]);
+            // Unique index still covers soft-deleted rows — always re-check before insert.
+            $user = $this->findUserByEmailIncludingTrashed($generatedEmail);
+
+            if (! $user) {
+                try {
+                    $user = User::create([
+                        'name' => $name,
+                        'email' => $generatedEmail,
+                        'password' => bcrypt(\Illuminate\Support\Str::random(16)),
+                        'company_id' => $companyId,
+                        'branch_id' => $branchId,
+                        'phone' => $phone,
+                    ]);
+                    $created = true;
+                } catch (\Throwable $e) {
+                    if (! $this->isDuplicateEmailException($e)) {
+                        throw $e;
+                    }
+
+                    // Race / soft-deleted / collation miss: reuse existing account — never 500.
+                    $user = $this->findUserByEmailIncludingTrashed($generatedEmail)
+                        ?? $this->findUserByEmailExact($generatedEmail);
+
+                    if (! $user) {
+                        // Shared mailbox already owned under a slightly different stored email —
+                        // create a unique local login so salesperson linkage still succeeds.
+                        $fallbackEmail = \Illuminate\Support\Str::slug($name).'.'.uniqid('', false).'@salesperson.local';
+                        $user = User::create([
+                            'name' => $name,
+                            'email' => $fallbackEmail,
+                            'password' => bcrypt(\Illuminate\Support\Str::random(16)),
+                            'company_id' => $companyId,
+                            'branch_id' => $branchId,
+                            'phone' => $phone,
+                        ]);
+                        $created = true;
+                    }
+                }
+            }
+        }
+
+        $wasRestored = false;
+        if (method_exists($user, 'trashed') && $user->trashed()) {
+            $user->restore();
+            $wasRestored = true;
+        }
+
+        $updates = [];
+        // Refresh identity when creating or restoring a soft-deleted login.
+        // Active shared mailboxes (e.g. sales@…) keep their existing name.
+        if (($created || $wasRestored) && filled($name) && $user->name !== $name) {
+            $updates['name'] = $name;
+        }
+        if ($phone !== null && $phone !== '' && blank($user->phone)) {
+            $updates['phone'] = $phone;
+        }
+        if ($companyId && blank($user->company_id)) {
+            $updates['company_id'] = $companyId;
+        }
+        if ($branchId && blank($user->branch_id)) {
+            $updates['branch_id'] = $branchId;
+        }
+        if ($updates !== []) {
+            $user->fill($updates)->save();
         }
 
         if (! $user->hasRole('salesperson')) {
             $user->assignRole('salesperson');
         }
 
-        return $user;
+        return $user->fresh() ?? $user;
+    }
+
+    protected function findUserByEmailIncludingTrashed(?string $email): ?User
+    {
+        if (! filled($email)) {
+            return null;
+        }
+
+        $normalized = strtolower(trim($email));
+
+        $user = User::withTrashed()
+            ->where('email', $normalized)
+            ->orderByRaw('CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END')
+            ->orderBy('id')
+            ->first();
+
+        if ($user) {
+            return $user;
+        }
+
+        $user = User::withTrashed()
+            ->whereRaw('LOWER(TRIM(email)) = ?', [$normalized])
+            ->orderByRaw('CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END')
+            ->orderBy('id')
+            ->first();
+
+        if ($user) {
+            return $user;
+        }
+
+        // Bypass Eloquent scopes / collation edge cases for the unique index lookup.
+        $id = \Illuminate\Support\Facades\DB::table('users')
+            ->where('email', $normalized)
+            ->orderByRaw('CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END')
+            ->orderBy('id')
+            ->value('id');
+
+        if (! $id) {
+            $id = \Illuminate\Support\Facades\DB::table('users')
+                ->whereRaw('LOWER(TRIM(email)) = ?', [$normalized])
+                ->orderByRaw('CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END')
+                ->orderBy('id')
+                ->value('id');
+        }
+
+        return $id ? User::withTrashed()->find($id) : null;
+    }
+
+    protected function findUserByEmailExact(string $email): ?User
+    {
+        $id = \Illuminate\Support\Facades\DB::table('users')
+            ->where('email', $email)
+            ->orWhereRaw('LOWER(email) = ?', [strtolower($email)])
+            ->orderBy('id')
+            ->value('id');
+
+        return $id ? User::withTrashed()->find($id) : null;
+    }
+
+    protected function isDuplicateEmailException(\Throwable $e): bool
+    {
+        if ($e instanceof \Illuminate\Database\UniqueConstraintViolationException) {
+            return true;
+        }
+
+        if ($e instanceof \Illuminate\Database\QueryException) {
+            $message = $e->getMessage();
+
+            return str_contains($message, 'users_email_unique')
+                || str_contains($message, 'Duplicate entry')
+                || (string) $e->getCode() === '23000'
+                || (int) ($e->errorInfo[1] ?? 0) === 1062;
+        }
+
+        $message = $e->getMessage();
+
+        return str_contains($message, 'users_email_unique')
+            || str_contains($message, 'Duplicate entry');
     }
 
     /**
@@ -252,23 +440,32 @@ class EmployeeController extends Controller
      */
     public static function syncMissingSalespersonUsers(): void
     {
-        $controller = app(self::class);
+        try {
+            $controller = app(self::class);
 
-        Employee::query()
-            ->where('is_salesperson', true)
-            ->whereNull('user_id')
-            ->whereIn('status', ['active', 'on_leave'])
-            ->orderBy('id')
-            ->each(function (Employee $employee) use ($controller) {
-                $user = $controller->findOrCreateSalespersonUser([
-                    'name' => $employee->name,
-                    'email' => $employee->email,
-                    'phone' => $employee->phone,
-                    'company_id' => $employee->company_id,
-                    'branch_id' => $employee->branch_id,
-                ]);
-                $employee->forceFill(['user_id' => $user->id])->save();
-            });
+            Employee::query()
+                ->where('is_salesperson', true)
+                ->whereNull('user_id')
+                ->whereIn('status', ['active', 'on_leave'])
+                ->orderBy('id')
+                ->each(function (Employee $employee) use ($controller) {
+                    try {
+                        $user = $controller->findOrCreateSalespersonUser([
+                            'name' => $employee->name,
+                            'email' => $employee->email,
+                            'phone' => $employee->phone,
+                            'company_id' => $employee->company_id,
+                            'branch_id' => $employee->branch_id,
+                        ]);
+                        $employee->forceFill(['user_id' => $user->id])->saveQuietly();
+                    } catch (\Throwable $e) {
+                        // Never break reports / tax invoice screens on one conflicted employee email.
+                        report($e);
+                    }
+                });
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     protected function safeInternalReturnUrl(mixed $url): ?string
@@ -324,6 +521,8 @@ class EmployeeController extends Controller
 
     public function edit(Employee $employee): View
     {
+        $employee->load(['documents' => fn ($q) => $q->latest()]);
+
         return view('hrms.employees.form', [
             'item' => $employee,
             'companies' => Company::orderBy('name')->get(),
@@ -337,7 +536,16 @@ class EmployeeController extends Controller
 
     public function update(Request $request, Employee $employee): RedirectResponse
     {
-        $data = $this->ensureSalespersonUserLinkage($this->validated($request, $employee), $employee);
+        try {
+            $data = $this->ensureSalespersonUserLinkage($this->validated($request, $employee), $employee);
+        } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+            // Shared mailbox already exists — never 500 on employee save.
+            report($e);
+            $validated = $this->validated($request, $employee);
+            $validated['user_id'] = $this->findUserByEmailIncludingTrashed($validated['email'] ?? null)?->id
+                ?? $employee->user_id;
+            $data = $validated;
+        }
         $employee->update($data);
         $this->storeEmployeeFiles($request, $employee);
         $this->auditLogService->record($employee, 'updated');
@@ -429,6 +637,9 @@ class EmployeeController extends Controller
             'bank_ifsc' => 'nullable|string|max:20',
             'photo' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:4096',
             'cancelled_cheque' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:8192',
+            'aadhaar_card' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:8192',
+            'pan_card' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:8192',
+            'driving_license' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:8192',
             'education_certificates' => 'nullable|array',
             'education_certificates.*' => 'file|mimes:pdf,jpg,jpeg,png,doc,docx|max:10240',
         ], [
@@ -486,6 +697,9 @@ class EmployeeController extends Controller
             $data['same_as_present_address'],
             $data['photo'],
             $data['cancelled_cheque'],
+            $data['aadhaar_card'],
+            $data['pan_card'],
+            $data['driving_license'],
             $data['education_certificates']
         );
 
@@ -511,16 +725,38 @@ class EmployeeController extends Controller
             }
             $updates['cancelled_cheque_path'] = $request->file('cancelled_cheque')->store($base.'/cheque', 'local');
 
-            \App\Domains\Hrms\Models\EmployeeDocument::create([
-                'employee_id' => $employee->id,
-                'document_type' => 'Cancelled Cheque',
-                'file_path' => $updates['cancelled_cheque_path'],
-                'notes' => 'Uploaded with employee profile',
-            ]);
+            $this->storeIdentityDocument($employee, 'Cancelled Cheque', $updates['cancelled_cheque_path'], 'Uploaded with employee profile');
         }
 
         if (! empty($updates)) {
             $employee->forceFill($updates)->save();
+        }
+
+        $singleDocs = [
+            'aadhaar_card' => 'Aadhaar Card',
+            'pan_card' => 'PAN Card',
+            'driving_license' => 'Driving License',
+        ];
+
+        foreach ($singleDocs as $field => $documentType) {
+            if (! $request->hasFile($field)) {
+                continue;
+            }
+            $file = $request->file($field);
+            $folder = match ($field) {
+                'aadhaar_card' => 'aadhaar',
+                'pan_card' => 'pan',
+                'driving_license' => 'driving-license',
+                default => 'misc',
+            };
+            $path = $file->store($base.'/'.$folder, 'local');
+            $this->storeIdentityDocument(
+                $employee,
+                $documentType,
+                $path,
+                $file->getClientOriginalName(),
+                replaceExisting: true
+            );
         }
 
         foreach ($request->file('education_certificates', []) as $file) {
@@ -535,6 +771,35 @@ class EmployeeController extends Controller
                 'notes' => $file->getClientOriginalName(),
             ]);
         }
+    }
+
+    protected function storeIdentityDocument(
+        Employee $employee,
+        string $documentType,
+        string $path,
+        ?string $notes = null,
+        bool $replaceExisting = false
+    ): void {
+        if ($replaceExisting) {
+            $existing = \App\Domains\Hrms\Models\EmployeeDocument::query()
+                ->where('employee_id', $employee->id)
+                ->where('document_type', $documentType)
+                ->get();
+
+            foreach ($existing as $doc) {
+                if ($doc->file_path && Storage::disk('local')->exists($doc->file_path)) {
+                    Storage::disk('local')->delete($doc->file_path);
+                }
+                $doc->delete();
+            }
+        }
+
+        \App\Domains\Hrms\Models\EmployeeDocument::create([
+            'employee_id' => $employee->id,
+            'document_type' => $documentType,
+            'file_path' => $path,
+            'notes' => $notes,
+        ]);
     }
 
     protected function authorizeEmployeeFileAccess(Employee $employee): void

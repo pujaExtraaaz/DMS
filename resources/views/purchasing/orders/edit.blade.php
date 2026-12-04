@@ -1453,7 +1453,8 @@ function toggleFreightMode() {
     if (amountWrap) amountWrap.style.display = mode === 'amount' ? '' : 'none';
 }
 
-let poRoundOffManual = {{ old('round_off') !== null || $order->round_off !== null ? 'true' : 'false' }};
+{{-- Treat stored 0 as non-manual so Auto nearest-rupee rounding applies on load/save --}}
+let poRoundOffManual = {{ old('round_off') !== null || abs((float) ($order->round_off ?? 0)) > 0.00001 ? 'true' : 'false' }};
 
 function autoRoundOffPo() {
     poRoundOffManual = false;
@@ -2100,6 +2101,9 @@ document.addEventListener('DOMContentLoaded', function () {
     const poForm = document.querySelector('form[action="{{ route('purchasing.orders.update', $order) }}"]');
     if (poForm) {
         poForm.addEventListener('submit', function (e) {
+            // Ensure round_off input matches current totals before POST (esp. when Auto is active).
+            recalculatePoTotals();
+
             let firstInvalid = null;
             let missingType = null;
             document.querySelectorAll('#po-lines tr').forEach(row => {

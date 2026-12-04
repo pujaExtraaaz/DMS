@@ -9,6 +9,7 @@ use App\Domains\Inventory\Services\StockMovementService;
 use App\Domains\Master\Models\Customer;
 use App\Domains\Master\Models\Product;
 use App\Domains\Master\Models\Uom;
+use App\Domains\Master\Services\GstTaxCalculationService;
 use App\Domains\Organization\Models\Company;
 use App\Domains\Organization\Models\CompanyDeliveryAddress;
 use App\Domains\Organization\Models\Warehouse;
@@ -66,9 +67,7 @@ class PurchaseOrderService
 
             $freight = $this->freightCharges($data, $subtotal);
             $totalBeforeRound = round($subtotal + $taxAmount + $freight['freight_total'], 2);
-            $roundOff = isset($data['round_off']) && $data['round_off'] !== null && $data['round_off'] !== ''
-                ? round((float) $data['round_off'], 2)
-                : \App\Domains\Master\Services\GstTaxCalculationService::computeRoundOff($totalBeforeRound);
+            $roundOff = $this->resolvePurchaseOrderRoundOff($data, $totalBeforeRound);
             $grandTotal = round(max(0, $totalBeforeRound + $roundOff), 2);
 
             $creditDaysOverride = (isset($data['credit_days']) && $data['credit_days'] !== '' && $data['credit_days'] !== null)
@@ -143,13 +142,24 @@ class PurchaseOrderService
         });
     }
 
-    public function submitForApproval(PurchaseOrder $order): PurchaseOrder
+    public function submitForApproval(PurchaseOrder $order, ?\App\Models\User $actor = null): PurchaseOrder
     {
         if ($order->status !== 'draft') {
             throw new InvalidArgumentException('Only draft purchase orders can be submitted.');
         }
 
         $order->update(['status' => 'pending_approval']);
+
+        $actor = $actor ?? auth()->user();
+        if ($actor) {
+            app(\App\Domains\Approval\Services\ApprovalWorkflowService::class)->submitIfConfigured(
+                $order,
+                'purchase_order',
+                $actor,
+                'PO '.($order->po_no ?? $order->po_number ?? $order->id),
+                $order->company_id
+            );
+        }
 
         return $order->fresh(['items.product', 'items.uom', 'supplier']);
     }
@@ -236,9 +246,7 @@ class PurchaseOrderService
 
             $freight = $this->freightCharges($data, $subtotal);
             $totalBeforeRound = round($subtotal + $taxAmount + $freight['freight_total'], 2);
-            $roundOff = isset($data['round_off']) && $data['round_off'] !== null && $data['round_off'] !== ''
-                ? round((float) $data['round_off'], 2)
-                : \App\Domains\Master\Services\GstTaxCalculationService::computeRoundOff($totalBeforeRound);
+            $roundOff = $this->resolvePurchaseOrderRoundOff($data, $totalBeforeRound);
             $grandTotal = round(max(0, $totalBeforeRound + $roundOff), 2);
 
             $creditDaysOverride = (isset($data['credit_days']) && $data['credit_days'] !== '' && $data['credit_days'] !== null)
@@ -610,9 +618,7 @@ class PurchaseOrderService
             $freightCharge = $commercial['freight_charge'];
             $otherCharges = $commercial['other_charges'];
             $totalBeforeRound = round($subtotal + $taxAmount + $freightCharge + $otherCharges, 2);
-            $roundOff = isset($data['round_off']) && $data['round_off'] !== null && $data['round_off'] !== ''
-                ? round((float) $data['round_off'], 2)
-                : \App\Domains\Master\Services\GstTaxCalculationService::computeRoundOff($totalBeforeRound);
+            $roundOff = GstTaxCalculationService::resolveRoundOff($data, $totalBeforeRound, 'round_off', false);
             $grandTotal = round(max(0, $totalBeforeRound + $roundOff), 2);
 
             $warehouse = !empty($data['warehouse_id']) ? Warehouse::find($data['warehouse_id']) : null;
@@ -932,9 +938,7 @@ class PurchaseOrderService
             $freightCharge = $commercial['freight_charge'];
             $otherCharges = $commercial['other_charges'];
             $totalBeforeRound = round($subtotal + $taxAmount + $freightCharge + $otherCharges, 2);
-            $roundOff = isset($data['round_off']) && $data['round_off'] !== null && $data['round_off'] !== ''
-                ? round((float) $data['round_off'], 2)
-                : \App\Domains\Master\Services\GstTaxCalculationService::computeRoundOff($totalBeforeRound);
+            $roundOff = GstTaxCalculationService::resolveRoundOff($data, $totalBeforeRound, 'round_off', false);
             $grandTotal = round(max(0, $totalBeforeRound + $roundOff), 2);
 
             $warehouse = ! empty($data['warehouse_id']) ? Warehouse::find($data['warehouse_id']) : null;
@@ -1169,10 +1173,11 @@ class PurchaseOrderService
      * Confirm physical material receipt (full or partial) and post stock for newly received qty only.
      *
      * @param  array{actual_material_receipt_date?:string, mark_all_received?:bool, items?:array<int, array{id:int|string, receive_qty?:float|int|string}>}  $data
+     * @param  array{use_transaction?:bool, skip_fresh?:bool}  $options
      */
-    public function receiveMaterial(PurchaseInvoice $invoice, array $data, User $actor): PurchaseInvoice
+    public function receiveMaterial(PurchaseInvoice $invoice, array $data, User $actor, array $options = []): PurchaseInvoice
     {
-        return DB::transaction(function () use ($invoice, $data, $actor) {
+        $runner = function () use ($invoice, $data, $actor, $options) {
             if ($invoice->status === 'cancelled') {
                 throw ValidationException::withMessages([
                     'invoice' => 'Cancelled purchase invoices cannot receive material.',
@@ -1185,7 +1190,12 @@ class PurchaseOrderService
                 ]);
             }
 
-            $invoice->load(['items.product.baseUom', 'items.uom']);
+            if (! $invoice->relationLoaded('items')) {
+                $invoice->load(['items.product.baseUom', 'items.uom']);
+            } else {
+                $invoice->loadMissing(['items.product.baseUom', 'items.uom']);
+            }
+
             $receiptDate = $data['actual_material_receipt_date']
                 ?? $data['purchase_receive_date']
                 ?? now()->toDateString();
@@ -1193,7 +1203,13 @@ class PurchaseOrderService
             $incoming = collect($data['items'] ?? [])->keyBy(fn ($row) => (string) ($row['id'] ?? ''));
             $anyReceived = false;
 
-            foreach ($invoice->items as $item) {
+            $items = $invoice->items;
+            if (! $markAll && $incoming->isNotEmpty()) {
+                $selectedIds = $incoming->keys()->map(fn ($id) => (int) $id)->all();
+                $items = $items->whereIn('id', $selectedIds);
+            }
+
+            foreach ($items as $item) {
                 if ($item->receipt_note_item_id) {
                     continue;
                 }
@@ -1266,15 +1282,20 @@ class PurchaseOrderService
                 }
 
                 $activateCount = (int) max(1, (int) round($delta));
-                ProductSerial::query()
+                $serialQuery = ProductSerial::query()
                     ->where('source_type', $item->getMorphClass())
                     ->where('source_id', $item->id)
-                    ->where('status', 'in_transit')
-                    ->orderBy('id')
-                    ->limit($activateCount)
-                    ->update(['status' => 'in_stock']);
+                    ->where('status', 'in_transit');
 
-                $item->update(['received_qty' => $already + $delta]);
+                if ($serialQuery->exists()) {
+                    $serialQuery
+                        ->orderBy('id')
+                        ->limit($activateCount)
+                        ->update(['status' => 'in_stock']);
+                }
+
+                $item->received_qty = $already + $delta;
+                $item->save();
                 $anyReceived = true;
             }
 
@@ -1288,11 +1309,15 @@ class PurchaseOrderService
                 }
             }
 
-            $invoice->refresh()->load('items');
-            $totalOrdered = (float) $invoice->items->sum('quantity');
-            $totalReceived = (float) $invoice->items->sum('received_qty');
+            // Prefer in-memory totals; refresh only when we may have skipped unselected lines.
+            if (! $markAll && $incoming->isNotEmpty()) {
+                $invoice->unsetRelation('items');
+                $invoice->load('items');
+            }
 
-            $status = PurchaseInvoice::MATERIAL_IN_TRANSIT;
+            $totalOrdered = (float) $invoice->items->sum('quantity');
+            $totalReceived = (float) $invoice->items->sum(fn ($i) => (float) $i->received_qty);
+
             if ($totalReceived <= 0) {
                 $status = PurchaseInvoice::MATERIAL_IN_TRANSIT;
             } elseif ($totalReceived + 0.0001 >= $totalOrdered) {
@@ -1307,8 +1332,18 @@ class PurchaseOrderService
                 'purchase_receive_date' => $invoice->purchase_receive_date ?: $receiptDate,
             ]);
 
+            if ($options['skip_fresh'] ?? false) {
+                return $invoice;
+            }
+
             return $invoice->fresh(['items.product', 'items.uom', 'supplier', 'warehouse', 'purchaseOrder']);
-        });
+        };
+
+        if ($options['use_transaction'] ?? true) {
+            return DB::transaction($runner);
+        }
+
+        return $runner();
     }
 
     public function cancelInvoice(PurchaseInvoice $invoice): PurchaseInvoice
@@ -1655,6 +1690,52 @@ class PurchaseOrderService
      * @param  array<string, mixed>  $data
      * @return array{is_freight_applicable: bool, freight_mode: string, freight_percent: float|null, freight_amount: float, freight_tax_rate: float, freight_tax_amount: float, freight_total: float, freight_notes: string|null}
      */
+    /**
+     * Resolve round-off for PO totals.
+     * Form fields default to 0, which previously skipped auto nearest-rupee rounding
+     * and left grand_total with paise on view after an edit that looked rounded in the UI.
+     */
+    protected function resolvePurchaseOrderRoundOff(array $data, float $totalBeforeRound): float
+    {
+        return GstTaxCalculationService::resolveRoundOff($data, $totalBeforeRound);
+    }
+
+    /**
+     * Heal POs saved with round_off=0 while grand_total still has paise.
+     * Does not override a non-zero stored round_off (manual adjustment).
+     */
+    public function healMissingRoundOff(PurchaseOrder $order): PurchaseOrder
+    {
+        $before = round(
+            (float) $order->subtotal + (float) $order->tax_amount + (float) ($order->freight_total ?? 0),
+            2
+        );
+
+        /** @var PurchaseOrder $healed */
+        $healed = GstTaxCalculationService::healMissingRoundOffOnDocument($order, $before);
+
+        return $healed;
+    }
+
+    /**
+     * Heal purchase invoices saved with round_off=0 while grand_total still has paise.
+     */
+    public function healMissingInvoiceRoundOff(PurchaseInvoice $invoice): PurchaseInvoice
+    {
+        $before = round(
+            (float) $invoice->subtotal
+            + (float) $invoice->tax_amount
+            + (float) ($invoice->freight_charge ?? 0)
+            + (float) ($invoice->other_charges ?? 0),
+            2
+        );
+
+        /** @var PurchaseInvoice $healed */
+        $healed = GstTaxCalculationService::healMissingRoundOffOnDocument($invoice, $before);
+
+        return $healed;
+    }
+
     protected function freightCharges(array $data, float $subtotal): array
     {
         $applicable = ! empty($data['is_freight_applicable']);

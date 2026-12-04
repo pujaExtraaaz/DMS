@@ -1,7 +1,9 @@
 @if($can('hrms.view', 'hrms.manage', 'crm.view', 'crm.manage', 'service-support.view', 'service-support.manage', 'tally.view', 'tally.manage'))
     @php
         $sNum = $num();
-        $sectionActive = $is('hrms.*') || $is('crm.*') || $is('service.*') || $is('tally.*') || $is('ess.*');
+        $sectionActive = $is('hrms.*') || $is('crm.*') || $is('service.*') || $is('tally.*') || $is('ess.*')
+            || $is('books.tally.payment-requests.*') || $is('books.tally.employee-loans.*')
+            || $is('hrms.visitor-register.*');
         $primaryRoute = $can('hrms.view', 'hrms.manage')
             ? route('hrms.dashboard')
             : ($can('service-support.view', 'service-support.manage') ? route('service.tickets.index') : route('crm.leads.index'));
@@ -92,7 +94,14 @@
                 <a href="{{ route('hrms.leave-management.index') }}" class="{{ $itemClass }} {{ $linkClass(['hrms.leave-management.*', 'hrms.leave-requests.*', 'hrms.leave-balances.*', 'hrms.leave-types.*', 'hrms.leave-policies.*', 'hrms.leave-encashments.*', 'hrms.comp-off.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Leave Management</span></a>
                 <a href="{{ route('hrms.reports.attendance-register') }}" class="{{ $itemClass }} {{ $linkClass(['hrms.reports.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>HR Reports</span></a>
                 <a href="{{ route('hrms.essl.index') }}" class="{{ $itemClass }} {{ $linkClass(['hrms.essl.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>eSSL Sync</span></a>
-                <a href="{{ route('hrms.expense-claims.index') }}" class="{{ $itemClass }} {{ $linkClass(['hrms.expense-claims.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Claims</span></a>
+                <a href="{{ route('hrms.expense-claims.index') }}" class="{{ $itemClass }} {{ $linkClass(['hrms.expense-claims.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Expense Claims</span></a>
+            @endif
+            @if($can('tally.view', 'tally.manage', 'accounting.view', 'hrms.view', 'hrms.manage'))
+                <a href="{{ route('books.tally.payment-requests.index') }}" class="{{ $itemClass }} {{ $linkClass(['books.tally.payment-requests.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Payment Request</span></a>
+                <a href="{{ route('books.tally.employee-loans.index') }}" class="{{ $itemClass }} {{ $linkClass(['books.tally.employee-loans.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Employee Loans</span></a>
+            @endif
+            @if($can('visitor_register.view', 'visitor_register.manage', 'hrms.view', 'hrms.manage'))
+                <a href="{{ route('hrms.visitor-register.index') }}" class="{{ $itemClass }} {{ $linkClass(['hrms.visitor-register.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Visitor Register</span></a>
             @endif
             @if(auth()->user()?->employee)
                 <a href="{{ route('ess.home') }}" class="{{ $itemClass }} {{ $linkClass(['ess.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>My ESS</span></a>

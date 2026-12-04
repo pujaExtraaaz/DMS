@@ -38,6 +38,7 @@ class Order extends Model
         'subtotal',
         'discount_amount',
         'tax_amount',
+        'round_off',
         'grand_total',
         'notes',
 
@@ -73,6 +74,7 @@ class Order extends Model
             'subtotal' => 'decimal:2',
             'discount_amount' => 'decimal:2',
             'tax_amount' => 'decimal:2',
+            'round_off' => 'decimal:2',
             'grand_total' => 'decimal:2',
             'advance_amount' => 'decimal:2',
             'balance_amount' => 'decimal:2',

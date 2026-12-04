@@ -103,13 +103,18 @@ class PhoneDirectoryDepartmentController extends Controller
         $this->authorizePermission('phone_directory.manage_departments');
 
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255', 'unique:phone_directory_categories,name'],
+            'name' => [
+                'required',
+                'string',
+                'max:255',
+                \Illuminate\Validation\Rule::unique('phone_directory_categories', 'name')->whereNull('deleted_at'),
+            ],
             'color' => ['nullable', 'string', 'max:30'],
             'description' => ['nullable', 'string', 'max:500'],
         ]);
 
         $validated['is_active'] = $request->boolean('is_active', true);
-        $validated['color'] = $validated['color'] ?: 'violet';
+        $validated['color'] = ! empty($validated['color']) ? $validated['color'] : 'violet';
         $validated['created_by'] = auth()->id();
 
         $category = PhoneDirectoryCategory::create($validated);
@@ -182,12 +187,21 @@ class PhoneDirectoryDepartmentController extends Controller
             abort(401);
         }
 
-        if ($user->hasAnyRole(['super-admin', 'client-admin'])) {
+        if (\App\Support\DmsAccess::hasAdminAccess($user)) {
             return;
         }
 
         $altPermission = str_replace('_', '-', $permission);
-        if ($user->hasAnyPermission([$permission, $altPermission, 'phone_directory.manage', 'phone-directory.manage'])) {
+        if ($user->hasAnyPermission([
+            $permission,
+            $altPermission,
+            'phone_directory.manage',
+            'phone-directory.manage',
+            'phone_directory.create',
+            'phone-directory.create',
+            'phone_directory.edit',
+            'phone-directory.edit',
+        ])) {
             return;
         }
 
