@@ -15,58 +15,70 @@
             :reset-url="route('purchasing.invoices.index')"
         >
             <x-slot name="filters">
-                <select
-                    name="status"
-                    data-dynamic-filter
-                    class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
-                >
-                    <option value="">Invoice Status: All</option>
-                    @foreach(['draft', 'posted', 'paid', 'cancelled'] as $st)
-                        <option value="{{ $st }}" @selected(request('status') === $st)>{{ ucfirst(str_replace('_', ' ', $st)) }}</option>
-                    @endforeach
-                </select>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Status</label>
+                    <select
+                        name="status"
+                        data-dynamic-filter
+                        data-no-search
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                        <option value="">All Statuses</option>
+                        @foreach(['draft', 'posted', 'paid', 'cancelled'] as $st)
+                            <option value="{{ $st }}" @selected(request('status') === $st)>{{ ucfirst(str_replace('_', ' ', $st)) }}</option>
+                        @endforeach
+                    </select>
+                </div>
 
-                <select
-                    name="material_receipt_status"
-                    data-dynamic-filter
-                    class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
-                >
-                    <option value="">Material: All</option>
-                    <option value="in_transit" @selected(request('material_receipt_status') === 'in_transit')>In Transit</option>
-                    <option value="partially_received" @selected(request('material_receipt_status') === 'partially_received')>Partially Received</option>
-                    <option value="received" @selected(request('material_receipt_status') === 'received')>Received</option>
-                </select>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Material</label>
+                    <select
+                        name="material_receipt_status"
+                        data-dynamic-filter
+                        data-no-search
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                        <option value="">All</option>
+                        <option value="in_transit" @selected(request('material_receipt_status') === 'in_transit')>In Transit</option>
+                        <option value="partially_received" @selected(request('material_receipt_status') === 'partially_received')>Partially Received</option>
+                        <option value="received" @selected(request('material_receipt_status') === 'received')>Received</option>
+                    </select>
+                </div>
 
-                <select
-                    name="supplier_id"
-                    data-dynamic-filter
-                    class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
-                >
-                    <option value="">Supplier: All</option>
-                    @foreach($suppliers ?? [] as $s)
-                        <option value="{{ $s->id }}" @selected(request('supplier_id') == $s->id)>{{ $s->name }}</option>
-                    @endforeach
-                </select>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Supplier</label>
+                    <select
+                        name="supplier_id"
+                        data-dynamic-filter
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                        <option value="">All Suppliers</option>
+                        @foreach($suppliers ?? [] as $s)
+                            <option value="{{ $s->id }}" @selected(request('supplier_id') == $s->id)>{{ $s->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
 
-                <div class="flex items-center gap-1">
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">From</label>
                     <input
                         type="date"
                         name="date_from"
                         value="{{ request('date_from') }}"
                         data-dynamic-filter
-                        placeholder="From"
                         title="From Date"
-                        class="rounded-lg border-slate-300 py-1 px-2 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                     />
-                    <span class="text-xs text-slate-400">to</span>
+                </div>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">To</label>
                     <input
                         type="date"
                         name="date_to"
                         value="{{ request('date_to') }}"
                         data-dynamic-filter
-                        placeholder="To"
                         title="To Date"
-                        class="rounded-lg border-slate-300 py-1 px-2 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                     />
                 </div>
             </x-slot>
@@ -190,28 +202,19 @@
                                 >
                                     View
                                 </x-ui.button>
-                                @if($invoice->isEditable())
-                                    <x-ui.button
-                                        size="sm"
-                                        variant="secondary"
-                                        :href="route('purchasing.invoices.edit', $invoice)"
-                                        class="!px-2.5 !py-1.5 inline-flex items-center gap-1"
-                                        title="Edit Purchase Invoice"
-                                        aria-label="Edit Purchase Invoice"
-                                    >
-                                        <svg class="w-3.5 h-3.5 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                                        </svg>
-                                        <span>Edit</span>
-                                    </x-ui.button>
-                                @else
-                                    <button type="button" disabled class="inline-flex items-center gap-1 font-medium rounded-lg opacity-40 cursor-not-allowed bg-slate-100 text-slate-400 border border-slate-200 px-2.5 py-1.5 text-xs" title="Cannot edit: invoice is {{ str_replace('_', ' ', $invoice->status) }}" aria-label="Cannot edit">
-                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                                        </svg>
-                                        <span>Edit</span>
-                                    </button>
-                                @endif
+                                <x-ui.button
+                                    size="sm"
+                                    variant="secondary"
+                                    :href="route('purchasing.invoices.edit', $invoice)"
+                                    class="!px-2.5 !py-1.5 inline-flex items-center gap-1"
+                                    title="Edit Purchase Invoice"
+                                    aria-label="Edit Purchase Invoice"
+                                >
+                                    <svg class="w-3.5 h-3.5 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                                    </svg>
+                                    <span>Edit</span>
+                                </x-ui.button>
                                 @if($invoice->canBeDeleted())
                                     <form method="POST" action="{{ route('purchasing.invoices.destroy', $invoice) }}" class="inline delete-pi-form">
                                         @csrf

@@ -56,8 +56,10 @@ class WorkspaceContext
         }
 
         if (! $company) {
-            $fallback = Company::query()->where('is_active', true)->where('is_default', true)->first()
-                ?: Company::query()->where('is_active', true)->first();
+            $fallback = \Illuminate\Support\Facades\Schema::hasColumn('acct_companies', 'is_default')
+                ? Company::query()->where('is_active', true)->where('is_default', true)->first()
+                : null;
+            $fallback = $fallback ?: Company::query()->where('is_active', true)->first();
             if ($fallback) {
                 $company = $fallback;
                 session([self::COMPANY_ID => $company->id]);

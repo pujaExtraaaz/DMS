@@ -784,6 +784,50 @@ class PriceMasterController extends Controller
             ->with('success', $successMsg);
     }
 
+    public function bulkDestroy(Request $request): JsonResponse
+    {
+        $user = $request->user() ?? auth()->user();
+
+        if ($user && ! $user->hasAnyRole(['super-admin', 'owner', 'client-admin']) &&
+            ! $user->can('masters.manage') &&
+            ! $user->can('masters.edit') &&
+            ! $user->can('masters.delete') &&
+            ! $user->can('price-master.manage') &&
+            ! $user->can('price-master.edit') &&
+            ! $user->can('price-master.delete')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: You do not have permission to delete price list records.',
+            ], 403);
+        }
+
+        $data = $request->validate([
+            'ids' => 'required|array|min:1',
+            'ids.*' => 'integer|exists:price_masters,id',
+        ]);
+
+        $ids = collect($data['ids'])->map(fn ($id) => (int) $id)->unique()->values()->all();
+        $query = PriceMaster::query()->whereIn('id', $ids)->with('product');
+
+        if ($user && ! $user->hasAnyRole(['super-admin', 'client-admin']) && $user->company_id) {
+            $query->whereHas('product', fn ($q) => $q->where('company_id', $user->company_id));
+        }
+
+        $deleted = 0;
+        DB::transaction(function () use ($query, &$deleted) {
+            $query->orderBy('id')->each(function (PriceMaster $row) use (&$deleted) {
+                $row->delete();
+                $deleted++;
+            });
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => "Deleted {$deleted} price record(s).",
+            'deleted' => $deleted,
+        ]);
+    }
+
     public function destroy(Request $request, PriceMaster $priceMaster): RedirectResponse|JsonResponse
     {
         $user = $request->user() ?? auth()->user();

@@ -490,11 +490,20 @@ class CustomerController extends Controller
                 }
             })
             ->when($request->filled('area_id'), fn ($q) => $q->where('area_id', $request->area_id))
-            ->when($request->filled('customer_type_id'), function ($q) use ($request) {
-                $typeId = (int) $request->customer_type_id;
-                $q->where(function ($inner) use ($typeId) {
-                    $inner->where('customer_type_id', $typeId)
-                        ->orWhereHas('customerTypes', fn ($tq) => $tq->where('customer_types.id', $typeId));
+            ->when($request->filled('city'), function ($q) use ($request) {
+                $city = trim((string) $request->input('city'));
+                if ($city === '') {
+                    return;
+                }
+                $q->whereHas('addresses', function ($aq) use ($city) {
+                    $aq->whereRaw('LOWER(TRIM(city)) = ?', [mb_strtolower($city)]);
+                });
+            })
+            ->when($this->selectedPartyTagIds($request) !== [], function ($q) use ($request) {
+                $tagIds = $this->selectedPartyTagIds($request);
+                $q->where(function ($inner) use ($tagIds) {
+                    $inner->whereIn('customer_type_id', $tagIds)
+                        ->orWhereHas('customerTypes', fn ($tq) => $tq->whereIn('customer_types.id', $tagIds));
                 });
             })
             ->when($request->filled('business_group_id'), fn ($q) => $q->where('business_group_id', $request->business_group_id))
@@ -587,11 +596,37 @@ class CustomerController extends Controller
             'salespersonId' => $request->string('salesperson_id'),
             'areas' => Area::where('is_active', true)->orderBy('name')->get(),
             'customerTypes' => CustomerType::where('is_active', true)->orderBy('name')->get(),
+            'cities' => \App\Domains\Master\Models\PartyAddress::query()
+                ->whereNotNull('city')
+                ->where('city', '!=', '')
+                ->distinct()
+                ->orderBy('city')
+                ->pluck('city'),
+            'selectedTagIds' => $this->selectedPartyTagIds($request),
             'businessGroups' => BusinessGroup::query()->orderBy('name')->get(['id', 'name', 'code', 'logo_emoji']),
             'salespersons' => \App\Http\Controllers\Sales\InvoiceController::getSalespersons(),
             'sort' => $sortData['sort'],
             'direction' => $sortData['direction'],
         ]);
+    }
+
+    /**
+     * @return list<int>
+     */
+    protected function selectedPartyTagIds(Request $request): array
+    {
+        $ids = collect($request->input('customer_type_ids', []));
+        if ($request->filled('customer_type_id')) {
+            $ids->push($request->input('customer_type_id'));
+        }
+
+        return $ids
+            ->filter(fn ($id) => $id !== null && $id !== '')
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
     }
 
     /**
@@ -616,11 +651,20 @@ class CustomerController extends Controller
                 }
             })
             ->when($request->filled('area_id'), fn ($q) => $q->where('area_id', $request->area_id))
-            ->when($request->filled('customer_type_id'), function ($q) use ($request) {
-                $typeId = (int) $request->customer_type_id;
-                $q->where(function ($inner) use ($typeId) {
-                    $inner->where('customer_type_id', $typeId)
-                        ->orWhereHas('customerTypes', fn ($tq) => $tq->where('customer_types.id', $typeId));
+            ->when($request->filled('city'), function ($q) use ($request) {
+                $city = trim((string) $request->input('city'));
+                if ($city === '') {
+                    return;
+                }
+                $q->whereHas('addresses', function ($aq) use ($city) {
+                    $aq->whereRaw('LOWER(TRIM(city)) = ?', [mb_strtolower($city)]);
+                });
+            })
+            ->when($this->selectedPartyTagIds($request) !== [], function ($q) use ($request) {
+                $tagIds = $this->selectedPartyTagIds($request);
+                $q->where(function ($inner) use ($tagIds) {
+                    $inner->whereIn('customer_type_id', $tagIds)
+                        ->orWhereHas('customerTypes', fn ($tq) => $tq->whereIn('customer_types.id', $tagIds));
                 });
             })
             ->when($request->filled('business_group_id'), fn ($q) => $q->where('business_group_id', $request->business_group_id))
@@ -1440,6 +1484,145 @@ class CustomerController extends Controller
         $request->session()->forget('party_form_draft');
 
         return $this->flashSuccess('Party updated successfully.', 'masters.customers.index');
+    }
+
+    public function bulkDestroy(Request $request): JsonResponse
+    {
+        $user = $request->user() ?? auth()->user();
+        if ($user && ! $user->hasAnyRole(['super-admin', 'owner', 'client-admin']) &&
+            ! $user->can('masters.manage') &&
+            ! $user->can('masters.edit') &&
+            ! $user->can('masters.delete') &&
+            ! $user->can('customers.manage') &&
+            ! $user->can('customers.edit') &&
+            ! $user->can('customers.delete')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: You do not have permission to delete parties.',
+            ], 403);
+        }
+
+        $data = $request->validate([
+            'party_ids' => 'required|array|min:1',
+            'party_ids.*' => 'integer|exists:customers,id',
+        ]);
+
+        $ids = collect($data['party_ids'])->map(fn ($id) => (int) $id)->unique()->values()->all();
+        $deleted = 0;
+        $archived = 0;
+        $failed = 0;
+
+        foreach ($ids as $id) {
+            $customer = Customer::query()->find($id);
+            if (! $customer) {
+                $failed++;
+                continue;
+            }
+
+            if ($user && ! $user->hasAnyRole(['super-admin', 'client-admin']) && $user->company_id && $customer->company_id && (int) $customer->company_id !== (int) $user->company_id) {
+                $failed++;
+                continue;
+            }
+
+            $subRequest = Request::create(
+                route('masters.customers.destroy', $customer),
+                'DELETE',
+                [],
+                $request->cookies->all(),
+                [],
+                $request->server->all()
+            );
+            $subRequest->headers->set('Accept', 'application/json');
+            $subRequest->headers->set('X-Requested-With', 'XMLHttpRequest');
+            $subRequest->setUserResolver(fn () => $user);
+
+            $response = $this->destroy($subRequest, $customer);
+            $payload = $response instanceof JsonResponse ? $response->getData(true) : null;
+
+            if (is_array($payload) && ($payload['success'] ?? false)) {
+                if (! empty($payload['archived'])) {
+                    $archived++;
+                } else {
+                    $deleted++;
+                }
+            } else {
+                $failed++;
+            }
+        }
+
+        $parts = [];
+        if ($deleted > 0) {
+            $parts[] = "{$deleted} deleted";
+        }
+        if ($archived > 0) {
+            $parts[] = "{$archived} archived";
+        }
+        if ($failed > 0) {
+            $parts[] = "{$failed} failed";
+        }
+
+        return response()->json([
+            'success' => ($deleted + $archived) > 0,
+            'message' => ($deleted + $archived) > 0
+                ? ('Parties updated: '.implode(', ', $parts).'.')
+                : 'No parties were deleted.',
+            'deleted' => $deleted,
+            'archived' => $archived,
+            'failed' => $failed,
+        ], ($deleted + $archived) > 0 ? 200 : 422);
+    }
+
+    public function bulkAssignTags(Request $request): JsonResponse
+    {
+        $user = $request->user() ?? auth()->user();
+        if ($user && ! $user->hasAnyRole(['super-admin', 'owner', 'client-admin'])
+            && ! $user->can('masters.manage')
+            && ! $user->can('masters.edit')
+            && ! $user->can('customers.manage')
+            && ! $user->can('customers.edit')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: You do not have permission to assign tags.',
+            ], 403);
+        }
+
+        $data = $request->validate([
+            'party_ids' => 'required|array|min:1',
+            'party_ids.*' => 'integer|exists:customers,id',
+            'customer_type_ids' => 'required|array|min:1',
+            'customer_type_ids.*' => 'integer|exists:customer_types,id',
+            'mode' => 'nullable|in:add,replace',
+        ]);
+
+        $mode = $data['mode'] ?? 'add';
+        $tagIds = collect($data['customer_type_ids'])->map(fn ($id) => (int) $id)->unique()->values()->all();
+        $partyIds = collect($data['party_ids'])->map(fn ($id) => (int) $id)->unique()->values()->all();
+
+        $updated = 0;
+        Customer::query()
+            ->whereIn('id', $partyIds)
+            ->with('customerTypes:id')
+            ->orderBy('id')
+            ->each(function (Customer $party) use ($tagIds, $mode, &$updated) {
+                if ($mode === 'replace') {
+                    $party->customerTypes()->sync($tagIds);
+                    $party->update(['customer_type_id' => $tagIds[0] ?? null]);
+                } else {
+                    $existing = $party->customerTypes->pluck('id')->map(fn ($id) => (int) $id)->all();
+                    $merged = array_values(array_unique(array_merge($existing, $tagIds)));
+                    $party->customerTypes()->sync($merged);
+                    if (! $party->customer_type_id && $merged !== []) {
+                        $party->update(['customer_type_id' => $merged[0]]);
+                    }
+                }
+                $updated++;
+            });
+
+        return response()->json([
+            'success' => true,
+            'message' => "Tags assigned to {$updated} party(ies).",
+            'updated' => $updated,
+        ]);
     }
 
     public function destroy(Request $request, Customer $customer): RedirectResponse|JsonResponse

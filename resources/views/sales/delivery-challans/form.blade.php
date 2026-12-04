@@ -27,6 +27,7 @@
         'sub_category_id' => $p->sub_category_id ? (string) $p->sub_category_id : '',
         'base_uom_id' => $p->base_uom_id ? (string) $p->base_uom_id : '',
         'unit' => $p->baseUom?->code ?: ($p->baseUom?->name ?: ''),
+        'image_url' => $p->image_url ?? '',
     ])->values()->toArray();
 @endphp
 
@@ -204,76 +205,223 @@
         <label class="block text-sm font-medium text-gray-700 mb-1">Notes</label>
         <textarea name="notes" rows="2" class="block w-full rounded-lg border-gray-300 text-sm">{{ old('notes') }}</textarea>
     </div>
-    <div class="border rounded-xl overflow-hidden">
-        <div class="bg-slate-50 px-3 py-2 text-sm font-semibold">Lines</div>
-        <div class="p-3 space-y-3">
-            <template x-for="(row, index) in rows" :key="index">
-                <div class="grid grid-cols-1 md:grid-cols-7 gap-2 items-start">
-                    <div>
-                        <select x-model="row.brand_id"
-                                @change="onBrandChange(index)"
-                                class="block w-full rounded-lg border-gray-300 text-sm"
-                                required>
-                            <option value="">Brand *</option>
-                            <template x-for="brand in brands" :key="'b-' + index + '-' + brand.id">
-                                <option :value="brand.id" x-text="brand.name"></option>
-                            </template>
-                        </select>
-                    </div>
-                    <div>
-                        <select x-model="row.category_id"
-                                @change="onCategoryChange(index)"
-                                :disabled="!row.brand_id"
-                                :class="!row.brand_id ? 'bg-slate-100 text-slate-400' : 'bg-white'"
-                                class="block w-full rounded-lg border-gray-300 text-sm">
-                            <option value="">All categories</option>
-                            <template x-for="cat in categoriesForRow(row)" :key="'c-' + index + '-' + cat.id">
-                                <option :value="cat.id" x-text="cat.name"></option>
-                            </template>
-                        </select>
-                    </div>
-                    <div>
-                        <select x-model="row.sub_category_id"
-                                @change="onSubCategoryChange(index)"
-                                :disabled="!row.category_id"
-                                :class="!row.category_id ? 'bg-slate-100 text-slate-400' : 'bg-white'"
-                                class="block w-full rounded-lg border-gray-300 text-sm">
-                            <option value="">All sub categories</option>
-                            <template x-for="sub in subCategoriesForRow(row)" :key="'s-' + index + '-' + sub.id">
-                                <option :value="sub.id" x-text="sub.name"></option>
-                            </template>
-                        </select>
-                    </div>
-                    <div>
-                        <select :name="`items[${index}][product_id]`"
-                                x-model="row.product_id"
-                                @change="onProductChange(index, $event.target.value)"
-                                :disabled="!row.brand_id"
-                                :class="!row.brand_id ? 'bg-slate-100 text-slate-400' : 'bg-white'"
-                                class="block w-full rounded-lg border-gray-300 text-sm"
-                                required>
-                            <option value="" x-text="row.brand_id ? 'Product *' : 'Select brand first'"></option>
-                            <template x-for="product in productsForRow(row)" :key="'p-' + index + '-' + product.id">
-                                <option :value="product.id" x-text="product.name"></option>
-                            </template>
-                        </select>
-                    </div>
-                    <div>
-                        <input type="hidden" :name="`items[${index}][uom_id]`" :value="row.uom_id">
-                        <div class="flex h-[38px] items-center justify-center rounded-lg border border-slate-200 bg-slate-100 px-2 text-xs font-semibold text-slate-700 select-none"
-                             :title="row.unit ? ('Unit: ' + row.unit) : 'Select a product'"
-                             x-text="row.unit || '—'">
+@push('styles')
+<style>
+    .dc-line-card {
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        background: #f8fafc;
+        padding: 14px;
+    }
+    .dc-line-row-1 {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+        align-items: end;
+    }
+    .dc-line-row-2 {
+        display: grid;
+        grid-template-columns: 70px minmax(0, 1fr);
+        gap: 12px;
+        align-items: end;
+        margin-top: 12px;
+        padding-top: 12px;
+        border-top: 1px solid #e2e8f0;
+    }
+    @media (min-width: 640px) {
+        .dc-line-row-1 {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .dc-line-row-2 {
+            grid-template-columns: 70px 90px 110px minmax(180px, 1fr) auto;
+        }
+    }
+    @media (min-width: 1024px) {
+        .dc-line-row-1 {
+            grid-template-columns: minmax(150px, 1.2fr) minmax(150px, 1.2fr) minmax(150px, 1.2fr) minmax(250px, 2.5fr);
+        }
+    }
+    .dc-line-field {
+        min-width: 0;
+    }
+    .dc-line-label {
+        display: block;
+        font-size: 12px;
+        font-weight: 500;
+        color: #475569;
+        margin-bottom: 4px;
+        white-space: nowrap;
+    }
+    .dc-line-input,
+    .dc-line-select {
+        display: block;
+        width: 100%;
+        height: 44px;
+        border-radius: 8px;
+        border: 1px solid #cbd5e1;
+        font-size: 13px;
+        padding: 0 10px;
+        box-sizing: border-box;
+    }
+    .dc-line-unit-pill {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        height: 44px;
+        border-radius: 8px;
+        border: 1px solid #cbd5e1;
+        background: #f1f5f9;
+        padding: 0 8px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #334155;
+        user-select: none;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .dc-line-card .dms-searchable-container {
+        display: block !important;
+        width: 100% !important;
+        min-width: 0 !important;
+    }
+    .dc-line-card .dms-searchable-trigger {
+        width: 100% !important;
+        min-height: 44px !important;
+        height: 44px !important;
+        padding: 0 12px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+    }
+    .dc-line-card .dms-searchable-trigger-text {
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        word-break: normal !important;
+        overflow-wrap: normal !important;
+    }
+</style>
+@endpush
+
+    <div class="border border-slate-200 rounded-xl bg-white">
+        <div class="bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-800 border-b border-slate-200 rounded-t-xl flex items-center justify-between">
+            <span>Lines</span>
+            <span class="text-xs font-normal text-slate-500" x-text="rows.length + (rows.length === 1 ? ' item' : ' items')"></span>
+        </div>
+        <div class="p-3 sm:p-4 space-y-3">
+            <template x-for="(row, index) in rows" :key="row._key">
+                <div class="dc-line-card">
+                    {{-- Row 1: Brand, Category, Subcategory, Product / Item --}}
+                    <div class="dc-line-row-1">
+                        <div class="dc-line-field">
+                            <label class="dc-line-label">Brand <span class="text-red-500">*</span></label>
+                            <select x-model="row.brand_id"
+                                    @change="onBrandChange(index)"
+                                    class="dc-line-select bg-white"
+                                    required>
+                                <option value="">Brand *</option>
+                                <template x-for="brand in brands" :key="'b-' + row._key + '-' + brand.id">
+                                    <option :value="brand.id" x-text="brand.name"></option>
+                                </template>
+                            </select>
+                        </div>
+
+                        <div class="dc-line-field">
+                            <label class="dc-line-label">Category</label>
+                            <select x-model="row.category_id"
+                                    @change="onCategoryChange(index)"
+                                    :disabled="!row.brand_id"
+                                    :class="!row.brand_id ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-white'"
+                                    class="dc-line-select">
+                                <option value="">All categories</option>
+                                <template x-for="cat in categoriesForRow(row)" :key="'c-' + row._key + '-' + cat.id">
+                                    <option :value="cat.id" x-text="cat.name"></option>
+                                </template>
+                            </select>
+                        </div>
+
+                        <div class="dc-line-field">
+                            <label class="dc-line-label">Subcategory</label>
+                            <select x-model="row.sub_category_id"
+                                    @change="onSubCategoryChange(index)"
+                                    :disabled="!row.category_id"
+                                    :class="!row.category_id ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-white'"
+                                    class="dc-line-select">
+                                <option value="">All sub categories</option>
+                                <template x-for="sub in subCategoriesForRow(row)" :key="'s-' + row._key + '-' + sub.id">
+                                    <option :value="sub.id" x-text="sub.name"></option>
+                                </template>
+                            </select>
+                        </div>
+
+                        <div class="dc-line-field">
+                            <label class="dc-line-label">Product / Item <span class="text-red-500">*</span></label>
+                            <select :name="`items[${index}][product_id]`"
+                                    x-model="row.product_id"
+                                    @change="onProductChange(index, $event.target.value)"
+                                    :disabled="!row.brand_id"
+                                    :class="!row.brand_id ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-white'"
+                                    class="dc-line-select"
+                                    required>
+                                <option value="" x-text="row.brand_id ? 'Select product *' : 'Select brand first'"></option>
+                                <template x-for="product in productsForRow(row)" :key="'p-' + row._key + '-' + product.id">
+                                    <option :value="product.id" x-text="product.name"></option>
+                                </template>
+                            </select>
                         </div>
                     </div>
-                    <div>
-                        <input type="number" step="0.0001" :name="`items[${index}][quantity]`" x-model="row.quantity" class="block w-full rounded-lg border-gray-300 text-sm" placeholder="Qty" required>
-                    </div>
-                    <div>
-                        <input type="text" :name="`items[${index}][description]`" x-model="row.description" class="block w-full rounded-lg border-gray-300 text-sm" placeholder="Description">
+
+                    {{-- Row 2: Product Image Thumbnail (70x70), Unit, Quantity, Description, Remove --}}
+                    <div class="dc-line-row-2">
+                        <div class="dc-line-field">
+                            <label class="dc-line-label">Image</label>
+                            <x-ui.product-image-cell
+                                size="md"
+                                src-expr="(products.find(p => String(p.id) === String(row.product_id))?.image_url || '')"
+                                title-expr="(products.find(p => String(p.id) === String(row.product_id))?.name || 'Product image')"
+                            />
+                        </div>
+
+                        <div class="dc-line-field">
+                            <label class="dc-line-label">Unit</label>
+                            <input type="hidden" :name="`items[${index}][uom_id]`" :value="row.uom_id">
+                            <div class="dc-line-unit-pill"
+                                 :title="row.unit ? ('Unit: ' + row.unit) : 'Select a product'"
+                                 x-text="row.unit || '—'">
+                            </div>
+                        </div>
+
+                        <div class="dc-line-field">
+                            <label class="dc-line-label">Qty <span class="text-red-500">*</span></label>
+                            <input type="number" step="0.0001" min="0.0001" :name="`items[${index}][quantity]`" x-model="row.quantity" class="dc-line-input bg-white text-right" placeholder="Qty" required>
+                        </div>
+
+                        <div class="dc-line-field">
+                            <label class="dc-line-label">Description</label>
+                            <input type="text" :name="`items[${index}][description]`" x-model="row.description" class="dc-line-input bg-white" placeholder="Optional line description / remarks">
+                        </div>
+
+                        <div class="dc-line-field" x-show="rows.length > 1">
+                            <button type="button"
+                                    @click="removeRow(index)"
+                                    style="height: 44px;"
+                                    class="inline-flex items-center justify-center rounded-lg border border-rose-200 bg-white px-3 text-xs font-semibold text-rose-600 hover:bg-rose-50 hover:border-rose-300 transition whitespace-nowrap">
+                                Remove
+                            </button>
+                        </div>
                     </div>
                 </div>
             </template>
-            <button type="button" class="text-sm font-medium text-indigo-600" @click="addRow()">+ Add line</button>
+
+            <div class="pt-1">
+                <button type="button"
+                        @click="addRow()"
+                        class="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition">
+                    + Add Line
+                </button>
+            </div>
         </div>
     </div>
     <x-ui.button type="submit" variant="primary">Save Delivery Challan</x-ui.button>
@@ -304,7 +452,8 @@ function deliveryChallanForm() {
         partyTypeCreateName: '',
         partyTypeCreateError: '',
         partyTypeCreateSaving: false,
-        rows: [{ brand_id: '', category_id: '', sub_category_id: '', product_id: '', uom_id: '', unit: '', quantity: 1, description: '' }],
+        _nextKey: 2,
+        rows: [{ _key: 1, brand_id: '', category_id: '', sub_category_id: '', product_id: '', uom_id: '', unit: '', quantity: 1, description: '' }],
 
         toTitleCase(value) {
             return String(value || '')
@@ -428,11 +577,17 @@ function deliveryChallanForm() {
         },
 
         blankRow() {
-            return { brand_id: '', category_id: '', sub_category_id: '', product_id: '', uom_id: '', unit: '', quantity: 1, description: '' };
+            return { _key: this._nextKey++, brand_id: '', category_id: '', sub_category_id: '', product_id: '', uom_id: '', unit: '', quantity: 1, description: '' };
         },
 
         addRow() {
             this.rows.push(this.blankRow());
+        },
+
+        removeRow(index) {
+            if (this.rows.length > 1) {
+                this.rows.splice(index, 1);
+            }
         },
 
         categoriesForRow(row) {

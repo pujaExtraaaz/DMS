@@ -27,6 +27,8 @@
     $igstPercent = $igstPercent ?? 0;
     $showRemove = $showRemove ?? false;
     $isBrandSelected = !empty($selectedBrandId);
+    $selectedProductObj = $selectedProductId ? $products->firstWhere('id', $selectedProductId) : null;
+    $selectedProductImage = $selectedProductObj?->image_url ?? '';
 @endphp
 <tr class="po-line-row">
     <td class="px-2 py-1.5 align-top">
@@ -67,7 +69,26 @@
         </div>
     </td>
     <td class="px-2 py-1.5 align-top">
-        <div class="flex flex-col gap-0.5">
+        <div class="flex items-start gap-2">
+            <div class="po-product-thumb shrink-0 rounded-lg border border-slate-200 bg-slate-50 overflow-hidden flex items-center justify-center" style="width: 56px; height: 56px; min-width: 56px;">
+                @if($selectedProductImage !== '')
+                    <button type="button"
+                            onclick="window.dispatchEvent(new CustomEvent('open-image-lightbox', { detail: { src: this.dataset.src, title: this.dataset.title } }))"
+                            data-src="{{ $selectedProductImage }}"
+                            data-title="{{ $selectedProductName ?: 'Product Image' }}"
+                            class="h-full w-full flex items-center justify-center p-0.5 cursor-zoom-in">
+                        <img src="{{ $selectedProductImage }}"
+                             alt="{{ $selectedProductName }}"
+                             class="h-full w-full object-contain"
+                             onerror="this.closest('.po-product-thumb').innerHTML='<span class=\'text-slate-300 text-xs\'>No img</span>'">
+                    </button>
+                @else
+                    <svg class="h-5 w-5 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
+                    </svg>
+                @endif
+            </div>
+        <div class="flex flex-col gap-0.5 flex-1 min-w-0">
             <div class="relative po-product-picker-container w-56">
                 <select name="items[{{ $idx }}][product_id]" class="po-product hidden">
                     <option value="">Select product</option>
@@ -80,6 +101,7 @@
                                 data-cost="{{ $p->purchase_price ?? 0 }}"
                                 data-mrp="{{ $p->calculation_mrp ?? $p->mrp ?? 0 }}"
                                 data-uom="{{ $p->base_uom_id }}"
+                                data-image="{{ $p->image_url ?? '' }}"
                                 @selected((string) $selectedProductId === (string) $p->id)>{{ $p->name }}</option>
                     @endforeach
                 </select>
@@ -117,6 +139,7 @@
                 </div>
             </div>
             <button type="button" class="self-start text-[10px] leading-none font-semibold text-indigo-600 hover:text-indigo-800" onclick="quickCreatePoProduct(this)">+ Create Product</button>
+        </div>
         </div>
     </td>
     <td class="px-2 py-1.5 align-top">

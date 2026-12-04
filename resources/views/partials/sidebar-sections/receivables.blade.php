@@ -1,8 +1,7 @@
-@if($can('payments.view', 'payments.create', 'cheques.view', 'credit-notes.view', 'tally.view', 'tally.manage', 'accounting.view'))
+@if($can('payments.view', 'payments.create', 'cheques.view', 'tally.view', 'tally.manage', 'accounting.view'))
     @php
         $sNum = $num();
-        $sectionActive = $is('payments.*', 'cheques.*', 'credit-notes.*', 'outstanding.*', 'overdue-followups.*', 'reconciliation.*', 'cheque-books.*', 'organization.cheque-books.*')
-            || (request()->routeIs('books.tally.vouchers.*') && in_array(request('voucher_type'), ['receipt', 'payment', 'contra'], true));
+        $sectionActive = $is('payments.*', 'cheques.*', 'outstanding.*', 'overdue-followups.*', 'reconciliation.*', 'cheque-books.*', 'organization.cheque-books.*', 'receivables.vouchers.*');
     @endphp
     <div
         data-sidebar-section="receivables"
@@ -69,15 +68,13 @@
         {{-- Submenu (Expanded Only) --}}
         <div x-show="open && !$root.sidebarCollapsed" x-cloak class="space-y-0.5">
             <a href="{{ route('payments.index') }}" class="{{ $itemClass }} {{ $linkClass(['payments.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Payment Receipts</span></a>
-            <a href="{{ route('books.tally.vouchers.index', ['voucher_type' => 'receipt']) }}" class="{{ $itemClass }} {{ request()->routeIs('books.tally.vouchers.*') && request('voucher_type') === 'receipt' ? 'bg-indigo-600/90 text-white shadow-lg shadow-indigo-900/30' : 'text-slate-400 hover:bg-slate-800/80 hover:text-white' }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Receipt</span></a>
-            <a href="{{ route('books.tally.vouchers.index', ['voucher_type' => 'payment']) }}" class="{{ $itemClass }} {{ request()->routeIs('books.tally.vouchers.*') && request('voucher_type') === 'payment' ? 'bg-indigo-600/90 text-white shadow-lg shadow-indigo-900/30' : 'text-slate-400 hover:bg-slate-800/80 hover:text-white' }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Payment</span></a>
-            <a href="{{ route('books.tally.vouchers.index', ['voucher_type' => 'contra']) }}" class="{{ $itemClass }} {{ request()->routeIs('books.tally.vouchers.*') && request('voucher_type') === 'contra' ? 'bg-indigo-600/90 text-white shadow-lg shadow-indigo-900/30' : 'text-slate-400 hover:bg-slate-800/80 hover:text-white' }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Contra</span></a>
+            <a href="{{ route('receivables.vouchers.index', 'receipt') }}" class="{{ $itemClass }} {{ request()->routeIs('receivables.vouchers.*') && request()->route('type') === 'receipt' ? 'bg-indigo-600/90 text-white shadow-lg shadow-indigo-900/30' : 'text-slate-400 hover:bg-slate-800/80 hover:text-white' }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Receipt</span></a>
+            <a href="{{ route('receivables.vouchers.index', 'payment') }}" class="{{ $itemClass }} {{ request()->routeIs('receivables.vouchers.*') && request()->route('type') === 'payment' ? 'bg-indigo-600/90 text-white shadow-lg shadow-indigo-900/30' : 'text-slate-400 hover:bg-slate-800/80 hover:text-white' }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Payment</span></a>
+            <a href="{{ route('receivables.vouchers.index', 'contra') }}" class="{{ $itemClass }} {{ request()->routeIs('receivables.vouchers.*') && request()->route('type') === 'contra' ? 'bg-indigo-600/90 text-white shadow-lg shadow-indigo-900/30' : 'text-slate-400 hover:bg-slate-800/80 hover:text-white' }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Contra</span></a>
+            <a href="{{ route('receivables.vouchers.index', 'journal') }}" class="{{ $itemClass }} {{ request()->routeIs('receivables.vouchers.*') && request()->route('type') === 'journal' ? 'bg-indigo-600/90 text-white shadow-lg shadow-indigo-900/30' : 'text-slate-400 hover:bg-slate-800/80 hover:text-white' }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Journal</span></a>
             @if($can('cheques.view', 'cheques.create', 'payments.manage'))
                 <a href="{{ route('cheques.index') }}" class="{{ $itemClass }} {{ $linkClass(['cheques.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Cheque Register</span></a>
                 <a href="{{ route('cheque-books.index') }}" class="{{ $itemClass }} {{ $linkClass(['cheque-books.*', 'organization.cheque-books.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Cheque Books</span></a>
-            @endif
-            @if($can('credit-notes.view', 'credit-notes.create', 'payments.manage'))
-                <a href="{{ route('credit-notes.index') }}" class="{{ $itemClass }} {{ $linkClass(['credit-notes.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Credit Notes</span></a>
             @endif
             <a href="{{ route('outstanding.index') }}" class="{{ $itemClass }} {{ $linkClass(['outstanding.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Outstanding Balances</span></a>
             <a href="{{ route('overdue-followups.index') }}" class="{{ $itemClass }} {{ $linkClass(['overdue-followups.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Overdue Follow-ups</span></a>

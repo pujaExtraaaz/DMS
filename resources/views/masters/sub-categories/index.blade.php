@@ -16,48 +16,58 @@
             :reset-url="route('masters.sub-categories.index')"
         >
             <x-slot name="filters">
-                <select
-                    name="brand_id"
-                    id="sub_category_brand_filter"
-                    data-dynamic-filter
-                    onchange="
-                        const catSelect = document.getElementById('sub_category_category_filter') || document.querySelector('select[name=\'category_id\']');
-                        if (catSelect) {
-                            const selectedOpt = catSelect.options[catSelect.selectedIndex];
-                            if (this.value && selectedOpt && selectedOpt.dataset.brandId && String(selectedOpt.dataset.brandId) !== String(this.value)) {
-                                catSelect.value = '';
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Brand</label>
+                    <select
+                        name="brand_id"
+                        id="sub_category_brand_filter"
+                        data-dynamic-filter
+                        onchange="
+                            const catSelect = document.getElementById('sub_category_category_filter') || document.querySelector('select[name=\'category_id\']');
+                            if (catSelect) {
+                                const selectedOpt = catSelect.options[catSelect.selectedIndex];
+                                if (this.value && selectedOpt && selectedOpt.dataset.brandId && String(selectedOpt.dataset.brandId) !== String(this.value)) {
+                                    catSelect.value = '';
+                                }
                             }
-                        }
-                    "
-                    class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
-                >
-                    <option value="">All Brands</option>
-                    @foreach($brands ?? [] as $b)
-                        <option value="{{ $b->id }}" @selected(($brandId ?? request('brand_id')) == $b->id)>{{ $b->name }}</option>
-                    @endforeach
-                </select>
+                        "
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                        <option value="">All Brands</option>
+                        @foreach($brands ?? [] as $b)
+                            <option value="{{ $b->id }}" @selected(($brandId ?? request('brand_id')) == $b->id)>{{ $b->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
 
-                <select
-                    name="category_id"
-                    id="sub_category_category_filter"
-                    data-dynamic-filter
-                    class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
-                >
-                    <option value="">Category: All</option>
-                    @foreach($categories ?? [] as $cat)
-                        <option value="{{ $cat->id }}" data-brand-id="{{ $cat->brand_id }}" @selected(($categoryId ?? request('category_id')) == $cat->id)>{{ $cat->name }}</option>
-                    @endforeach
-                </select>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Category</label>
+                    <select
+                        name="category_id"
+                        id="sub_category_category_filter"
+                        data-dynamic-filter
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                        <option value="">All Categories</option>
+                        @foreach($categories ?? [] as $cat)
+                            <option value="{{ $cat->id }}" data-brand-id="{{ $cat->brand_id }}" @selected(($categoryId ?? request('category_id')) == $cat->id)>{{ $cat->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
 
-                <select
-                    name="status"
-                    data-dynamic-filter
-                    class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
-                >
-                    <option value="">Status: All</option>
-                    <option value="active" @selected(request('status') === 'active')>Active</option>
-                    <option value="inactive" @selected(request('status') === 'inactive')>Inactive</option>
-                </select>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Status</label>
+                    <select
+                        name="status"
+                        data-dynamic-filter
+                        data-no-search
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                        <option value="">All Statuses</option>
+                        <option value="active" @selected(request('status') === 'active')>Active</option>
+                        <option value="inactive" @selected(request('status') === 'inactive')>Inactive</option>
+                    </select>
+                </div>
             </x-slot>
         </x-ui.table-toolbar>
 

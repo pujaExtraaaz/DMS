@@ -24,7 +24,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 
     <x-vite-assets />
-    <link rel="stylesheet" href="{{ asset('css/pwa-mobile.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/pwa-mobile.css') }}?v=20261204c">
     <link rel="stylesheet" href="{{ asset('css/phone-directory.css') }}?v=20261116c">
     <style>
         input.uppercase, textarea.uppercase { text-transform: uppercase; }
@@ -272,10 +272,12 @@
             }
         })();
     </script>
+    <script src="{{ asset('js/dms-dialogs.js') }}?v=20261204b" defer></script>
     <script src="{{ asset('js/dynamic-tables.js') }}?v=20261105" defer></script>
     <script src="{{ asset('js/title-case.js') }}" defer></script>
-    <script src="{{ asset('js/searchable-select.js') }}?v=20261203b" defer></script>
+    <script src="{{ asset('js/searchable-select.js') }}?v=20261204c" defer></script>
     @stack('scripts')
     @include('partials.sync-conflict')
+    <x-ui.image-lightbox />
 </body>
 </html>

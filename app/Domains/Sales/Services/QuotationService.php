@@ -512,7 +512,12 @@ class QuotationService
         $productIds = collect($items)->pluck('product_id')->map(fn ($id) => (int) $id)->unique();
         $uomIds = collect($items)->pluck('uom_id')->map(fn ($id) => (int) $id)->unique();
 
-        $products = Product::query()->whereIn('id', $productIds)->where('is_active', true)->get()->keyBy('id');
+        $products = Product::query()
+            ->with(['productUoms', 'baseUom', 'alternateUom'])
+            ->whereIn('id', $productIds)
+            ->where('is_active', true)
+            ->get()
+            ->keyBy('id');
         $uoms = Uom::query()->whereIn('id', $uomIds)->where('is_active', true)->get()->keyBy('id');
 
         foreach ($items as $index => $item) {
@@ -524,6 +529,15 @@ class QuotationService
             if (! isset($uoms[(int) $item['uom_id']])) {
                 throw ValidationException::withMessages([
                     "items.{$index}.uom_id" => 'Invalid UOM.',
+                ]);
+            }
+
+            $product = $products[(int) $item['product_id']];
+            $uom = $uoms[(int) $item['uom_id']];
+            $allowedIds = $product->getAllowedUoms()->pluck('id')->map(fn ($id) => (int) $id)->all();
+            if ($allowedIds !== [] && ! in_array((int) $item['uom_id'], $allowedIds, true)) {
+                throw ValidationException::withMessages([
+                    "items.{$index}.uom_id" => "The selected UOM ({$uom->name}) is not configured for {$product->name}.",
                 ]);
             }
         }

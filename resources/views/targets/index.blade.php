@@ -285,27 +285,35 @@
             :reset-url="route('targets.index')"
         >
             <x-slot name="filters">
-                <select
-                    name="period_type"
-                    data-dynamic-filter
-                    class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
-                >
-                    <option value="">Type: All</option>
-                    @foreach(['monthly', 'quarterly', 'annual'] as $pt)
-                        <option value="{{ $pt }}" @selected(request('period_type') === $pt)>{{ ucfirst($pt) }}</option>
-                    @endforeach
-                </select>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Period Type</label>
+                    <select
+                        name="period_type"
+                        data-dynamic-filter
+                        data-no-search
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                        <option value="">All Types</option>
+                        @foreach(['monthly', 'quarterly', 'annual'] as $pt)
+                            <option value="{{ $pt }}" @selected(request('period_type') === $pt)>{{ ucfirst($pt) }}</option>
+                        @endforeach
+                    </select>
+                </div>
 
-                <select
-                    name="status"
-                    data-dynamic-filter
-                    class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
-                >
-                    <option value="">Status: All</option>
-                    @foreach(['open', 'closed'] as $st)
-                        <option value="{{ $st }}" @selected(request('status') === $st)>{{ ucfirst($st) }}</option>
-                    @endforeach
-                </select>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Status</label>
+                    <select
+                        name="status"
+                        data-dynamic-filter
+                        data-no-search
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                        <option value="">All Statuses</option>
+                        @foreach(['open', 'closed'] as $st)
+                            <option value="{{ $st }}" @selected(request('status') === $st)>{{ ucfirst($st) }}</option>
+                        @endforeach
+                    </select>
+                </div>
             </x-slot>
         </x-ui.table-toolbar>
 

@@ -930,31 +930,34 @@
                                             </a>
                                         </div>
 
-                                        <div class="relative">
-                                            <input
-                                                type="text"
-                                                autocomplete="off"
-                                                class="product-search block w-full rounded-lg border-gray-300 pr-10 text-sm focus:border-indigo-500 focus:ring-indigo-500"
-                                                x-model="row.productLabel"
-                                                @focus="openProductDropdown(row, $event.target)"
-                                                @click="openProductDropdown(row, $event.target)"
-                                                @input="
-                                                    searchProducts(row, $event.target.value);
-                                                    positionProductDropdown(row, $event.target)
-                                                "
-                                                placeholder="Select or Search Product..."
-                                            >
+                                        <div class="flex items-center gap-2.5">
+                                            <x-ui.product-image-cell src-expr="row.imageUrl" title-expr="row.productLabel || 'Product image'" />
+                                            <div class="relative flex-1 min-w-0">
+                                                <input
+                                                    type="text"
+                                                    autocomplete="off"
+                                                    class="product-search block w-full rounded-lg border-gray-300 pr-10 text-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                                    x-model="row.productLabel"
+                                                    @focus="openProductDropdown(row, $event.target)"
+                                                    @click="openProductDropdown(row, $event.target)"
+                                                    @input="
+                                                        searchProducts(row, $event.target.value);
+                                                        positionProductDropdown(row, $event.target)
+                                                    "
+                                                    placeholder="Select or Search Product..."
+                                                >
 
-                                            <button
-                                                type="button"
-                                                @mousedown.prevent="toggleProductDropdown(row, $event)"
-                                                class="product-dropdown-arrow absolute inset-y-0 right-0 flex w-10 items-center justify-center text-gray-400 hover:text-gray-600"
-                                                tabindex="-1"
-                                            >
-                                                <svg class="h-4 w-4 transition-transform" :class="row.productResultsOpen ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                                                </svg>
-                                            </button>
+                                                <button
+                                                    type="button"
+                                                    @mousedown.prevent="toggleProductDropdown(row, $event)"
+                                                    class="product-dropdown-arrow absolute inset-y-0 right-0 flex w-10 items-center justify-center text-gray-400 hover:text-gray-600"
+                                                    tabindex="-1"
+                                                >
+                                                    <svg class="h-4 w-4 transition-transform" :class="row.productResultsOpen ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                                                    </svg>
+                                                </button>
+                                            </div>
                                         </div>
 
                                         <input type="hidden" :name="`items[${index}][product_id]`" x-model="row.productId">
@@ -1115,18 +1118,30 @@
                     </a>
                 </div>
 
-                <div class="text-right">
-                    <p class="text-xs uppercase font-medium text-slate-500 tracking-wider">
+                <div class="text-right min-w-[220px]">
+                    <p class="text-xs uppercase font-medium text-slate-500 tracking-wider mb-1">
                         Order Total Preview
                     </p>
+                    <div x-show="subtotal > 0" x-cloak class="text-xs text-slate-600 space-y-0.5 mb-1.5">
+                        <div class="flex justify-end gap-3">
+                            <span>Subtotal (ex-GST)</span>
+                            <span class="font-medium tabular-nums w-28 text-right">₹<span x-text="formatMoney(subtotal)"></span></span>
+                        </div>
+                        <div x-show="discountAmount > 0" class="flex justify-end gap-3 text-emerald-600">
+                            <span>Discount</span>
+                            <span class="font-medium tabular-nums w-28 text-right">-₹<span x-text="formatMoney(discountAmount)"></span></span>
+                        </div>
+                        <div x-show="taxAmount > 0" class="flex justify-end gap-3">
+                            <span x-text="gstLabel"></span>
+                            <span class="font-medium tabular-nums w-28 text-right">+₹<span x-text="formatMoney(taxAmount)"></span></span>
+                        </div>
+                    </div>
                     <p class="text-2xl font-bold text-slate-900">
                         ₹<span x-text="formatMoney(grandTotal)">0.00</span>
                     </p>
-                    <div x-show="discountAmount > 0 || taxAmount > 0" x-cloak class="text-xs text-slate-500 space-y-0.5 mt-1">
-                        <div>Subtotal: ₹<span x-text="formatMoney(subtotal)"></span></div>
-                        <div x-show="discountAmount > 0" class="text-emerald-600">Discount: -₹<span x-text="formatMoney(discountAmount)"></span></div>
-                        <div x-show="taxAmount > 0" class="text-slate-600">Tax: +₹<span x-text="formatMoney(taxAmount)"></span></div>
-                    </div>
+                    <p x-show="subtotal > 0 && taxAmount > 0" x-cloak class="text-[11px] text-slate-400 mt-0.5">
+                        Grand Total (incl. GST)
+                    </p>
                 </div>
             </div>
         </x-ui.card>
@@ -1526,6 +1541,7 @@ function orderEditor() {
                     for (const item of initialItems) {
                         const row = this.emptyRow();
                         row.productId = item.product_id || '';
+                        row.imageUrl = item.image_url || item.imageUrl || '';
                         row.productLabel = item.product_name
                             ? `${item.product_name}${item.product_sku ? ' (' + item.product_sku + ')' : ''}`
                             : '';
@@ -1632,6 +1648,7 @@ function orderEditor() {
             return {
                 key: this.nextKey++,
                 productId: '',
+                imageUrl: '',
                 productLabel: '',
                 selectedProductLabel: '',
                 productResults: [],
@@ -1884,6 +1901,7 @@ function orderEditor() {
 
         async selectProduct(row, product) {
             row.productId = String(product.id);
+            row.imageUrl = product.image_url || '';
             row.taxRate = Number(product.tax_rate || 0);
             row.productLabel = product.label || `${product.name}${product.sku ? ' (' + product.sku + ')' : ''}`;
             row.selectedProductLabel = row.productLabel;
@@ -2044,6 +2062,22 @@ function orderEditor() {
                 }
             });
             return Math.round(tax * 100) / 100;
+        },
+
+        get gstLabel() {
+            const rates = [...new Set(
+                this.rows
+                    .filter(r => Number(r.lineTotal || 0) > 0 && Number(r.taxRate || 0) > 0)
+                    .map(r => Number(r.taxRate || 0))
+            )].sort((a, b) => a - b);
+
+            if (rates.length === 0) {
+                return 'GST';
+            }
+            if (rates.length === 1) {
+                return `GST @ ${rates[0]}%`;
+            }
+            return `GST @ ${rates.map(r => r + '%').join(' + ')}`;
         },
 
         get grandTotal() {

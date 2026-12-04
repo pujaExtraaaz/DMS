@@ -70,6 +70,7 @@ Route::prefix('region-policies')->name('region-policies.')->middleware('role_or_
     Route::get('/', [RegionBrandPolicyController::class, 'index'])->name('index');
     Route::get('/create', [RegionBrandPolicyController::class, 'create'])->name('create');
     Route::post('/', [RegionBrandPolicyController::class, 'store'])->name('store');
+    Route::post('/areas/quick-store', [RegionBrandPolicyController::class, 'quickStoreArea'])->name('areas.quick-store');
     Route::get('/{region_policy}/edit', [RegionBrandPolicyController::class, 'edit'])->name('edit');
     Route::put('/{region_policy}', [RegionBrandPolicyController::class, 'update'])->name('update');
     Route::delete('/{region_policy}', [RegionBrandPolicyController::class, 'destroy'])->name('destroy');

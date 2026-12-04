@@ -200,7 +200,11 @@ class PhoneDirectoryCompanyAndClassificationTest extends TestCase
         $responseB->assertSee('Contact Beta');
         $responseB->assertDontSee('Contact Alpha');
 
-        // All Classifications (empty filter)
+        // All Classifications (explicitly clear remembered listing filters)
+        $this->actingAs($this->admin)
+            ->get(route('phone-directory.index', ['reset_filters' => 1]))
+            ->assertRedirect(route('phone-directory.index'));
+
         $responseAll = $this->actingAs($this->admin)->get(route('phone-directory.index'));
         $responseAll->assertOk();
         $responseAll->assertSee('Contact Alpha');

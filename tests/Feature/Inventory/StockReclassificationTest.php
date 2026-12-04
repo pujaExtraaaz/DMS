@@ -132,10 +132,37 @@ class StockReclassificationTest extends TestCase
     public function test_transfers_create_page_loads_with_both_transfer_types(): void
     {
         $response = $this->actingAs($this->user)->get(route('inventory.transfers.create'));
+        $response->assertOk();
+        $content = $response->getContent();
+
+        $this->assertStringContainsString('New Stock Transfer', $content);
+        $this->assertStringContainsString('Location Transfer', $content);
+        $this->assertStringContainsString('Item / Stock Name Transfer', $content);
+        $this->assertTrue(
+            str_contains($content, 'search-products'),
+            'Create page should reference the product search endpoint.'
+        );
+        // Create page must not embed the full product catalog payload.
+        $this->assertLessThan(
+            250_000,
+            strlen($content),
+            'Create page HTML is unexpectedly large; product catalog may still be embedded.'
+        );
+    }
+
+    public function test_transfers_product_search_returns_limited_results(): void
+    {
+        $response = $this->actingAs($this->user)->getJson(route('inventory.transfers.search-products', [
+            'q' => 'APPLE',
+        ]));
+
         $response->assertStatus(200);
-        $response->assertSee('New Stock Transfer');
-        $response->assertSee('Location Transfer');
-        $response->assertSee('Item / Stock Name Transfer');
+        $response->assertJsonStructure([
+            'data' => [
+                ['id', 'name', 'sku', 'base_uom_id', 'label'],
+            ],
+        ]);
+        $this->assertLessThanOrEqual(40, count($response->json('data')));
     }
 
     public function test_stock_availability_endpoint_returns_accurate_quantity(): void

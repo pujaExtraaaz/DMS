@@ -84,7 +84,7 @@
             @endcan
 
             @can('convert', $order)
-                @if(in_array($order->status, ['approved', 'pending']))
+                @if(in_array($order->status, ['approved', 'pending'], true))
                     <form
                         method="POST"
                         action="{{ route('orders.convert', $order) }}"
@@ -175,12 +175,17 @@
                 @foreach($order->items as $item)
                     <tr>
                         <td class="px-6 py-4 text-sm">
-                            <div class="font-medium">
-                                {{ $item->product->name }}
-                            </div>
+                            <div class="flex items-center gap-2.5">
+                                <x-ui.product-thumbnail :src="$item->product?->image_url" :alt="$item->product?->name" size="sm" />
+                                <div>
+                                    <div class="font-medium">
+                                        {{ $item->product->name }}
+                                    </div>
 
-                            <div class="text-xs text-gray-500">
-                                {{ $item->product->sku }}
+                                    <div class="text-xs text-gray-500">
+                                        {{ $item->product->sku }}
+                                    </div>
+                                </div>
                             </div>
                         </td>
 

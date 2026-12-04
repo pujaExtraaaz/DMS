@@ -410,7 +410,26 @@ class WarehouseController extends Controller
                 'integer',
                 Rule::exists('branches', 'id')->where(fn ($q) => $q->where('company_id', $companyId)),
             ],
-            'name' => 'required|string|max:255',
+            'name' => [
+                'required',
+                'string',
+                'max:255',
+                function (string $attribute, mixed $value, \Closure $fail) use ($companyId, $warehouse) {
+                    if ($companyId === null || $value === null || trim((string) $value) === '') {
+                        return;
+                    }
+
+                    $exists = Warehouse::query()
+                        ->where('company_id', $companyId)
+                        ->when($warehouse, fn ($q) => $q->whereKeyNot($warehouse->id))
+                        ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim((string) $value))])
+                        ->exists();
+
+                    if ($exists) {
+                        $fail('A warehouse with this name already exists for the selected company.');
+                    }
+                },
+            ],
             'code' => 'nullable|string|max:30',
             'warehouse_type' => 'nullable|string|max:100',
             'contact_person' => 'nullable|string|max:255',

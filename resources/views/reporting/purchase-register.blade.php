@@ -28,17 +28,18 @@
     :categories="$categories"
     :products="$products"
 >
-    <x-ui.report-filter-chip
-        name="doc_type"
-        label="Type"
-        placeholder="All"
-        search-placeholder="Filter type..."
-        :options="[
-            ['id' => 'purchase_invoice', 'name' => 'Purchase Invoice'],
-            ['id' => 'purchase_order', 'name' => 'Purchase Order'],
-        ]"
-        :value="(($docType ?? request('doc_type', 'all')) === 'all' ? '' : ($docType ?? request('doc_type')))"
-    />
+    <div class="min-w-0">
+        <label class="mb-1 block text-[11px] font-semibold text-slate-600">Type</label>
+        <select
+            name="doc_type"
+            data-no-search
+            class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+        >
+            <option value="">All Types</option>
+            <option value="purchase_invoice" @selected(($docType ?? request('doc_type', 'all')) === 'purchase_invoice')>Purchase Invoice</option>
+            <option value="purchase_order" @selected(($docType ?? request('doc_type', 'all')) === 'purchase_order')>Purchase Order</option>
+        </select>
+    </div>
 </x-ui.report-filters>
 
 <x-ui.card>

@@ -115,67 +115,78 @@
         >
             <x-slot name="filters">
                 <div
-                    class="flex flex-wrap items-center gap-2"
+                    class="contents"
                     data-hierarchical-filter-group
                     data-all-categories='@json($allCategoriesData ?? [])'
                     data-all-subcategories='@json($allSubCategoriesData ?? [])'
                 >
-                    <select
-                        name="brand_id"
-                        id="filter-brand-id"
-                        data-dynamic-filter
-                        aria-label="Filter by Brand"
-                        class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
-                    >
-                        <option value="">Brand: All</option>
-                        @foreach($brands ?? [] as $b)
-                            <option value="{{ $b->id }}" @selected((string) ($brandId ?? request('brand_id')) === (string) $b->id)>{{ $b->name }}</option>
-                        @endforeach
-                    </select>
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">Brand</label>
+                        <select
+                            name="brand_id"
+                            id="filter-brand-id"
+                            data-dynamic-filter
+                            class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                        >
+                            <option value="">All Brands</option>
+                            @foreach($brands ?? [] as $b)
+                                <option value="{{ $b->id }}" @selected((string) ($brandId ?? request('brand_id')) === (string) $b->id)>{{ $b->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
 
-                    <select
-                        name="category_id"
-                        id="filter-category-id"
-                        data-dynamic-filter
-                        aria-label="Filter by Category"
-                        class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
-                    >
-                        <option value="">Category: All</option>
-                        @foreach($categories ?? [] as $cat)
-                            <option value="{{ $cat->id }}" @selected((string) ($categoryId ?? request('category_id')) === (string) $cat->id)>{{ $cat->name }}</option>
-                        @endforeach
-                    </select>
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">Category</label>
+                        <select
+                            name="category_id"
+                            id="filter-category-id"
+                            data-dynamic-filter
+                            class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                        >
+                            <option value="">All Categories</option>
+                            @foreach($categories ?? [] as $cat)
+                                <option value="{{ $cat->id }}" @selected((string) ($categoryId ?? request('category_id')) === (string) $cat->id)>{{ $cat->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
 
-                    <select
-                        name="sub_category_id"
-                        id="filter-sub-category-id"
-                        data-dynamic-filter
-                        aria-label="Filter by Subcategory"
-                        class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
-                    >
-                        <option value="">Subcategory: All</option>
-                        @foreach($subCategories ?? [] as $sc)
-                            <option value="{{ $sc->id }}" @selected((string) ($subCategoryId ?? request('sub_category_id', request('subcategory_id'))) === (string) $sc->id)>{{ $sc->name }}</option>
-                        @endforeach
-                    </select>
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">Subcategory</label>
+                        <select
+                            name="sub_category_id"
+                            id="filter-sub-category-id"
+                            data-dynamic-filter
+                            class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                        >
+                            <option value="">All Subcategories</option>
+                            @foreach($subCategories ?? [] as $sc)
+                                <option value="{{ $sc->id }}" @selected((string) ($subCategoryId ?? request('sub_category_id', request('subcategory_id'))) === (string) $sc->id)>{{ $sc->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
 
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Product Type</label>
                     <select
                         name="product_type"
                         data-dynamic-filter
-                        aria-label="Filter by Product Type"
-                        class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                     >
-                        <option value="">Product Type: All</option>
+                        <option value="">All Product Types</option>
                         @foreach($productTypes ?? [] as $pt)
                             <option value="{{ $pt->name }}" @selected(request('product_type') == $pt->name || request('product_type') == $pt->id)>{{ $pt->name }}</option>
                         @endforeach
                     </select>
+                </div>
 
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Status</label>
                     <select
                         name="status"
                         data-dynamic-filter
-                        aria-label="Filter by Visibility / Status"
-                        class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
+                        data-no-search
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                     >
                         <option value="" @selected(request('status') === '' || request('status') === 'all_visible')>All Visible Products</option>
                         <option value="active" @selected(request('status') === 'active')>Active</option>

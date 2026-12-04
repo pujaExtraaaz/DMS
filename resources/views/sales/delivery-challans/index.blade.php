@@ -9,29 +9,52 @@
 <div id="listing-container" data-dynamic-container>
     <x-ui.card>
         <x-ui.table-toolbar
-            placeholder="Search Challans By Number, Vehicle, LR..."
-            :searchValue="request('search')"
-            :resetUrl="route('delivery-challans.index')"
+            search-placeholder="Search Challans By Number, Vehicle, LR..."
+            :search="request('search')"
+            :reset-url="route('delivery-challans.index')"
         >
             <x-slot name="filters">
-                <select name="status" class="rounded-lg border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500" data-dynamic-filter>
-                    <option value="">All statuses</option>
-                    @foreach(['draft', 'dispatched', 'delivered', 'partially_returned', 'returned', 'cancelled'] as $status)
-                        <option value="{{ $status }}" @selected(request('status')===$status)>{{ str_replace('_', ' ', ucfirst($status)) }}</option>
-                    @endforeach
-                </select>
-                <select name="challan_type" class="rounded-lg border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500" data-dynamic-filter>
-                    <option value="">All types</option>
-                    @foreach(($challanTypes ?? \App\Domains\Sales\Models\ChallanType::optionsForSelect()) as $type)
-                        <option value="{{ $type['code'] }}" @selected(request('challan_type')===$type['code'])>{{ $type['name'] }}</option>
-                    @endforeach
-                </select>
-                <select name="customer_id" class="rounded-lg border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500" data-dynamic-filter>
-                    <option value="">All Customers</option>
-                    @foreach($customers as $c)
-                        <option value="{{ $c->id }}" @selected(request('customer_id')==$c->id)>{{ $c->name }}</option>
-                    @endforeach
-                </select>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Status</label>
+                    <select
+                        name="status"
+                        data-dynamic-filter
+                        data-no-search
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                        <option value="">All Statuses</option>
+                        @foreach(['draft', 'dispatched', 'delivered', 'partially_returned', 'returned', 'cancelled'] as $status)
+                            <option value="{{ $status }}" @selected(request('status')===$status)>{{ str_replace('_', ' ', ucfirst($status)) }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Type</label>
+                    <select
+                        name="challan_type"
+                        data-dynamic-filter
+                        data-no-search
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                        <option value="">All Types</option>
+                        @foreach(($challanTypes ?? \App\Domains\Sales\Models\ChallanType::optionsForSelect()) as $type)
+                            <option value="{{ $type['code'] }}" @selected(request('challan_type')===$type['code'])>{{ $type['name'] }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Customer</label>
+                    <select
+                        name="customer_id"
+                        data-dynamic-filter
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                        <option value="">All Customers</option>
+                        @foreach($customers as $c)
+                            <option value="{{ $c->id }}" @selected(request('customer_id')==$c->id)>{{ $c->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
             </x-slot>
         </x-ui.table-toolbar>
         <div class="overflow-x-auto">

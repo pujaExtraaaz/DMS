@@ -179,9 +179,9 @@ class ProductController extends Controller
             'name', 'sku', 'serial_no', 'model', 'series', 'hsn_code', 'description',
         ], [
             'serials' => ['serial_number'],
-            'brand' => ['name', 'code'],
-            'category' => ['name', 'code'],
-            'subCategory' => ['name', 'code'],
+            'brand' => ['name'],
+            'category' => ['name'],
+            'subCategory' => ['name'],
             'productType' => ['name', 'code'],
         ], 'contains');
 

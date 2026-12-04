@@ -6,29 +6,15 @@ use App\Http\Controllers\PhoneDirectory\PhoneDirectoryExportController;
 use App\Http\Controllers\PhoneDirectory\PhoneDirectoryImportController;
 use Illuminate\Support\Facades\Route;
 
+/*
+| Static paths (create/import/export/departments) must be registered before
+| /contacts/{contact}, or "create" is captured as a contact id and 404s.
+*/
 Route::prefix('phone-directory')->name('phone-directory.')->group(function () {
-    Route::middleware('role_or_permission:super-admin|phone_directory.view|phone_directory.manage')->group(function () {
-        Route::get('/', [PhoneDirectoryController::class, 'index'])->name('index');
-        Route::get('/contacts/{contact}', [PhoneDirectoryController::class, 'show'])->name('contacts.show');
-    });
-
     Route::middleware('role_or_permission:super-admin|phone_directory.create|phone_directory.manage')->group(function () {
         Route::get('/contacts/create', [PhoneDirectoryController::class, 'create'])->name('contacts.create');
         Route::get('/create', [PhoneDirectoryController::class, 'create'])->name('create');
         Route::post('/contacts', [PhoneDirectoryController::class, 'store'])->name('contacts.store');
-    });
-
-    Route::middleware('role_or_permission:super-admin|phone_directory.edit|phone_directory.manage')->group(function () {
-        Route::get('/contacts/{contact}/edit', [PhoneDirectoryController::class, 'edit'])->name('contacts.edit');
-        Route::put('/contacts/{contact}', [PhoneDirectoryController::class, 'update'])->name('contacts.update');
-        Route::post('/contacts/{contact}/archive', [PhoneDirectoryController::class, 'archive'])->name('contacts.archive');
-        Route::post('/contacts/{contact}/toggle-important', [PhoneDirectoryController::class, 'toggleImportant'])->name('contacts.toggle-important');
-        Route::post('/contacts/{contact}/toggle-status', [PhoneDirectoryController::class, 'toggleStatus'])->name('contacts.toggle-status');
-        Route::post('/contacts/bulk-action', [PhoneDirectoryController::class, 'bulkAction'])->name('contacts.bulk-action');
-    });
-
-    Route::middleware('role_or_permission:super-admin|phone_directory.delete|phone_directory.manage')->group(function () {
-        Route::delete('/contacts/{contact}', [PhoneDirectoryController::class, 'destroy'])->name('contacts.destroy');
     });
 
     Route::middleware('role_or_permission:super-admin|phone_directory.export|phone_directory.manage')->group(function () {
@@ -54,4 +40,46 @@ Route::prefix('phone-directory')->name('phone-directory.')->group(function () {
         Route::put('/categories/{category}', [PhoneDirectoryDepartmentController::class, 'updateCategory'])->name('categories.update');
         Route::delete('/categories/{category}', [PhoneDirectoryDepartmentController::class, 'destroyCategory'])->name('categories.destroy');
     });
+
+    Route::middleware('role_or_permission:super-admin|phone_directory.view|phone_directory.manage')->group(function () {
+        Route::get('/', [PhoneDirectoryController::class, 'index'])->name('index');
+        Route::get('/contacts/{contact}', [PhoneDirectoryController::class, 'show'])
+            ->whereNumber('contact')
+            ->name('contacts.show');
+    });
+
+    Route::middleware('role_or_permission:super-admin|phone_directory.edit|phone_directory.manage')->group(function () {
+        Route::get('/contacts/{contact}/edit', [PhoneDirectoryController::class, 'edit'])
+            ->whereNumber('contact')
+            ->name('contacts.edit');
+        Route::put('/contacts/{contact}', [PhoneDirectoryController::class, 'update'])
+            ->whereNumber('contact')
+            ->name('contacts.update');
+        Route::post('/contacts/{contact}/archive', [PhoneDirectoryController::class, 'archive'])
+            ->whereNumber('contact')
+            ->name('contacts.archive');
+        Route::post('/contacts/{contact}/toggle-important', [PhoneDirectoryController::class, 'toggleImportant'])
+            ->whereNumber('contact')
+            ->name('contacts.toggle-important');
+        Route::post('/contacts/{contact}/toggle-status', [PhoneDirectoryController::class, 'toggleStatus'])
+            ->whereNumber('contact')
+            ->name('contacts.toggle-status');
+        Route::post('/contacts/bulk-action', [PhoneDirectoryController::class, 'bulkAction'])->name('contacts.bulk-action');
+    });
+
+    Route::middleware('role_or_permission:super-admin|phone_directory.delete|phone_directory.manage')->group(function () {
+        Route::delete('/contacts/{contact}', [PhoneDirectoryController::class, 'destroy'])
+            ->whereNumber('contact')
+            ->name('contacts.destroy');
+    });
+});
+
+// Legacy underscore URLs → canonical hyphen routes (bookmarks / mistyped links).
+Route::prefix('phone_directory')->group(function () {
+    Route::any('/{path?}', function (?string $path = null) {
+        $target = '/phone-directory'.($path ? '/'.$path : '');
+        $query = request()->getQueryString();
+
+        return redirect()->to($target.($query ? '?'.$query : ''), 301);
+    })->where('path', '.*');
 });

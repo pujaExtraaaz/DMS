@@ -273,7 +273,7 @@
                 }
             },
             async resetOrder() {
-                if (!confirm('Reset sidebar menu sections to default order?')) return;
+                if (!(await window.dmsConfirm('Reset sidebar menu sections to default order?', { variant: 'danger', confirmLabel: 'Reset' }))) return;
                 this.saving = true;
                 this.statusMsg = '';
                 try {

@@ -12,63 +12,105 @@
     </x-ui.page-header>
 
     <x-ui.card class="!p-3">
+        @php
+            $registerFiltersActive = request()->anyFilled(['search', 'product_id', 'warehouse_id', 'stock_status', 'expected_delivery_date']);
+            $registerFilterControlClass = 'box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500';
+        @endphp
         <form method="GET" action="{{ route('inventory.stock-register.index') }}"
-              class="flex flex-nowrap items-center gap-2 overflow-x-auto"
-              x-data="searchableProductSelect(@js($products), '{{ $filters['product_id'] ?? '' }}')">
+              class="rounded-xl border border-slate-200/70 bg-slate-50/50 p-3.5"
+              x-data="{ filtersExpanded: {{ $registerFiltersActive ? 'true' : 'false' }} }">
 
-            <div class="relative min-w-[220px] flex-1">
-                <input type="hidden" name="product_id" :value="selectedId" data-dynamic-filter>
-                <div class="relative">
-                    <input type="text"
-                           x-model="searchQuery"
-                           data-dynamic-search
-                           name="search"
-                           @focus="openDropdown()"
-                           @input="openDropdown()"
-                           @click.outside="closeDropdown()"
-                           placeholder="Product / Part No / SKU..."
-                           class="block w-full rounded-lg border-gray-300 py-1.5 text-sm focus:border-indigo-500 focus:ring-indigo-500 pr-8">
-                    <button type="button" x-show="selectedId" @click="clearSelection()"
-                            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 font-bold">&times;</button>
+            <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
+                <div class="relative min-w-0 flex-1"
+                     x-data="searchableProductSelect(@js($products), '{{ $filters['product_id'] ?? '' }}')"
+                     @click.outside="closeDropdown()">
+                    <input type="hidden" name="product_id" :value="selectedId" data-dynamic-filter>
+                    <div class="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pl-3 text-slate-400">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                    </div>
+                    <div class="relative">
+                        <input type="text"
+                               x-model="searchQuery"
+                               data-dynamic-search
+                               name="search"
+                               @focus="openDropdown()"
+                               @input="openDropdown()"
+                               placeholder="Product / Part No / SKU..."
+                               class="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-10 text-xs text-slate-800 placeholder-slate-400 shadow-xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20">
+                        <button type="button" x-show="selectedId" @click="clearSelection()"
+                                class="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 font-bold">&times;</button>
+                    </div>
+                    <div x-show="isOpen && filteredProducts.length > 0"
+                         x-transition
+                         class="absolute z-50 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white rounded-lg shadow-xl border border-slate-200 divide-y divide-slate-100"
+                         style="display: none;">
+                        <template x-for="prod in filteredProducts" :key="prod.id">
+                            <div @click="selectProduct(prod)"
+                                 class="p-2 hover:bg-indigo-50 cursor-pointer text-xs flex items-center justify-between">
+                                <span class="font-medium text-slate-800" x-text="prod.name"></span>
+                                <span class="font-mono text-[11px] text-slate-500" x-text="prod.sku"></span>
+                            </div>
+                        </template>
+                    </div>
                 </div>
-                <div x-show="isOpen && filteredProducts.length > 0"
-                     x-transition
-                     class="absolute z-50 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white rounded-lg shadow-xl border border-slate-200 divide-y divide-slate-100"
-                     style="display: none;">
-                    <template x-for="prod in filteredProducts" :key="prod.id">
-                        <div @click="selectProduct(prod)"
-                             class="p-2 hover:bg-indigo-50 cursor-pointer text-xs flex items-center justify-between">
-                            <span class="font-medium text-slate-800" x-text="prod.name"></span>
-                            <span class="font-mono text-[11px] text-slate-500" x-text="prod.sku"></span>
-                        </div>
-                    </template>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        @click="filtersExpanded = !filtersExpanded"
+                        class="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-xs transition whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        :class="filtersExpanded ? 'border-indigo-400 bg-indigo-50 text-indigo-950 font-bold' : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-50 hover:border-slate-400'"
+                    >
+                        <svg class="h-4 w-4 shrink-0" :class="filtersExpanded ? 'text-indigo-700' : 'text-slate-800'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+                        </svg>
+                        <span>Filter Options</span>
+                        <svg class="h-3 w-3 shrink-0 transition-transform" :class="[filtersExpanded ? 'rotate-180 text-indigo-700' : 'text-slate-700']" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                        </svg>
+                    </button>
+                    <button type="submit" class="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 whitespace-nowrap">
+                        <svg class="h-3.5 w-3.5 shrink-0 text-white" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
+                        <span>Apply</span>
+                    </button>
+                    @if($registerFiltersActive)
+                        <a href="{{ route('inventory.stock-register.index') }}" data-reset-filters
+                           class="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 shadow-xs transition hover:bg-slate-50 hover:border-slate-400 whitespace-nowrap"
+                           title="Reset all filters">
+                            <svg class="h-3.5 w-3.5 shrink-0 text-slate-700" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                            <span>Reset</span>
+                        </a>
+                    @endif
                 </div>
             </div>
 
-            <select name="warehouse_id" data-dynamic-filter title="Warehouse"
-                    class="rounded-lg border-gray-300 py-1.5 text-sm focus:border-indigo-500 focus:ring-indigo-500 shrink-0">
-                <option value="">Warehouse: All</option>
-                @foreach($warehouses as $w)
-                    <option value="{{ $w->id }}" @selected(($filters['warehouse_id'] ?? '') == $w->id)>{{ $w->name }}</option>
-                @endforeach
-            </select>
-
-            <select name="stock_status" data-dynamic-filter title="Stock Status"
-                    class="rounded-lg border-gray-300 py-1.5 text-sm focus:border-indigo-500 focus:ring-indigo-500 shrink-0">
-                <option value="">Stock: All</option>
-                <option value="available" @selected(($filters['stock_status'] ?? '') == 'available')>Physical Available</option>
-                <option value="in_transit" @selected(($filters['stock_status'] ?? '') == 'in_transit')>In-Transit Only</option>
-                <option value="both" @selected(($filters['stock_status'] ?? '') == 'both')>Both</option>
-                <option value="low_stock" @selected(($filters['stock_status'] ?? '') == 'low_stock')>Low Stock</option>
-            </select>
-
-            <input type="date" name="expected_delivery_date" title="Expected Delivery"
-                   value="{{ $filters['expected_delivery_date'] ?? '' }}" data-dynamic-filter
-                   class="rounded-lg border-gray-300 py-1.5 text-sm focus:border-indigo-500 focus:ring-indigo-500 shrink-0">
-
-            <x-ui.button type="submit" variant="primary" class="shrink-0 !py-1.5">Filter</x-ui.button>
-            <a href="{{ route('inventory.stock-register.index') }}" data-reset-filters
-               class="inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 shrink-0">Reset</a>
+            <div x-show="filtersExpanded" x-cloak class="mt-3 grid grid-cols-2 gap-2.5 border-t border-slate-200/60 pt-3 sm:grid-cols-3 lg:grid-cols-3">
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Warehouse</label>
+                    <select name="warehouse_id" data-dynamic-filter class="{{ $registerFilterControlClass }}">
+                        <option value="">All Warehouses</option>
+                        @foreach($warehouses as $w)
+                            <option value="{{ $w->id }}" @selected(($filters['warehouse_id'] ?? '') == $w->id)>{{ $w->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Stock Status</label>
+                    <select name="stock_status" data-dynamic-filter class="{{ $registerFilterControlClass }}">
+                        <option value="">All</option>
+                        <option value="available" @selected(($filters['stock_status'] ?? '') == 'available')>Physical Available</option>
+                        <option value="in_transit" @selected(($filters['stock_status'] ?? '') == 'in_transit')>In-Transit Only</option>
+                        <option value="both" @selected(($filters['stock_status'] ?? '') == 'both')>Both</option>
+                        <option value="low_stock" @selected(($filters['stock_status'] ?? '') == 'low_stock')>Low Stock</option>
+                    </select>
+                </div>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Expected Delivery</label>
+                    <input type="date" name="expected_delivery_date"
+                           value="{{ $filters['expected_delivery_date'] ?? '' }}" data-dynamic-filter
+                           class="{{ $registerFilterControlClass }}">
+                </div>
+            </div>
         </form>
     </x-ui.card>
 

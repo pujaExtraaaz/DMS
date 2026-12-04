@@ -18,14 +18,21 @@ class DocumentNumberService
         ?int $companyId = null,
         ?int $branchId = null,
         ?int $financialYearId = null,
+        ?callable $collisionCheck = null,
     ): string {
         $date ??= now();
         $companyId ??= auth()->user()?->company_id;
         $branchId ??= auth()->user()?->branch_id;
 
-        return DB::transaction(function () use ($prefix, $date, $padding, $companyId, $branchId, $financialYearId) {
-            $dateString = $date->toDateString();
+        return DB::transaction(function () use ($prefix, $date, $padding, $companyId, $branchId, $financialYearId, $collisionCheck) {
+            // Legacy numbers use calendar-year codes (e.g. PO-2627-0001), so the
+            // sequence must be yearly — daily anchors reissue the same voucher no.
+            $dateString = $date->copy()->startOfYear()->toDateString();
             $hasCompanyScope = Schema::hasColumn('document_sequences', 'company_id');
+            $cleanPrefix = strtoupper(preg_replace('/[^A-Z0-9]/', '', (string) $prefix) ?: 'DOC');
+            $fy = $date->format('y').$date->copy()->addYear()->format('y'); // e.g. 2627
+            $maxLen = DocumentNumberSeries::MAX_VOUCHER_NUMBER_LENGTH;
+            $pad = max(1, min(8, $padding));
 
             // Prefer company-scoped sequence rows to avoid cross-company number collisions.
             $sequenceQuery = DB::table('document_sequences')
@@ -102,39 +109,51 @@ class DocumentNumberService
                 }
             }
 
-            $nextNumber = ((int) $sequence->last_number) + 1;
-
-            DB::table('document_sequences')
-                ->where('id', $sequence->id)
-                ->update([
-                    'last_number' => $nextNumber,
-                    'updated_at' => now(),
-                ]);
-
-            // Compact legacy format to stay within GST 16-char voucher limit.
-            $prefix = strtoupper(preg_replace('/[^A-Z0-9]/', '', (string) $prefix) ?: 'DOC');
-            $fy = $date->format('y').$date->copy()->addYear()->format('y'); // e.g. 2627
-            $maxLen = \App\Domains\Organization\Models\DocumentNumberSeries::MAX_VOUCHER_NUMBER_LENGTH;
-            $pad = max(1, min(8, $padding));
-
-            for ($tryPad = $pad; $tryPad >= 1; $tryPad--) {
-                $candidate = sprintf('%s-%s-%0*d', $prefix, $fy, $tryPad, $nextNumber);
-                if (strlen($candidate) <= $maxLen) {
-                    return $candidate;
+            $formatCandidate = function (int $nextNumber) use ($cleanPrefix, $fy, $maxLen, $pad): string {
+                for ($tryPad = $pad; $tryPad >= 1; $tryPad--) {
+                    $candidate = sprintf('%s-%s-%0*d', $cleanPrefix, $fy, $tryPad, $nextNumber);
+                    if (strlen($candidate) <= $maxLen) {
+                        return $candidate;
+                    }
                 }
-            }
 
-            $shortPrefix = \App\Domains\Organization\Models\DocumentNumberSeries::shortenPrefixForLimit(
-                $prefix,
-                $prefix,
-                max(1, $maxLen - (1 + strlen($fy) + 1 + strlen((string) $nextNumber)))
-            );
-
-            $candidate = sprintf('%s-%s-%d', $shortPrefix, $fy, $nextNumber);
-            if (strlen($candidate) > $maxLen) {
-                throw new RuntimeException(
-                    "Generated voucher number \"{$candidate}\" exceeds {$maxLen} characters. Shorten the document prefix."
+                $shortPrefix = DocumentNumberSeries::shortenPrefixForLimit(
+                    $cleanPrefix,
+                    $cleanPrefix,
+                    max(1, $maxLen - (1 + strlen($fy) + 1 + strlen((string) $nextNumber)))
                 );
+
+                $candidate = sprintf('%s-%s-%d', $shortPrefix, $fy, $nextNumber);
+                if (strlen($candidate) > $maxLen) {
+                    throw new RuntimeException(
+                        "Generated voucher number \"{$candidate}\" exceeds {$maxLen} characters. Shorten the document prefix."
+                    );
+                }
+
+                return $candidate;
+            };
+
+            $attempts = 0;
+            $maxAttempts = 2000;
+            $candidate = null;
+
+            do {
+                $nextNumber = ((int) $sequence->last_number) + 1;
+
+                DB::table('document_sequences')
+                    ->where('id', $sequence->id)
+                    ->update([
+                        'last_number' => $nextNumber,
+                        'updated_at' => now(),
+                    ]);
+
+                $sequence->last_number = $nextNumber;
+                $candidate = $formatCandidate($nextNumber);
+                $attempts++;
+            } while ($collisionCheck && $collisionCheck($candidate) && $attempts < $maxAttempts);
+
+            if ($collisionCheck && $candidate && $collisionCheck($candidate)) {
+                throw new RuntimeException("Unable to allocate a unique {$cleanPrefix} number after {$maxAttempts} attempts.");
             }
 
             return $candidate;
@@ -180,7 +199,7 @@ class DocumentNumberService
             return $this->nextFromSeries($series, $date, $companyId, $collisionCheck);
         }
 
-        return $this->next($documentType, $date, $padding, $companyId, $branchId);
+        return $this->next($documentType, $date, $padding, $companyId, $branchId, null, $collisionCheck);
     }
 
     public function peekFromSeries(DocumentNumberSeries|string $seriesOrType, ?Carbon $date = null, ?int $companyId = null): ?string
