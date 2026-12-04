@@ -139,6 +139,55 @@ class ChequeRegisterTest extends TestCase
         $response->assertSee('25,000.00');
         $response->assertSee('Cheques Issued');
         $response->assertSee('Cheques Received');
+        $this->assertStringContainsString('cheque_type=issued', $response->getContent());
+        $this->assertStringContainsString('status=pending', $response->getContent());
+    }
+
+    public function test_summary_card_filters_limit_register_rows(): void
+    {
+        Cheque::create([
+            'company_id' => $this->company->id,
+            'bank_account_no' => '30012345678',
+            'cheque_no' => 'ISS-1001',
+            'customer_id' => $this->customer->id,
+            'cheque_type' => Cheque::TYPE_ISSUED,
+            'direction' => 'issued_to_vendor',
+            'amount' => 15000,
+            'status' => Cheque::STATUS_ISSUED,
+            'purpose' => 'payment',
+            'recorded_by' => $this->user->id,
+        ]);
+
+        Cheque::create([
+            'company_id' => $this->company->id,
+            'bank_account_no' => '30012345678',
+            'cheque_no' => 'RCV-2002',
+            'customer_id' => $this->customer->id,
+            'cheque_type' => Cheque::TYPE_RECEIVED,
+            'direction' => 'received_from_client',
+            'amount' => 25000,
+            'status' => Cheque::STATUS_RECEIVED,
+            'purpose' => 'pdc',
+            'recorded_by' => $this->user->id,
+        ]);
+
+        $issued = $this->actingAs($this->user)->get(route('cheques.index', ['cheque_type' => 'issued']));
+        $issued->assertOk();
+        $issuedNos = collect($issued->viewData('items')->items())->pluck('cheque_no')->all();
+        $this->assertContains('ISS-1001', $issuedNos);
+        $this->assertNotContains('RCV-2002', $issuedNos);
+
+        $received = $this->actingAs($this->user)->get(route('cheques.index', ['cheque_type' => 'received']));
+        $received->assertOk();
+        $receivedNos = collect($received->viewData('items')->items())->pluck('cheque_no')->all();
+        $this->assertContains('RCV-2002', $receivedNos);
+        $this->assertNotContains('ISS-1001', $receivedNos);
+
+        $pending = $this->actingAs($this->user)->get(route('cheques.index', ['status' => 'pending']));
+        $pending->assertOk();
+        $pendingNos = collect($pending->viewData('items')->items())->pluck('cheque_no')->all();
+        $this->assertContains('ISS-1001', $pendingNos);
+        $this->assertContains('RCV-2002', $pendingNos);
     }
 
     public function test_can_issue_outgoing_cheque_against_cheque_book_and_mark_used(): void

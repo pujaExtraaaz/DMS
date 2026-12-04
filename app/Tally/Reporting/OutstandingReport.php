@@ -45,17 +45,19 @@ class OutstandingReport
             return $this->ledgerBalances($company, $asOf, $branchId, $receivable, $ledgerId);
         }
 
-        $ledgers = $company->ledgers()->with('accountGroup.parent')->orderBy('name')
+        $company->ledgers()
+            ->with('accountGroup.parent')
+            ->orderBy('name')
             ->when($ledgerId, fn ($query) => $query->whereKey($ledgerId))
-            ->get();
-        $ledgers->each(function (Ledger $ledger) {
-            $this->bills->ensureOpening($ledger);
-        });
+            ->get()
+            ->filter(fn (Ledger $ledger) => $this->matchesParty($ledger, $receivable) && $ledger->maintainsBillWise())
+            ->each(fn (Ledger $ledger) => $this->bills->ensureOpening($ledger));
 
         $side = $receivable ? OpeningBalanceType::Debit : OpeningBalanceType::Credit;
         $rows = [];
         $total = 0;
         $overdue = 0;
+        $paidByBill = $this->allocations->paidCentsByBill($company->id, $asOf);
 
         $bills = Bill::query()
             ->with(['ledger.accountGroup.parent', 'entry.voucher'])
@@ -75,8 +77,8 @@ class OutstandingReport
                 continue;
             }
 
-            $outstanding = $this->allocations->outstandingCents($bill, $asOf);
             $original = Money::cents((string) $bill->original_amount);
+            $outstanding = max(0, $original - (int) ($paidByBill[$bill->id] ?? 0));
             $paid = $original - $outstanding;
 
             if ($outstanding <= 0) {

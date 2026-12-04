@@ -2255,9 +2255,9 @@ function priceMasterForm(config) {
             return this.brandProducts.length > 0;
         },
 
-        handleTypeChange(newType) {
+        async handleTypeChange(newType) {
             if (this.lines.length > 0 && this.lines.some(l => l.product_id)) {
-                if (!confirm('Changing the price list type will reset the products you have selected. Do you want to continue?')) {
+                if (!(await window.dmsConfirm('Changing the price list type will reset the products you have selected. Do you want to continue?', { variant: 'danger', confirmLabel: 'Continue' }))) {
                     this.$nextTick(() => { this.type = this.type === 'brand' ? 'customer_type' : 'brand'; });
                     return;
                 }
@@ -2287,10 +2287,10 @@ function priceMasterForm(config) {
             }
         },
 
-        handleBrandChange() {
+        async handleBrandChange() {
             const hasProductsSelected = this.lines.some(l => l.product_id);
             if (hasProductsSelected && this.previousBrandId && this.previousBrandId !== this.selectedBrandId) {
-                if (confirm('Changing the brand will clear the products you have selected. Do you want to continue?')) {
+                if (await window.dmsConfirm('Changing the brand will clear the products you have selected. Do you want to continue?', { variant: 'danger', confirmLabel: 'Continue' })) {
                     this.lines = [];
                     this.selectedProductIds = [];
                     this.brandSearchQuery = '';
@@ -2687,7 +2687,7 @@ function priceMasterForm(config) {
                 // Keep category modal open with new brand selected.
             } else if (this.type === 'brand') {
                 if (this.selectedBrandId && String(this.selectedBrandId) !== newId && this.lines.some(l => l.product_id)) {
-                    if (!confirm('Selecting the new brand will clear selected products. Continue?')) {
+                    if (!(await window.dmsConfirm('Selecting the new brand will clear selected products. Continue?', { variant: 'danger', confirmLabel: 'Continue' }))) {
                         this.brandCreateOpen = false;
                         return;
                     }

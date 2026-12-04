@@ -1016,7 +1016,29 @@ class OrderController extends Controller
                     'string',
                     'max:255',
                 ],
+                'credit_override_reason' => [
+                    'nullable',
+                    'string',
+                    'max:1000',
+                ],
             ]);
+
+            $actor = $request->user();
+
+            /*
+             * Conversion requires an approved order. Pending/draft
+             * orders are approved first so "Convert to Invoice"
+             * remains a single action from the UI.
+             */
+            if (in_array($order->status, ['draft', 'pending'], true)) {
+                $order = $this->orderService->approve(
+                    $order,
+                    $actor,
+                    [
+                        'credit_override_reason' => $validated['credit_override_reason'] ?? null,
+                    ]
+                );
+            }
 
             $invoice = $this->orderConversionService
                 ->convertToInvoice(
@@ -1030,7 +1052,16 @@ class OrderController extends Controller
                     'success',
                     "Order {$order->order_no} converted to invoice {$invoice->invoice_no}."
                 );
-        } catch (InvalidArgumentException $e) {
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return redirect()
+                ->back()
+                ->withInput()
+                ->withErrors($e->errors())
+                ->with(
+                    'error',
+                    collect($e->errors())->flatten()->first()
+                );
+        } catch (\InvalidArgumentException $e) {
             return redirect()
                 ->back()
                 ->withInput()
@@ -1202,14 +1233,27 @@ class OrderController extends Controller
         ]);
 
         try {
+            $actor = $request->user();
+
+            foreach ($validated['order_ids'] as $orderId) {
+                $order = Order::query()->find($orderId);
+                if ($order && in_array($order->status, ['draft', 'pending'], true)) {
+                    $this->orderService->approve($order, $actor);
+                }
+            }
+
             $invoices = $this->orderConversionService->convertMany(
                 $validated['order_ids'],
-                auth()->user()?->name
+                $actor?->name
             );
 
             return $this->flashSuccess(
                 count($invoices).
                 ' order(s) converted to invoice(s) successfully.'
+            );
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return $this->flashError(
+                collect($e->errors())->flatten()->first() ?? 'Unable to convert selected orders.'
             );
         } catch (\InvalidArgumentException $e) {
             return $this->flashError(

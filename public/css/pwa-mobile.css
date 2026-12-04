@@ -3,6 +3,17 @@
   --dms-bottom-nav-h: 64px;
 }
 
+/* Listing toolbar search: keep text clear of the left icon / clear button.
+   Uses !important so it wins over @tailwindcss/forms default input padding. */
+.dms-toolbar-search-icon {
+  padding-left: 0.75rem;
+}
+.dms-toolbar-search-input,
+.dms-table-toolbar input[data-dynamic-search] {
+  padding-left: 2.5rem !important;
+  padding-right: 2.25rem !important;
+}
+
 html, body.dms-pwa {
   overscroll-behavior-y: none;
   -webkit-tap-highlight-color: transparent;

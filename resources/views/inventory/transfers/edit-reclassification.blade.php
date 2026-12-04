@@ -19,7 +19,17 @@
         </div>
     </div>
 
-    <div x-data="itemTransferEditComponent(@js($products), @js($warehouses), @js($uoms), @js($reclassification))">
+    <div x-data="itemTransferEditComponent(@js($productSearchUrl), @js([
+        'warehouse_id' => $reclassification->warehouse_id,
+        'from_product_id' => $reclassification->from_product_id,
+        'to_product_id' => $reclassification->to_product_id,
+        'quantity' => $reclassification->quantity,
+        'uom_id' => $reclassification->uom_id,
+        'uom_code' => $reclassification->uom?->code,
+        'notes' => $reclassification->notes,
+        'from_product_name' => $reclassification->fromProduct?->name,
+        'to_product_name' => $reclassification->toProduct?->name,
+    ]))">
         <x-ui.card>
             <div class="mb-5 pb-3 border-b border-slate-100 flex items-center justify-between">
                 <div>
@@ -77,18 +87,21 @@
                             <div class="relative">
                                 <input type="text"
                                        x-model="sourceSearch"
-                                       @focus="sourceOpen = true"
-                                       @input="sourceOpen = true"
+                                       @focus="openSource()"
+                                       @input.debounce.250ms="searchSource()"
                                        @click.outside="sourceOpen = false"
                                        placeholder="Type Product Name Or Part Number..."
                                        class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500 pr-8">
                                 <button type="button" x-show="sourceProductId" @click="clearSource()" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 font-bold">&times;</button>
                             </div>
 
-                            <div x-show="sourceOpen && filteredSourceProducts.length > 0"
+                            <div x-show="sourceOpen && (sourceResults.length > 0 || sourceSearching)"
                                  x-transition
                                  class="absolute z-50 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white rounded-lg shadow-xl border border-slate-200 divide-y divide-slate-100">
-                                <template x-for="p in filteredSourceProducts" :key="p.id">
+                                <template x-if="sourceSearching">
+                                    <div class="p-2.5 text-xs text-slate-500">Searching...</div>
+                                </template>
+                                <template x-for="p in sourceResults" :key="p.id">
                                     <div @click="selectSource(p)"
                                          class="p-2.5 hover:bg-indigo-50 cursor-pointer text-xs flex items-center justify-between">
                                         <div>
@@ -141,18 +154,21 @@
                             <div class="relative">
                                 <input type="text"
                                        x-model="destSearch"
-                                       @focus="destOpen = true"
-                                       @input="destOpen = true"
+                                       @focus="openDest()"
+                                       @input.debounce.250ms="searchDest()"
                                        @click.outside="destOpen = false"
                                        placeholder="Type Destination Product Name Or Part Number..."
                                        class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500 pr-8">
                                 <button type="button" x-show="destProductId" @click="clearDest()" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 font-bold">&times;</button>
                             </div>
 
-                            <div x-show="destOpen && filteredDestProducts.length > 0"
+                            <div x-show="destOpen && (destResults.length > 0 || destSearching)"
                                  x-transition
                                  class="absolute z-50 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white rounded-lg shadow-xl border border-slate-200 divide-y divide-slate-100">
-                                <template x-for="p in filteredDestProducts" :key="p.id">
+                                <template x-if="destSearching">
+                                    <div class="p-2.5 text-xs text-slate-500">Searching...</div>
+                                </template>
+                                <template x-for="p in destResults" :key="p.id">
                                     <div @click="selectDest(p)"
                                          class="p-2.5 hover:bg-indigo-50 cursor-pointer text-xs flex items-center justify-between">
                                         <div>
@@ -216,77 +232,88 @@
 
 @push('scripts')
 <script>
-function itemTransferEditComponent(products, warehouses, uoms, initial) {
+function itemTransferEditComponent(productSearchUrl, initial) {
     return {
-        products: products || [],
-        warehouses: warehouses || [],
-        uoms: uoms || [],
+        productSearchUrl: productSearchUrl,
         initial: initial || {},
         warehouseId: String(initial.warehouse_id || ''),
         sourceProductId: String(initial.from_product_id || ''),
-        sourceSearch: '',
+        sourceSearch: initial.from_product_name || '',
         sourceOpen: false,
+        sourceResults: [],
+        sourceSearching: false,
         destProductId: String(initial.to_product_id || ''),
-        destSearch: '',
+        destSearch: initial.to_product_name || '',
         destOpen: false,
+        destResults: [],
+        destSearching: false,
         quantity: String(initial.quantity || ''),
         availableStock: 0,
         uomId: String(initial.uom_id || ''),
-        uomCode: initial.uom ? initial.uom.code : '',
-        sourceProductName: '',
-        destProductName: '',
+        uomCode: initial.uom_code || '',
+        sourceProductName: initial.from_product_name || '',
+        destProductName: initial.to_product_name || '',
         notes: initial.notes || '',
         isLoadingStock: false,
 
         init() {
             if (this.sourceProductId) {
-                const found = this.products.find(p => String(p.id) === String(this.sourceProductId));
-                if (found) {
-                    this.sourceSearch = found.name;
-                    this.sourceProductName = found.name;
-                    if (!this.uomCode && found.base_uom) {
-                        this.uomCode = found.base_uom.code;
-                    }
-                }
                 this.fetchStock();
             }
-            if (this.destProductId) {
-                const found = this.products.find(p => String(p.id) === String(this.destProductId));
-                if (found) {
-                    this.destSearch = found.name;
-                    this.destProductName = found.name;
-                }
+        },
+
+        async fetchProducts(query) {
+            const url = new URL(this.productSearchUrl, window.location.origin);
+            if (query) url.searchParams.set('q', query);
+            const response = await fetch(url.toString(), {
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            });
+            const payload = await response.json();
+            return payload.data || [];
+        },
+
+        openSource() {
+            this.sourceOpen = true;
+            if (!this.sourceResults.length) this.searchSource();
+        },
+
+        openDest() {
+            this.destOpen = true;
+            if (!this.destResults.length) this.searchDest();
+        },
+
+        async searchSource() {
+            this.sourceSearching = true;
+            this.sourceOpen = true;
+            try {
+                this.sourceResults = await this.fetchProducts(this.sourceSearch);
+            } catch (e) {
+                this.sourceResults = [];
+            } finally {
+                this.sourceSearching = false;
+            }
+        },
+
+        async searchDest() {
+            this.destSearching = true;
+            this.destOpen = true;
+            try {
+                const results = await this.fetchProducts(this.destSearch);
+                this.destResults = results.filter((p) => String(p.id) !== String(this.sourceProductId));
+            } catch (e) {
+                this.destResults = [];
+            } finally {
+                this.destSearching = false;
             }
         },
 
         get effectiveStock() {
-            // When editing, if the source product and warehouse match the original, the original transfer quantity is returned to available stock
             let stock = this.availableStock;
             if (String(this.sourceProductId) === String(this.initial.from_product_id) &&
                 String(this.warehouseId) === String(this.initial.warehouse_id)) {
                 stock += parseFloat(this.initial.quantity || 0);
             }
             return stock;
-        },
-
-        get filteredSourceProducts() {
-            const q = (this.sourceSearch || '').toLowerCase().trim();
-            if (!q) return this.products.slice(0, 50);
-            return this.products.filter(p => {
-                return (p.name && p.name.toLowerCase().includes(q)) ||
-                       (p.sku && p.sku.toLowerCase().includes(q));
-            }).slice(0, 50);
-        },
-
-        get filteredDestProducts() {
-            const q = (this.destSearch || '').toLowerCase().trim();
-            return this.products
-                .filter(p => String(p.id) !== String(this.sourceProductId))
-                .filter(p => {
-                    if (!q) return true;
-                    return (p.name && p.name.toLowerCase().includes(q)) ||
-                           (p.sku && p.sku.toLowerCase().includes(q));
-                }).slice(0, 50);
         },
 
         selectSource(product) {
@@ -310,6 +337,7 @@ function itemTransferEditComponent(products, warehouses, uoms, initial) {
             this.uomId = '';
             this.uomCode = '';
             this.sourceOpen = false;
+            this.sourceResults = [];
         },
 
         selectDest(product) {
@@ -324,6 +352,7 @@ function itemTransferEditComponent(products, warehouses, uoms, initial) {
             this.destSearch = '';
             this.destProductName = '';
             this.destOpen = false;
+            this.destResults = [];
         },
 
         onWarehouseChange() {
@@ -336,7 +365,7 @@ function itemTransferEditComponent(products, warehouses, uoms, initial) {
             if (!this.sourceProductId) return;
             this.isLoadingStock = true;
             const url = `{{ route('inventory.transfers.stock-availability') }}?product_id=${this.sourceProductId}&warehouse_id=${this.warehouseId || ''}`;
-            
+
             fetch(url)
                 .then(r => r.json())
                 .then(data => {
@@ -371,16 +400,16 @@ function itemTransferEditComponent(products, warehouses, uoms, initial) {
                    q <= this.effectiveStock;
         },
 
-        handleSubmit(event) {
+        async handleSubmit(event) {
+            event.preventDefault();
             if (!this.canSubmit) {
-                event.preventDefault();
-                alert('Please ensure all required fields are valid and quantity does not exceed available stock.');
+                await window.dmsAlert('Please ensure all required fields are valid and quantity does not exceed available stock.');
                 return false;
             }
-            if (!confirm(`Are you sure you want to update this reclassification to ${this.quantity} ${this.uomCode} from "${this.sourceProductName}" to "${this.destProductName}"?`)) {
-                event.preventDefault();
+            if (!(await window.dmsConfirm(`Are you sure you want to update this reclassification to ${this.quantity} ${this.uomCode} from "${this.sourceProductName}" to "${this.destProductName}"?`))) {
                 return false;
             }
+            event.target.submit();
         }
     };
 }

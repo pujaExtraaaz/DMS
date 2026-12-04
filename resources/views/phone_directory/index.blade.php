@@ -255,7 +255,7 @@
 
                     @if(request()->anyFilled(['search', 'contact_type', 'department_id', 'designation', 'company_name', 'classification_id', 'state', 'city', 'status', 'category_id', 'important']))
                         <a
-                            href="{{ route('phone-directory.index') }}"
+                            href="{{ route('phone-directory.index', ['reset_filters' => 1]) }}"
                             class="btn-pd-secondary inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 shadow-xs hover:bg-slate-50 hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500/20 transition whitespace-nowrap min-h-[38px]"
                             title="Reset all filters"
                         >
@@ -1074,7 +1074,7 @@ function phoneDirectoryManager() {
         },
 
         async executeBulkAction(action) {
-            if (!confirm(`Are you sure you want to ${action} ${this.selectedIds.length} selected contact(s)?`)) {
+            if (!(await window.dmsConfirm(`Are you sure you want to ${action} ${this.selectedIds.length} selected contact(s)?`, { variant: 'danger', confirmLabel: 'Confirm' }))) {
                 return;
             }
 

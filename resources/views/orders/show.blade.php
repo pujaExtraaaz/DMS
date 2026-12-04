@@ -84,7 +84,7 @@
             @endcan
 
             @can('convert', $order)
-                @if(in_array($order->status, ['approved', 'pending']))
+                @if(in_array($order->status, ['approved', 'pending'], true))
                     <form
                         method="POST"
                         action="{{ route('orders.convert', $order) }}"

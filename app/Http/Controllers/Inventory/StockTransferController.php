@@ -135,18 +135,50 @@ class StockTransferController extends Controller
 
     public function create(Request $request): View
     {
-        $products = Product::where('is_active', true)
-            ->where('is_hidden', false)
-            ->with(['baseUom', 'brand'])
-            ->orderBy('name')
-            ->get();
-
         return view('inventory.transfers.create', [
             'tab' => $request->input('tab', 'location'),
-            'warehouses' => Warehouse::where('is_active', true)->orderBy('name')->get(),
-            'products' => $products,
-            'uoms' => Uom::where('is_active', true)->orderBy('name')->get(),
+            'warehouses' => Warehouse::query()
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name']),
+            'uoms' => Uom::query()
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name', 'code']),
+            'productSearchUrl' => route('inventory.transfers.search-products'),
         ]);
+    }
+
+    public function searchProducts(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $term = trim((string) ($validated['q'] ?? ''));
+
+        $query = Product::query()
+            ->with('baseUom:id,name,code')
+            ->where('is_active', true)
+            ->where('is_hidden', false)
+            ->select(['id', 'name', 'sku', 'base_uom_id']);
+
+        if ($term !== '') {
+            $query->where(function ($builder) use ($term) {
+                $builder
+                    ->where('name', 'like', "%{$term}%")
+                    ->orWhere('sku', 'like', "%{$term}%");
+            });
+        }
+
+        $products = $query
+            ->orderBy('name')
+            ->limit(40)
+            ->get()
+            ->map(fn (Product $product) => $this->productSearchPayload($product))
+            ->values();
+
+        return response()->json(['data' => $products]);
     }
 
     public function stockAvailability(Request $request): JsonResponse
@@ -433,22 +465,19 @@ class StockTransferController extends Controller
                 ->with('error', "Cannot edit stock transfer '{$transfer->transfer_no}' because its status is '{$transfer->status}'. Only draft or in-transit transfers can be edited.");
         }
 
-        $transfer->load(['items.product', 'items.uom', 'fromWarehouse', 'toWarehouse']);
-
-        $products = Product::where('is_active', true)
-            ->where(function ($q) use ($transfer) {
-                $q->where('is_hidden', false)
-                    ->orWhereIn('id', $transfer->items->pluck('product_id'));
-            })
-            ->with(['baseUom', 'brand'])
-            ->orderBy('name')
-            ->get();
+        $transfer->load(['items.product.baseUom', 'items.uom', 'fromWarehouse', 'toWarehouse']);
 
         return view('inventory.transfers.edit', [
             'transfer' => $transfer,
-            'warehouses' => Warehouse::where('is_active', true)->orderBy('name')->get(),
-            'products' => $products,
-            'uoms' => Uom::where('is_active', true)->orderBy('name')->get(),
+            'warehouses' => Warehouse::query()
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name']),
+            'uoms' => Uom::query()
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name', 'code']),
+            'productSearchUrl' => route('inventory.transfers.search-products'),
         ]);
     }
 
@@ -632,20 +661,17 @@ class StockTransferController extends Controller
     {
         $reclassification->load(['warehouse', 'fromProduct.baseUom', 'toProduct.baseUom', 'uom']);
 
-        $products = Product::where('is_active', true)
-            ->where(function ($q) use ($reclassification) {
-                $q->where('is_hidden', false)
-                    ->orWhereIn('id', array_filter([$reclassification->from_product_id, $reclassification->to_product_id]));
-            })
-            ->with(['baseUom', 'brand'])
-            ->orderBy('name')
-            ->get();
-
         return view('inventory.transfers.edit-reclassification', [
             'reclassification' => $reclassification,
-            'warehouses' => Warehouse::where('is_active', true)->orderBy('name')->get(),
-            'products' => $products,
-            'uoms' => Uom::where('is_active', true)->orderBy('name')->get(),
+            'warehouses' => Warehouse::query()
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name']),
+            'uoms' => Uom::query()
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name', 'code']),
+            'productSearchUrl' => route('inventory.transfers.search-products'),
         ]);
     }
 
@@ -1026,5 +1052,26 @@ class StockTransferController extends Controller
         }
 
         return ReportExporter::pdf($rows, array_combine($headers, $headers), 'Stock Reclassifications Report', 'stock-reclassifications-' . now()->format('Y-m-d') . '.pdf');
+    }
+
+    /**
+     * @return array{id: string, name: string, sku: ?string, base_uom_id: string, base_uom: ?array{id: string, code: ?string, name: ?string}, label: string}
+     */
+    protected function productSearchPayload(Product $product): array
+    {
+        $label = trim($product->name.($product->sku ? " ({$product->sku})" : ''));
+
+        return [
+            'id' => (string) $product->id,
+            'name' => (string) $product->name,
+            'sku' => $product->sku,
+            'base_uom_id' => (string) ($product->base_uom_id ?? ''),
+            'base_uom' => $product->baseUom ? [
+                'id' => (string) $product->baseUom->id,
+                'code' => $product->baseUom->code,
+                'name' => $product->baseUom->name,
+            ] : null,
+            'label' => $label,
+        ];
     }
 }

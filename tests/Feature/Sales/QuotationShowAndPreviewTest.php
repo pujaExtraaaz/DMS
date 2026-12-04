@@ -126,4 +126,43 @@ class QuotationShowAndPreviewTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee('QTN-2026-0002');
     }
+
+    public function test_quotation_create_form_includes_product_base_uom_for_autofetch(): void
+    {
+        $response = $this->actingAs($this->user)->get(route('quotations.create'));
+
+        $response->assertOk();
+        $response->assertSee('base_uom_id', false);
+        $response->assertSee('allowed_uoms', false);
+        $response->assertSee((string) $this->uom->id, false);
+        $response->assertSee('applyProductDefaults', false);
+        $response->assertSee('Select product first', false);
+    }
+
+    public function test_quotation_store_rejects_uom_not_configured_for_product(): void
+    {
+        $hours = Uom::firstOrCreate(
+            ['code' => 'HRS'],
+            ['name' => 'Hours', 'is_active' => true]
+        );
+
+        $response = $this->actingAs($this->user)->from(route('quotations.create'))->post(route('quotations.store'), [
+            'customer_id' => $this->customer->id,
+            'company_id' => $this->company->id,
+            'quotation_date' => now()->toDateString(),
+            'items' => [[
+                'product_id' => $this->product->id,
+                'uom_id' => $hours->id,
+                'quantity' => 1,
+                'unit_price' => 100,
+            ]],
+        ]);
+
+        $response->assertRedirect(route('quotations.create'));
+        $response->assertSessionHasErrors();
+        $this->assertStringContainsStringIgnoringCase(
+            'not configured',
+            collect(session('errors')->all())->implode(' ')
+        );
+    }
 }

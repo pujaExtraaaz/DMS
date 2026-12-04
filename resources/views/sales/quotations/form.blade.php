@@ -191,8 +191,8 @@
                         <div class="md:col-span-3">
                             <label class="text-xs text-slate-500">Product *</label>
                             <select :name="`items[${index}][product_id]`"
-                                    :value="row.product_id"
-                                    @change="row.product_id = $event.target.value; onProductChange(index)"
+                                    x-model="row.product_id"
+                                    @change="onProductChange(index)"
                                     class="w-full rounded-lg border-gray-300 text-sm" required>
                                 <option value="">Select</option>
                                 @foreach($products as $product)
@@ -202,16 +202,35 @@
                         </div>
                         <div class="md:col-span-2">
                             <label class="text-xs text-slate-500">UOM *</label>
-                            <select :name="`items[${index}][uom_id]`"
-                                    :key="'uom-'+row._key+'-'+row.product_id+'-'+row.uom_id"
-                                    :value="row.uom_id"
-                                    @change="row.uom_id = $event.target.value; resolvePrice(index)"
-                                    class="w-full rounded-lg border-gray-300 text-sm" required>
-                                <option value="">Select</option>
-                                @foreach($uoms as $uom)
-                                    <option value="{{ $uom->id }}">{{ $uom->code }}{{ $uom->name && $uom->name !== $uom->code ? ' - '.$uom->name : '' }}</option>
-                                @endforeach
-                            </select>
+                            <template x-if="!row.product_id">
+                                <select class="w-full rounded-lg border-gray-300 text-sm bg-slate-50 text-slate-400" disabled>
+                                    <option value="">Select product first</option>
+                                </select>
+                            </template>
+                            <template x-if="row.product_id && !row.allow_unit_change">
+                                <div>
+                                    <input type="hidden" :name="`items[${index}][uom_id]`" :value="row.uom_id">
+                                    <input type="text"
+                                           class="w-full rounded-lg border-gray-300 bg-slate-50 text-sm text-slate-700"
+                                           :value="selectedUomLabel(row)"
+                                           readonly>
+                                </div>
+                            </template>
+                            <template x-if="row.product_id && row.allow_unit_change">
+                                <select :name="`items[${index}][uom_id]`"
+                                        x-model="row.uom_id"
+                                        @change="resolvePrice(index)"
+                                        class="w-full rounded-lg border-gray-300 text-sm" required>
+                                    <template x-for="uom in (row.allowed_uoms || [])" :key="'uom-'+row._key+'-'+uom.id">
+                                        <option :value="String(uom.id)"
+                                                x-text="uomLabel(uom)"
+                                                :selected="String(uom.id) === String(row.uom_id)"></option>
+                                    </template>
+                                </select>
+                            </template>
+                            <p class="mt-1 text-[11px] text-rose-600" x-show="row.product_id && !(row.allowed_uoms || []).length">
+                                No UOM configured for this product in Product Master.
+                            </p>
                         </div>
                         <div class="md:col-span-1">
                             <label class="text-xs text-slate-500">Qty *</label>
@@ -264,6 +283,8 @@ function quotationForm(products, initialRows, initialCustomerId, resolvePriceUrl
         _key: 'r' + (rowKeySeq++),
         product_id: '',
         uom_id: '',
+        allowed_uoms: [],
+        allow_unit_change: false,
         quantity: 1,
         unit_price: '',
         description: '',
@@ -274,13 +295,53 @@ function quotationForm(products, initialRows, initialCustomerId, resolvePriceUrl
         image_preview: '',
     });
 
+    const resolveUomState = (prod, requestedUomId = null) => {
+        const allowed = (prod && Array.isArray(prod.allowed_uoms) && prod.allowed_uoms.length)
+            ? prod.allowed_uoms.map((u) => ({
+                id: String(u.id),
+                code: u.code || '',
+                name: u.name || '',
+                is_base: !!u.is_base,
+                label: u.label || '',
+            }))
+            : (prod && prod.base_uom_id
+                ? [{
+                    id: String(prod.base_uom_id),
+                    code: prod.base_uom_code || '',
+                    name: prod.base_uom_code || '',
+                    is_base: true,
+                    label: 'Base UOM',
+                }]
+                : []);
+
+        let matched = requestedUomId
+            ? allowed.find((u) => String(u.id) === String(requestedUomId))
+            : null;
+        if (!matched) {
+            matched = allowed.find((u) => u.is_base) || allowed[0] || null;
+        }
+
+        return {
+            uom_id: matched ? String(matched.id) : '',
+            allowed_uoms: allowed,
+            allow_unit_change: allowed.length > 1,
+        };
+    };
+
     const seedRows = (initialRows && initialRows.length)
-        ? initialRows.map((row) => Object.assign(blankRow(), row, {
-            product_id: row.product_id != null ? String(row.product_id) : '',
-            uom_id: row.uom_id != null ? String(row.uom_id) : '',
-            existing_image_path: row.existing_image_path || '',
-            image_preview: row.image_preview || '',
-        }))
+        ? initialRows.map((row) => {
+            const base = Object.assign(blankRow(), row, {
+                product_id: row.product_id != null ? String(row.product_id) : '',
+                uom_id: row.uom_id != null ? String(row.uom_id) : '',
+                existing_image_path: row.existing_image_path || '',
+                image_preview: row.image_preview || '',
+            });
+            const prod = catalog[String(base.product_id)];
+            if (prod) {
+                Object.assign(base, resolveUomState(prod, base.uom_id));
+            }
+            return base;
+        })
         : [blankRow()];
 
     return {
@@ -294,6 +355,17 @@ function quotationForm(products, initialRows, initialCustomerId, resolvePriceUrl
         removeRow(index) {
             if (this.rows.length <= 1) return;
             this.rows.splice(index, 1);
+        },
+        uomLabel(uom) {
+            if (!uom) return '';
+            const code = uom.code || '';
+            const name = uom.name || '';
+            if (code && name && code !== name) return code + ' - ' + name;
+            return code || name || '';
+        },
+        selectedUomLabel(row) {
+            const matched = (row.allowed_uoms || []).find((u) => String(u.id) === String(row.uom_id));
+            return this.uomLabel(matched) || '—';
         },
         catalogFallbackPrice(prod) {
             if (!prod) return '';
@@ -311,10 +383,26 @@ function quotationForm(products, initialRows, initialCustomerId, resolvePriceUrl
         applyProductDefaults(index) {
             const row = this.rows[index];
             if (!row) return null;
-            const prod = this.products[String(row.product_id)];
-            if (!prod) return null;
 
-            const nextUom = prod.base_uom_id ? String(prod.base_uom_id) : '';
+            if (!row.product_id) {
+                row.uom_id = '';
+                row.allowed_uoms = [];
+                row.allow_unit_change = false;
+                return null;
+            }
+
+            const prod = this.products[String(row.product_id)];
+            if (!prod) {
+                row.uom_id = '';
+                row.allowed_uoms = [];
+                row.allow_unit_change = false;
+                return null;
+            }
+
+            const uomState = resolveUomState(prod);
+            row.allowed_uoms = uomState.allowed_uoms;
+            row.allow_unit_change = uomState.allow_unit_change;
+            row.uom_id = uomState.uom_id;
             row.hsn_code = prod.hsn_code || '';
             row.mrp = prod.mrp > 0 ? String(prod.mrp) : '';
             row.tax_rate = (prod.tax_rate !== null && prod.tax_rate !== undefined)
@@ -330,12 +418,7 @@ function quotationForm(products, initialRows, initialCustomerId, resolvePriceUrl
                 }
             }
 
-            // Force select remount so the UOM option paints after product change.
-            row.uom_id = '';
-            this.$nextTick(() => {
-                row.uom_id = nextUom;
-                this.resolvePrice(index);
-            });
+            this.resolvePrice(index);
 
             return prod;
         },

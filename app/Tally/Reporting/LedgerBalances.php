@@ -22,11 +22,26 @@ use Illuminate\Support\Facades\DB;
  */
 class LedgerBalances
 {
+    /** @var array<string, Collection<int, array{ledger: Ledger, nature: AccountNature, codes: list<string>, debit: int, credit: int}>> */
+    private array $asOnCache = [];
+
     /**
      * @return Collection<int, array{ledger: Ledger, nature: AccountNature, codes: list<string>, debit: int, credit: int}>
      */
     public function asOn(Company $company, ?int $branchId, FinancialYear $year, string $to, bool $cashBasis = false): Collection
     {
+        $cacheKey = implode('|', [
+            (int) $company->id,
+            $branchId ?? 'all',
+            (int) $year->id,
+            $to,
+            $cashBasis ? '1' : '0',
+        ]);
+
+        if (isset($this->asOnCache[$cacheKey])) {
+            return $this->asOnCache[$cacheKey];
+        }
+
         $groups = AccountGroup::query()->where('company_id', $company->id)->get()->keyBy('id');
         $cashTypes = [
             VoucherType::Payment->value,
@@ -56,10 +71,11 @@ class LedgerBalances
             ? $this->cashRecognizedByLedger($company, $branchId, $year, $to)
             : collect();
 
-        $openings = app(LedgerOpeningBook::class);
+        $ledgers = $company->ledgers()->with('accountGroup')->orderBy('name')->get();
+        $openings = app(LedgerOpeningBook::class)->signedCentsMap($ledgers, $year, $branchId);
 
-        return $company->ledgers()->with('accountGroup')->orderBy('name')->get()->map(function (Ledger $ledger) use ($groups, $movements, $openings, $year, $branchId, $cashRecognized, $cashBasis) {
-            $signedOpening = $openings->signedCents($ledger, $year, $branchId);
+        $result = $ledgers->map(function (Ledger $ledger) use ($groups, $movements, $openings, $cashRecognized, $cashBasis) {
+            $signedOpening = (int) ($openings[$ledger->id] ?? 0);
             // On cash basis, skip accrual openings on party/control ledgers (non cash/bank).
             if ($cashBasis && ! $ledger->isCashOrBank() && ($ledger->is_control_account || $ledger->isCustomer() || $ledger->isSupplier())) {
                 $signedOpening = 0;
@@ -81,6 +97,8 @@ class LedgerBalances
                 'credit' => $signed < 0 ? -$signed : 0,
             ];
         });
+
+        return $this->asOnCache[$cacheKey] = $result;
     }
 
     /**
@@ -110,17 +128,32 @@ class LedgerBalances
             ])
             ->get();
 
+        if ($rows->isEmpty()) {
+            return collect();
+        }
+
+        $voucherIds = $rows->pluck('bill_voucher_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
+
+        // One query for all source vouchers instead of N+1 per settlement row.
+        $incomeExpenseByVoucher = VoucherEntry::query()
+            ->join('acct_ledgers', 'acct_ledgers.id', '=', 'acct_voucher_entries.ledger_id')
+            ->join('acct_account_groups', 'acct_account_groups.id', '=', 'acct_ledgers.account_group_id')
+            ->whereIn('acct_voucher_entries.voucher_id', $voucherIds)
+            ->whereIn('acct_account_groups.nature', [AccountNature::Income->value, AccountNature::Expense->value])
+            ->select([
+                'acct_voucher_entries.voucher_id',
+                'acct_voucher_entries.ledger_id',
+                'acct_account_groups.nature',
+                DB::raw('(acct_voucher_entries.debit + acct_voucher_entries.credit) as line_amount'),
+            ])
+            ->get()
+            ->groupBy(fn ($row) => (int) $row->voucher_id)
+            ->map(fn (Collection $group) => $group->sortByDesc(fn ($row) => (float) $row->line_amount)->first());
+
         $byLedger = [];
 
         foreach ($rows as $row) {
-            $incomeExpense = VoucherEntry::query()
-                ->join('acct_ledgers', 'acct_ledgers.id', '=', 'acct_voucher_entries.ledger_id')
-                ->join('acct_account_groups', 'acct_account_groups.id', '=', 'acct_ledgers.account_group_id')
-                ->where('acct_voucher_entries.voucher_id', $row->bill_voucher_id)
-                ->whereIn('acct_account_groups.nature', [AccountNature::Income->value, AccountNature::Expense->value])
-                ->orderByDesc(DB::raw('acct_voucher_entries.debit + acct_voucher_entries.credit'))
-                ->select('acct_voucher_entries.ledger_id', 'acct_account_groups.nature')
-                ->first();
+            $incomeExpense = $incomeExpenseByVoucher->get((int) $row->bill_voucher_id);
 
             if (! $incomeExpense) {
                 continue;
@@ -132,7 +165,8 @@ class LedgerBalances
                 ? -$amount
                 : $amount;
 
-            $byLedger[$incomeExpense->ledger_id] = ($byLedger[$incomeExpense->ledger_id] ?? 0) + $signed;
+            $ledgerId = (int) $incomeExpense->ledger_id;
+            $byLedger[$ledgerId] = ($byLedger[$ledgerId] ?? 0) + $signed;
         }
 
         return collect($byLedger);

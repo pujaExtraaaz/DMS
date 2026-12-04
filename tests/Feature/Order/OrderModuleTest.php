@@ -317,40 +317,106 @@ class OrderModuleTest extends TestCase
             'quantity' => 8,
         ]);
     }
-        protected function catalog(): array
-        {
-            $customerType = CustomerType::create([
-                'name' => 'Retail',
-                'code' => 'RETAIL',
-            ]);
 
-            $uom = Uom::create([
-                'name' => 'Piece',
-                'code' => 'PCS',
-            ]);
+    public function test_pending_order_can_be_converted_in_one_step(): void
+    {
+        $manager = $this->userWithPermissions([
+            'orders.view',
+            'orders.approve',
+            'orders.convert',
+            'orders.manage',
+        ]);
 
-            $product = Product::create([
-                'name' => 'Test Product',
-                'sku' => 'TEST-001',
-                'serial_no' => 'SN-001',
-                'base_uom_id' => $uom->id,
-                'is_active' => true,
-            ]);
+        [$customer, $product, $uom] = $this->catalog();
 
-            ProductUom::create([
-                'product_id' => $product->id,
-                'uom_id' => $uom->id,
-                'conversion_factor' => 1,
-                'is_base' => true,
-            ]);
+        StockLevel::create([
+            'product_id' => $product->id,
+            'uom_id' => $uom->id,
+            'quantity' => 10,
+        ]);
 
-            $customer = Customer::create([
-                'customer_type_id' => $customerType->id,
-                'name' => 'Test Customer',
-                'code' => 'CUST-001',
-                'is_active' => true,
-            ]);
+        PriceMaster::create([
+            'customer_type_id' => $customer->customer_type_id,
+            'product_id' => $product->id,
+            'uom_id' => $uom->id,
+            'rate' => 100,
+            'min_qty' => null,
+        ]);
 
-            return [$customer, $product, $uom];
-        }
+        $this
+            ->actingAs($manager)
+            ->post(route('orders.store'), [
+                'customer_id' => $customer->id,
+                'order_date' => now()->toDateString(),
+                'discount_amount' => 0,
+                'items' => [
+                    [
+                        'product_id' => $product->id,
+                        'uom_id' => $uom->id,
+                        'quantity' => 2,
+                        'unit_price' => 100,
+                    ],
+                ],
+            ])
+            ->assertRedirect();
+
+        $order = Order::query()->latest('id')->firstOrFail();
+        $this->assertSame('pending', $order->status);
+
+        $this
+            ->actingAs($manager)
+            ->post(route('orders.convert', $order), [
+                'converted_by_name' => $manager->name,
+            ])
+            ->assertRedirect()
+            ->assertSessionMissing('error');
+
+        $order->refresh();
+
+        $this->assertSame('converted', $order->status);
+        $this->assertNotNull($order->approved_at);
+        $this->assertDatabaseCount('invoices', 1);
+        $this->assertDatabaseHas('invoices', [
+            'order_id' => $order->id,
+            'customer_id' => $customer->id,
+            'grand_total' => 200,
+        ]);
     }
+
+    protected function catalog(): array
+    {
+        $customerType = CustomerType::create([
+            'name' => 'Retail',
+            'code' => 'RETAIL',
+        ]);
+
+        $uom = Uom::create([
+            'name' => 'Piece',
+            'code' => 'PCS',
+        ]);
+
+        $product = Product::create([
+            'name' => 'Test Product',
+            'sku' => 'TEST-001',
+            'serial_no' => 'SN-001',
+            'base_uom_id' => $uom->id,
+            'is_active' => true,
+        ]);
+
+        ProductUom::create([
+            'product_id' => $product->id,
+            'uom_id' => $uom->id,
+            'conversion_factor' => 1,
+            'is_base' => true,
+        ]);
+
+        $customer = Customer::create([
+            'customer_type_id' => $customerType->id,
+            'name' => 'Test Customer',
+            'code' => 'CUST-001',
+            'is_active' => true,
+        ]);
+
+        return [$customer, $product, $uom];
+    }
+}

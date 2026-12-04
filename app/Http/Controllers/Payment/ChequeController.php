@@ -38,11 +38,20 @@ class ChequeController extends Controller
             ->when($request->filled('bank_account_no'), fn ($q) => $q->where('bank_account_no', trim((string) $request->bank_account_no)))
             ->when($request->filled('customer_id'), fn ($q) => $q->where('customer_id', $request->customer_id))
             ->when($request->filled('cheque_type'), function ($q) use ($request) {
-                $type = $request->cheque_type;
+                $type = strtolower((string) $request->cheque_type);
                 if ($type === Cheque::TYPE_ISSUED) {
-                    $q->where(fn ($sub) => $sub->where('cheque_type', Cheque::TYPE_ISSUED)->orWhere('direction', 'issued_to_vendor'));
+                    $q->where(function ($sub) {
+                        $sub->where('cheque_type', Cheque::TYPE_ISSUED)
+                            ->orWhereRaw('LOWER(direction) = ?', ['issued_to_vendor']);
+                    });
                 } elseif ($type === Cheque::TYPE_RECEIVED) {
-                    $q->where(fn ($sub) => $sub->where('cheque_type', Cheque::TYPE_RECEIVED)->orWhere('direction', '!=', 'issued_to_vendor'));
+                    $q->where(function ($sub) {
+                        $sub->where('cheque_type', Cheque::TYPE_RECEIVED)
+                            ->orWhereRaw('LOWER(direction) in (?, ?)', [
+                                'received_from_client',
+                                'received_from_vendor',
+                            ]);
+                    });
                 }
             })
             ->when($request->filled('status'), function ($q) use ($request) {

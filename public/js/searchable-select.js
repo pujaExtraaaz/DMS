@@ -825,7 +825,8 @@
 
         async function destroyOption(opt, buttonEl) {
             if (!canDeleteOptions || !opt || !opt.value) return;
-            if (!window.confirm(deleteConfirmText.replace(':name', opt.text || 'this item'))) {
+            const confirmFn = window.dmsConfirm || ((msg) => Promise.resolve(window.confirm(msg)));
+            if (!(await confirmFn(deleteConfirmText.replace(':name', opt.text || 'this item'), { variant: 'danger', confirmLabel: 'Delete' }))) {
                 return;
             }
 

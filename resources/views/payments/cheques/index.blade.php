@@ -67,61 +67,94 @@
         </x-slot>
     </x-ui.page-header>
 
-    {{-- 6 Summary Cards (Section 7) --}}
+    {{-- 6 Summary Cards — click to filter the register --}}
+    @php
+        $chequeBaseFilters = collect($filters ?? [])
+            ->filter(fn ($value) => filled($value))
+            ->all();
+
+        $chequeCardUrl = function (array $overrides) use ($chequeBaseFilters): string {
+            $params = $chequeBaseFilters;
+
+            foreach ($overrides as $key => $value) {
+                if (($params[$key] ?? null) === $value) {
+                    unset($params[$key]);
+                } else {
+                    $params[$key] = $value;
+                }
+            }
+
+            // Type cards clear status; status cards keep type unless overridden.
+            if (array_key_exists('cheque_type', $overrides) && ! array_key_exists('status', $overrides)) {
+                unset($params['status']);
+            }
+
+            return route('cheques.index', $params);
+        };
+
+        $activeChequeType = $filters['cheque_type'] ?? '';
+        $activeChequeStatus = $filters['status'] ?? '';
+    @endphp
     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-        {{-- Total Issued --}}
-        <div class="rounded-xl border border-blue-200 bg-blue-50/40 p-3.5 shadow-2xs">
+        <a href="{{ $chequeCardUrl(['cheque_type' => 'issued']) }}"
+           class="rounded-xl border p-3.5 shadow-2xs transition hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-400 {{ $activeChequeType === 'issued' && $activeChequeStatus === '' ? 'border-blue-400 bg-blue-100 ring-2 ring-blue-300' : 'border-blue-200 bg-blue-50/40' }}"
+           title="Filter issued cheques">
             <span class="text-[11px] font-semibold uppercase tracking-wider text-blue-700">Cheques Issued</span>
-            <div class="mt-1 flex items-baseline justify-between">
+            <div class="mt-1 flex items-baseline justify-between gap-2">
                 <span class="text-xl sm:text-2xl font-bold text-blue-900">{{ number_format($stats['total_issued_count']) }}</span>
                 <span class="text-xs font-semibold text-blue-700">₹{{ number_format($stats['total_issued_amount'], 2) }}</span>
             </div>
-        </div>
+        </a>
 
-        {{-- Total Received --}}
-        <div class="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5 shadow-2xs">
+        <a href="{{ $chequeCardUrl(['cheque_type' => 'received']) }}"
+           class="rounded-xl border p-3.5 shadow-2xs transition hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-400 {{ $activeChequeType === 'received' && $activeChequeStatus === '' ? 'border-indigo-400 bg-indigo-100 ring-2 ring-indigo-300' : 'border-indigo-200 bg-indigo-50/40' }}"
+           title="Filter received cheques">
             <span class="text-[11px] font-semibold uppercase tracking-wider text-indigo-700">Cheques Received</span>
-            <div class="mt-1 flex items-baseline justify-between">
+            <div class="mt-1 flex items-baseline justify-between gap-2">
                 <span class="text-xl sm:text-2xl font-bold text-indigo-900">{{ number_format($stats['total_received_count']) }}</span>
                 <span class="text-xs font-semibold text-indigo-700">₹{{ number_format($stats['total_received_amount'], 2) }}</span>
             </div>
-        </div>
+        </a>
 
-        {{-- Pending --}}
-        <div class="rounded-xl border border-amber-200 bg-amber-50/40 p-3.5 shadow-2xs">
+        <a href="{{ $chequeCardUrl(['status' => 'pending']) }}"
+           class="rounded-xl border p-3.5 shadow-2xs transition hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-amber-400 {{ $activeChequeStatus === 'pending' ? 'border-amber-400 bg-amber-100 ring-2 ring-amber-300' : 'border-amber-200 bg-amber-50/40' }}"
+           title="Filter pending cheques">
             <span class="text-[11px] font-semibold uppercase tracking-wider text-amber-700">Pending</span>
-            <div class="mt-1 flex items-baseline justify-between">
+            <div class="mt-1 flex items-baseline justify-between gap-2">
                 <span class="text-xl sm:text-2xl font-bold text-amber-900">{{ number_format($stats['pending_count']) }}</span>
                 <span class="text-xs font-medium text-amber-600">Awaiting Deposit</span>
             </div>
-        </div>
+        </a>
 
-        {{-- Deposited --}}
-        <div class="rounded-xl border border-cyan-200 bg-cyan-50/40 p-3.5 shadow-2xs">
+        <a href="{{ $chequeCardUrl(['status' => 'deposited']) }}"
+           class="rounded-xl border p-3.5 shadow-2xs transition hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-cyan-400 {{ $activeChequeStatus === 'deposited' ? 'border-cyan-400 bg-cyan-100 ring-2 ring-cyan-300' : 'border-cyan-200 bg-cyan-50/40' }}"
+           title="Filter deposited cheques">
             <span class="text-[11px] font-semibold uppercase tracking-wider text-cyan-700">Deposited</span>
-            <div class="mt-1 flex items-baseline justify-between">
+            <div class="mt-1 flex items-baseline justify-between gap-2">
                 <span class="text-xl sm:text-2xl font-bold text-cyan-900">{{ number_format($stats['deposited_count']) }}</span>
                 <span class="text-xs font-medium text-cyan-600">In Clearing</span>
             </div>
-        </div>
+        </a>
 
-        {{-- Cleared --}}
-        <div class="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5 shadow-2xs">
+        <a href="{{ $chequeCardUrl(['status' => 'cleared']) }}"
+           class="rounded-xl border p-3.5 shadow-2xs transition hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-emerald-400 {{ $activeChequeStatus === 'cleared' ? 'border-emerald-400 bg-emerald-100 ring-2 ring-emerald-300' : 'border-emerald-200 bg-emerald-50/40' }}"
+           title="Filter cleared cheques">
             <span class="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">Cleared</span>
-            <div class="mt-1 flex items-baseline justify-between">
+            <div class="mt-1 flex items-baseline justify-between gap-2">
                 <span class="text-xl sm:text-2xl font-bold text-emerald-900">{{ number_format($stats['cleared_count']) }}</span>
                 <span class="text-xs font-medium text-emerald-600">Realized</span>
             </div>
-        </div>
+        </a>
 
-        {{-- Bounced --}}
-        <div class="rounded-xl border border-rose-200 bg-rose-50/40 p-3.5 shadow-2xs">
+        <a href="{{ $chequeCardUrl(['status' => 'bounced']) }}"
+           class="rounded-xl border p-3.5 shadow-2xs transition hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-rose-400 {{ $activeChequeStatus === 'bounced' ? 'border-rose-400 bg-rose-100 ring-2 ring-rose-300' : 'border-rose-200 bg-rose-50/40' }}"
+           title="Filter bounced cheques">
             <span class="text-[11px] font-semibold uppercase tracking-wider text-rose-700">Bounced</span>
-            <div class="mt-1 flex items-baseline justify-between">
+            <div class="mt-1 flex items-baseline justify-between gap-2">
                 <span class="text-xl sm:text-2xl font-bold text-rose-900">{{ number_format($stats['bounced_count']) }}</span>
                 <span class="text-xs font-medium text-rose-600">Dishonored</span>
             </div>
-        </div>
+        </a>
     </div>
 
     {{-- Filter Toolbar (Section 7) --}}

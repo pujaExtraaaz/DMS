@@ -676,9 +676,9 @@ function orderIndex() {
             }
 
             if (
-                !confirm(
+                !(await window.dmsConfirm(
                     `Process ${this.selected.length} selected order(s)?`
-                )
+                ))
             ) {
                 return;
             }

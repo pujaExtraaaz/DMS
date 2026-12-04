@@ -24,7 +24,6 @@ class FinancialReports
     {
         $like = '%'.addcslashes($search, '%_\\').'%';
         $vouchers = Voucher::query()
-            ->with('entries.ledger')
             ->where('company_id', $company->id)
             ->where('financial_year_id', $year->id)
             ->where('status', '!=', VoucherStatus::Cancelled)
@@ -41,7 +40,8 @@ class FinancialReports
             ->orderBy('id');
         $debit = $this->reportCents((clone $vouchers)->sum('total_debit'));
         $credit = $this->reportCents((clone $vouchers)->sum('total_credit'));
-        $page = $vouchers->with(['entries.ledger', 'invoice'])->paginate(100)->withQueryString();
+        // Eager-load only for the current page (avoid loading entries for the full date range).
+        $page = (clone $vouchers)->with(['entries.ledger', 'invoice'])->paginate(100)->withQueryString();
         $rows = [];
 
         foreach ($page as $voucher) {
@@ -57,8 +57,7 @@ class FinancialReports
             ];
         }
 
-        $drafts = Invoice::query()
-            ->with('party')
+        $draftQuery = Invoice::query()
             ->where('company_id', $company->id)
             ->where('financial_year_id', $year->id)
             ->where('status', VoucherStatus::Draft)
@@ -71,26 +70,34 @@ class FinancialReports
                         ->orWhere('narration', 'like', $like)
                         ->orWhere('reference_number', 'like', $like);
                 });
-            })
-            ->orderBy('invoice_date')
-            ->orderBy('id')
-            ->get();
+            });
 
-        foreach ($drafts as $invoice) {
-            $amount = (string) $invoice->grand_total;
-            $rows[] = [
-                'date' => $invoice->invoice_date->format('d M Y'),
-                'number' => $invoice->invoice_number,
-                'type' => $invoice->kind->label().' (Unposted)',
-                'particulars' => $invoice->party?->name ?? '—',
-                'narration' => $invoice->narration,
-                'debit' => $amount,
-                'credit' => $amount,
-                'url' => tally_route($invoice->kind->routeName('edit'), $invoice),
-            ];
-            $cents = Money::cents($amount);
-            $debit += $cents;
-            $credit += $cents;
+        $draftTotalCents = Money::cents((string) ((clone $draftQuery)->sum('grand_total') ?: '0'));
+        $debit += $draftTotalCents;
+        $credit += $draftTotalCents;
+
+        // Show unposted drafts once (first page), capped for responsiveness.
+        if ($page->currentPage() === 1) {
+            $drafts = (clone $draftQuery)
+                ->with('party')
+                ->orderBy('invoice_date')
+                ->orderBy('id')
+                ->limit(100)
+                ->get();
+
+            foreach ($drafts as $invoice) {
+                $amount = (string) $invoice->grand_total;
+                $rows[] = [
+                    'date' => $invoice->invoice_date->format('d M Y'),
+                    'number' => $invoice->invoice_number,
+                    'type' => $invoice->kind->label().' (Unposted)',
+                    'particulars' => $invoice->party?->name ?? '—',
+                    'narration' => $invoice->narration,
+                    'debit' => $amount,
+                    'credit' => $amount,
+                    'url' => tally_route($invoice->kind->routeName('edit'), $invoice),
+                ];
+            }
         }
 
         return [
@@ -126,17 +133,19 @@ class FinancialReports
 
         $opening = $this->signedOpening($ledger, $company, $branchId, $year, $from);
         $lines = VoucherEntry::query()
+            ->select('acct_voucher_entries.*')
             ->with('voucher')
-            ->where('ledger_id', $ledger->id)
-            ->whereHas('voucher', function ($query) use ($company, $branchId, $year, $from, $to) {
-                $query->where('company_id', $company->id)
-                    ->where('financial_year_id', $year->id)
-                    ->where('status', VoucherStatus::Posted)
-                    ->tap(fn ($query) => DateRange::apply($query, 'voucher_date', $from, $to))
-                    ->when($branchId, fn ($query) => $query->where('branch_id', $branchId));
-            })
-            ->get()
-            ->sortBy(fn (VoucherEntry $entry) => $entry->voucher->voucher_date->toDateString().'-'.str_pad((string) $entry->voucher_id, 8, '0', STR_PAD_LEFT));
+            ->join('acct_vouchers', 'acct_vouchers.id', '=', 'acct_voucher_entries.voucher_id')
+            ->where('acct_voucher_entries.ledger_id', $ledger->id)
+            ->where('acct_vouchers.company_id', $company->id)
+            ->where('acct_vouchers.financial_year_id', $year->id)
+            ->where('acct_vouchers.status', VoucherStatus::Posted)
+            ->tap(fn ($query) => DateRange::apply($query, 'acct_vouchers.voucher_date', $from, $to))
+            ->when($branchId, fn ($query) => $query->where('acct_vouchers.branch_id', $branchId))
+            ->orderBy('acct_vouchers.voucher_date')
+            ->orderBy('acct_vouchers.id')
+            ->orderBy('acct_voucher_entries.line_number')
+            ->get();
 
         $running = $opening;
         $debit = 0;
@@ -357,7 +366,8 @@ class FinancialReports
             }
         }
 
-        $profit = $this->profitAndLoss($company, $branchId, $year, $to)['net_cents'];
+        // Reuse cashBasis so LedgerBalances request cache can serve the nested asOn call.
+        $profit = $this->profitAndLoss($company, $branchId, $year, $to, $cashBasis)['net_cents'];
         $opening = Money::cents((string) ($year->opening_profit ?? '0'));
 
         if ($profit >= 0) {

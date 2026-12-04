@@ -97,7 +97,20 @@ class UomController extends Controller
     {
         if ($blocked = $this->uomDeleteDependencies($uom)) {
             $lines = collect($blocked['steps'] ?? [])
-                ->map(fn (array $step) => $step['step'].'. '.$step['title'].' — '.$step['how'])
+                ->map(function (array $step) {
+                    $itemLabels = collect($step['items'] ?? [])
+                        ->pluck('label')
+                        ->filter()
+                        ->take(3)
+                        ->implode('; ');
+
+                    $line = $step['step'].'. '.$step['title'].' — '.$step['how'];
+                    if ($itemLabels !== '') {
+                        $line .= ' Depends on: '.$itemLabels.'.';
+                    }
+
+                    return $line;
+                })
                 ->implode(' ');
 
             return back()->with('error', ($blocked['message'] ?? 'Cannot delete this UOM.').' '.$lines);
