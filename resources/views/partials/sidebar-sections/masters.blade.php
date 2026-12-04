@@ -1,7 +1,7 @@
 @if($can('masters.view', 'products.view', 'customers.view', 'price-master.view', 'phone_directory.view', 'phone-directory.view', 'phone_directory.manage', 'phone_directory.create'))
     @php
         $sNum = $num();
-        $sectionActive = $is('masters.*') || $is('phone-directory.*');
+        $sectionActive = ($is('masters.*') && ! $is('masters.bulk-import.*')) || $is('phone-directory.*');
         $primaryRoute = $can('customers.view', 'masters.view')
             ? route('masters.customers.index')
             : ($can('products.view', 'masters.view')
@@ -88,17 +88,11 @@
             @if($can('designations.view', 'masters.view', 'customers.view'))
                 <a href="{{ route('masters.designations.index') }}" class="{{ $itemClass }} {{ $linkClass(['masters.designations.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Designations</span></a>
             @endif
-            @if($can('masters.view', 'customers.view', 'sales.view', 'sales.manage'))
-                <a href="{{ route('masters.areas.index') }}" class="{{ $itemClass }} {{ $linkClass(['masters.areas.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Regions / Areas</span></a>
-            @endif
             @if($can('price-master.view', 'masters.view'))
                 <a href="{{ route('masters.price-masters.index') }}" class="{{ $itemClass }} {{ $linkClass(['masters.price-masters.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Price List</span></a>
             @endif
             @if($can('phone_directory.view', 'phone-directory.view', 'phone_directory.manage', 'phone_directory.create'))
                 <a href="{{ route('phone-directory.index') }}" class="{{ $itemClass }} {{ $linkClass(['phone-directory.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Phone Directory</span></a>
-            @endif
-            @if($can('masters.view', 'products.view', 'customers.view'))
-                <a href="{{ route('masters.bulk-import.index') }}" class="{{ $itemClass }} {{ $linkClass(['masters.bulk-import.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Bulk Import</span></a>
             @endif
         </div>
     </div>

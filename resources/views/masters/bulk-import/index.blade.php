@@ -2,6 +2,8 @@
 @section('title', 'Bulk Import')
 @section('content')
 
+<x-ui.page-header title="Bulk Import" description="Download templates and import masters, catalog, parties, and transactions." />
+
 @if(session('status'))
     <div class="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 flex items-center justify-between">
         <div>{{ session('status') }}</div>
@@ -222,55 +224,114 @@
     </div>
 @endif
 
+@php
+    $defaultGroup = array_key_first($importGroups);
+    if (! empty($summary['type'])) {
+        foreach ($importGroups as $groupKey => $group) {
+            if (in_array($summary['type'], $group['types'], true)) {
+                $defaultGroup = $groupKey;
+                break;
+            }
+        }
+    }
+@endphp
+
 <p class="mb-4 text-xs text-slate-500">
-    Recommended order: Companies &rarr; Branches &rarr; Warehouses &rarr; Financial Years &rarr; UOMs &rarr; Brands &rarr; Categories &rarr; Sub Categories &rarr; Product Types &rarr; Products &rarr; Parties &rarr; Price List &rarr; CRM Leads &rarr; Phone Directory &rarr; Purchase Orders.
+    Recommended order: Setup → Masters → Purchases → Inventory → HR · CRM.
     Templates are CSV with a header row plus one sample row. Column names are case-insensitive.
 </p>
 
-<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-    @foreach($importTypes as $type => $definition)
-        <x-ui.card :title="$definition['label']">
-            <p class="text-xs text-slate-500 mb-3">{!! $definition['note'] !!}</p>
+<div
+    class="space-y-4"
+    x-data="{ activeGroup: @js($defaultGroup) }"
+>
+    <nav
+        class="sticky top-2 z-20 overflow-x-auto rounded-xl border border-slate-200/80 bg-white/95 p-2 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-white/85"
+        aria-label="Bulk import modules"
+    >
+        <div class="flex min-w-max items-center gap-1.5">
+            @foreach($importGroups as $groupKey => $group)
+                <button
+                    type="button"
+                    @click="activeGroup = '{{ $groupKey }}'"
+                    class="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition whitespace-nowrap"
+                    :class="activeGroup === '{{ $groupKey }}'
+                        ? 'bg-indigo-600 text-white shadow-sm'
+                        : 'bg-slate-50 text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100 hover:text-slate-900'"
+                >
+                    <span>{{ $group['label'] }}</span>
+                    <span
+                        class="rounded-full px-1.5 py-0.5 text-[10px] font-bold"
+                        :class="activeGroup === '{{ $groupKey }}' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-600'"
+                    >{{ count($group['types']) }}</span>
+                </button>
+            @endforeach
+        </div>
+    </nav>
 
-            <div class="mb-3 space-y-2 rounded-lg border border-slate-200 bg-slate-50/80 p-2.5 text-[11px] text-slate-700">
-                <div>
-                    <span class="font-semibold uppercase tracking-wide text-slate-500">Required</span>
-                    <div class="mt-1 flex flex-wrap gap-1">
-                        @foreach($definition['required'] as $column)
-                            <code class="rounded bg-rose-100 px-1.5 py-0.5 font-mono text-[10px] text-rose-800">{{ $column }}</code>
-                        @endforeach
-                    </div>
-                </div>
-                <div>
-                    <span class="font-semibold uppercase tracking-wide text-slate-500">Match key</span>
-                    <p class="mt-0.5 text-slate-600">{{ $definition['match'] }}</p>
-                </div>
-                <details class="group">
-                    <summary class="cursor-pointer select-none font-semibold uppercase tracking-wide text-indigo-600 hover:text-indigo-800">
-                        Template columns ({{ count($definition['columns']) }})
-                    </summary>
-                    <div class="mt-1.5 flex flex-wrap gap-1">
-                        @foreach($definition['columns'] as $column)
-                            <code class="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-700 ring-1 ring-slate-200">{{ $column }}</code>
-                        @endforeach
-                    </div>
-                </details>
+    @foreach($importGroups as $groupKey => $group)
+        <div x-show="activeGroup === '{{ $groupKey }}'" x-cloak class="space-y-3">
+            <div class="flex items-baseline justify-between gap-2">
+                <h2 class="text-sm font-semibold text-slate-800">{{ $group['label'] }}</h2>
+                <p class="text-[11px] text-slate-500">{{ count($group['types']) }} import{{ count($group['types']) === 1 ? '' : 's' }}</p>
             </div>
 
-            <div class="flex flex-col gap-2">
-                <a href="{{ route('masters.bulk-import.template', $type) }}"
-                   class="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-                    Download template CSV
-                </a>
-                <form method="POST" enctype="multipart/form-data" action="{{ route('masters.bulk-import.upload', $type) }}" class="space-y-2" @if($type === 'products') data-live-import data-progress-url="{{ route('masters.bulk-import.progress', ['id' => 'PROGRESS']) }}" data-cancel-url="{{ route('masters.bulk-import.cancel', ['id' => 'PROGRESS']) }}" @endif>
-                    @csrf
-                    <input type="file" name="file" required accept=".csv,.xlsx,.xls" class="block w-full text-xs">
-                    <button type="submit" class="w-full rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700">
-                        Upload &amp; import
-                    </button>
-                </form>
+            @if(empty($group['types']))
+                <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center">
+                    <p class="text-sm font-medium text-slate-700">No {{ $group['label'] }} imports yet</p>
+                    <p class="mt-1 text-xs text-slate-500">Stock and inventory transaction imports will appear here when available.</p>
+                </div>
+            @else
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                @foreach($group['types'] as $type)
+                    @php $definition = $importTypes[$type] ?? null; @endphp
+                    @continue(! $definition)
+                    <x-ui.card :title="$definition['label']">
+                        <p class="text-xs text-slate-500 mb-3">{!! $definition['note'] !!}</p>
+
+                        <div class="mb-3 space-y-2 rounded-lg border border-slate-200 bg-slate-50/80 p-2.5 text-[11px] text-slate-700">
+                            <div>
+                                <span class="font-semibold uppercase tracking-wide text-slate-500">Required</span>
+                                <div class="mt-1 flex flex-wrap gap-1">
+                                    @foreach($definition['required'] as $column)
+                                        <code class="rounded bg-rose-100 px-1.5 py-0.5 font-mono text-[10px] text-rose-800">{{ $column }}</code>
+                                    @endforeach
+                                </div>
+                            </div>
+                            <div>
+                                <span class="font-semibold uppercase tracking-wide text-slate-500">Match key</span>
+                                <p class="mt-0.5 text-slate-600">{{ $definition['match'] }}</p>
+                            </div>
+                            <details class="group">
+                                <summary class="cursor-pointer select-none font-semibold uppercase tracking-wide text-indigo-600 hover:text-indigo-800">
+                                    Template columns ({{ count($definition['columns']) }})
+                                </summary>
+                                <div class="mt-1.5 flex flex-wrap gap-1">
+                                    @foreach($definition['columns'] as $column)
+                                        <code class="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-700 ring-1 ring-slate-200">{{ $column }}</code>
+                                    @endforeach
+                                </div>
+                            </details>
+                        </div>
+
+                        <div class="flex flex-col gap-2">
+                            <a href="{{ route('masters.bulk-import.template', $type) }}"
+                               class="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                                Download template CSV
+                            </a>
+                            <form method="POST" enctype="multipart/form-data" action="{{ route('masters.bulk-import.upload', $type) }}" class="space-y-2" @if($type === 'products') data-live-import data-progress-url="{{ route('masters.bulk-import.progress', ['id' => 'PROGRESS']) }}" data-cancel-url="{{ route('masters.bulk-import.cancel', ['id' => 'PROGRESS']) }}" @endif>
+                                @csrf
+                                <input type="file" name="file" required accept=".csv,.xlsx,.xls" class="block w-full text-xs">
+                                <button type="submit" class="w-full rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700">
+                                    Upload &amp; import
+                                </button>
+                            </form>
+                        </div>
+                    </x-ui.card>
+                @endforeach
             </div>
-        </x-ui.card>
+            @endif
+        </div>
     @endforeach
 </div>
 

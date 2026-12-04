@@ -183,6 +183,30 @@ class BulkImportCatalog
                 'sample' => ['Retail', 'PN-WIDGET-001', 'PCS', 150, 0, 0],
                 'note' => 'Product must already exist. rate must be > 0. customer_type defaults to Retail and is auto-created when missing. rate_includes_gst: 1/0.',
             ],
+            'employees' => [
+                'label' => 'Employees',
+                'match' => 'employee_code, else email',
+                'required' => ['name'],
+                'columns' => [
+                    'employee_code', 'name', 'company_code', 'branch_code', 'department', 'designation',
+                    'email', 'personal_email', 'phone', 'contact_number', 'alternate_contact_number',
+                    'joining_date', 'date_of_birth', 'father_name', 'blood_group',
+                    'aadhaar_number', 'pan_number', 'biometric_code', 'is_salesperson', 'status',
+                    'address', 'present_address', 'permanent_address',
+                    'emergency_contact_number', 'emergency_contact_relationship',
+                    'bank_account_holder', 'bank_name', 'bank_branch', 'bank_account_number', 'bank_account_type', 'bank_ifsc',
+                ],
+                'sample' => [
+                    'EMP-001', 'Riya Sharma', 'CMP-01', 'BR-HQ', 'Sales', 'Executive',
+                    'riya@acme.test', 'riya.personal@mail.test', '9999900011', '9999900012', '',
+                    '2024-04-01', '1994-08-15', 'Rajesh Sharma', 'B+',
+                    '123456789012', 'ABCPS1234A', 'BIO-101', 1, 'active',
+                    'MG Road', 'Present address line', 'Permanent address line',
+                    '9999900099', 'Spouse',
+                    'Riya Sharma', 'HDFC Bank', 'MG Road', '50100012345678', 'Savings', 'HDFC0001234',
+                ],
+                'note' => 'Required: name. Match employee_code → email. Leave employee_code blank to auto-generate. department / designation must already exist by name. branch_code must belong to company_code. status: active|inactive|on_notice|exited. Dates as YYYY-MM-DD.',
+            ],
             'leads' => [
                 'label' => 'CRM Leads',
                 'match' => 'mobile, else email',
@@ -265,5 +289,41 @@ class BulkImportCatalog
     public static function types(): array
     {
         return array_keys(self::all());
+    }
+
+    /**
+     * Module navbar groups with their import types (order preserved).
+     *
+     * @return array<string, array{label: string, types: list<string>}>
+     */
+    public static function groups(): array
+    {
+        return [
+            'setup' => [
+                'label' => 'Setup',
+                'types' => ['companies', 'branches', 'warehouses', 'financial-years'],
+            ],
+            'masters' => [
+                'label' => 'Masters',
+                // Sidebar order: Brands → Categories → Sub Categories → UOM → Products → Product Types → Parties → Price List → Phone Directory
+                'types' => [
+                    'brands', 'categories', 'sub-categories', 'uoms', 'products', 'product-types',
+                    'parties', 'price-master', 'phone-directory',
+                ],
+            ],
+            'purchases' => [
+                'label' => 'Purchases',
+                'types' => ['purchase-orders'],
+            ],
+            'inventory' => [
+                'label' => 'Inventory',
+                'types' => [],
+            ],
+            'crm' => [
+                'label' => 'HR · CRM',
+                // Sidebar order: Employees, then Leads
+                'types' => ['employees', 'leads'],
+            ],
+        ];
     }
 }

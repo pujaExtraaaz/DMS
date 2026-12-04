@@ -1,6 +1,7 @@
 <?php
 namespace App\Http\Controllers\Master;
 use App\Domains\Crm\Imports\LeadsImport;
+use App\Domains\Hrms\Imports\EmployeesImport;
 use App\Domains\Master\Imports\BranchesImport;
 use App\Domains\Master\Imports\BrandsImport;
 use App\Domains\Master\Imports\BulkImportCatalog;
@@ -45,6 +46,7 @@ class BulkImportController extends Controller
             'allUoms' => $allUoms,
             'uomMappings' => $uomMappings,
             'importTypes' => BulkImportCatalog::all(),
+            'importGroups' => BulkImportCatalog::groups(),
         ]);
     }
 
@@ -91,6 +93,7 @@ class BulkImportController extends Controller
             'parties' => new PartiesImport($companyId),
             'price-master' => new PriceMasterImport(),
             'leads' => new LeadsImport($companyId),
+            'employees' => new EmployeesImport($companyId),
             'phone-directory' => new PhoneDirectoryImport(),
             'purchase-orders' => new PurchaseOrdersImport($companyId),
             default => abort(404, 'Unknown import type'),
