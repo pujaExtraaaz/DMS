@@ -5,17 +5,25 @@ namespace App\Http\Controllers\Purchasing;
 use App\Domains\Master\Models\Customer;
 use App\Domains\Master\Models\Product;
 use App\Domains\Master\Models\Uom;
+use App\Domains\Master\Services\GstTaxCalculationService;
+use App\Domains\Organization\Models\Company;
 use App\Domains\Organization\Models\Warehouse;
 use App\Domains\Organization\Services\FinancialYearService;
 use App\Domains\Purchasing\Models\DebitNote;
 use App\Domains\Purchasing\Models\PurchaseInvoice;
 use App\Domains\Purchasing\Services\DebitNoteService;
+use App\Domains\Sales\Services\GstComplianceService;
 use App\Http\Controllers\Controller;
+use App\Support\DocumentExporter;
 use App\Support\Traits\SortableAndSearchable;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use InvalidArgumentException;
 
@@ -191,6 +199,26 @@ class DebitNoteController extends Controller
         return view('purchasing.debit-notes.show', ['item' => $debitNote]);
     }
 
+    public function preview(Request $request, DebitNote $debitNote): View
+    {
+        return view('purchasing.debit-notes.preview', $this->buildPrintViewData(
+            $debitNote,
+            false,
+            $request->boolean('auto_print')
+        ));
+    }
+
+    public function pdf(DebitNote $debitNote): Response
+    {
+        $data = $this->buildPrintViewData($debitNote, true, false);
+        $pdf = Pdf::loadView('purchasing.debit-notes.preview', $data)
+            ->setPaper('a4', 'portrait');
+
+        $filename = 'DebitNote-' . preg_replace('/[^A-Za-z0-9\-_]/', '-', $debitNote->debit_note_no) . '.pdf';
+
+        return $pdf->download($filename);
+    }
+
     public function approve(DebitNote $debitNote): RedirectResponse
     {
         try {
@@ -222,6 +250,269 @@ class DebitNoteController extends Controller
         }
 
         return $this->flashSuccess('Debit note cancelled.');
+    }
+
+    /**
+     * Prepare all view data for Debit Note Print Preview and PDF download.
+     *
+     * @return array<string, mixed>
+     */
+    protected function buildPrintViewData(DebitNote $debitNote, bool $isPdf, bool $autoPrint = false): array
+    {
+        $debitNote->load([
+            'supplier',
+            'purchaseInvoice.billingAddress',
+            'purchaseInvoice.shippingAddress',
+            'purchaseInvoice.items',
+            'items.product.baseUom',
+            'items.uom',
+        ]);
+
+        $invoice = $debitNote->purchaseInvoice;
+        $supplier = $debitNote->supplier;
+        $company = Company::find($debitNote->company_id ?? $invoice?->company_id ?? $supplier?->company_id)
+            ?? Company::resolveCurrent()
+            ?? Company::query()->first();
+
+        $logoSrc = null;
+        if ($company) {
+            $cleanLogo = $company->getCleanLogoPath();
+            if ($cleanLogo && $isPdf && Storage::disk('public')->exists($cleanLogo)) {
+                $mime = Storage::disk('public')->mimeType($cleanLogo) ?: 'image/png';
+                $logoSrc = 'data:' . $mime . ';base64,' . base64_encode(Storage::disk('public')->get($cleanLogo));
+            } else {
+                $logoSrc = $company->logo_url;
+            }
+        }
+
+        $gstCompliance = app(GstComplianceService::class);
+        $companyStateCode = $gstCompliance->resolveStateCode($company?->state, $company?->gstin);
+
+        $taxType = $this->resolveTaxTypeForDebitNote($debitNote, $invoice, $supplier, $company);
+        $isIntra = $taxType === 'intra';
+
+        $invoiceItemsByProduct = $invoice
+            ? $invoice->items->groupBy('product_id')
+            : collect();
+
+        $lines = [];
+        $gstGroups = [];
+        $totalQty = 0.0;
+        $unitSet = [];
+        $computedCgst = 0.0;
+        $computedSgst = 0.0;
+        $computedIgst = 0.0;
+
+        foreach ($debitNote->items as $idx => $line) {
+            $invItem = $line->product_id
+                ? $invoiceItemsByProduct->get($line->product_id)?->first()
+                : null;
+
+            $qty = (float) $line->quantity;
+            $rate = (float) $line->unit_cost;
+            $taxable = round($qty * $rate, 2);
+
+            $taxRate = (float) ($invItem?->tax_percent ?? $line->product?->tax_rate ?? 0);
+            $lineTax = (float) $line->tax_amount;
+            if ($taxRate <= 0 && $taxable > 0 && $lineTax > 0) {
+                $taxRate = round(($lineTax / $taxable) * 100, 2);
+            }
+            if ($lineTax <= 0 && $taxRate > 0) {
+                $lineTax = round($taxable * ($taxRate / 100), 2);
+            }
+
+            if ($isIntra) {
+                $cgstAmt = round($lineTax / 2, 2);
+                $sgstAmt = round($lineTax - $cgstAmt, 2);
+                $igstAmt = 0.0;
+                $cgstRate = round($taxRate / 2, 2);
+                $sgstRate = round($taxRate / 2, 2);
+                $igstRate = 0.0;
+            } else {
+                $cgstAmt = 0.0;
+                $sgstAmt = 0.0;
+                $igstAmt = $lineTax;
+                $cgstRate = 0.0;
+                $sgstRate = 0.0;
+                $igstRate = $taxRate;
+            }
+
+            $computedCgst += $cgstAmt;
+            $computedSgst += $sgstAmt;
+            $computedIgst += $igstAmt;
+
+            $unit = $line->uom?->code ?: ($line->product?->baseUom?->code ?: 'Pcs');
+            $unitSet[$unit] = true;
+            $totalQty += $qty;
+
+            $discPct = (float) ($invItem?->purchase_discount_percent ?? 0);
+
+            $lines[] = [
+                'sr_no' => $idx + 1,
+                'description' => $line->product?->name ?: ($line->description ?: 'Item'),
+                'sub_description' => ($line->product && $line->description && $line->description !== $line->product->name) ? $line->description : '',
+                'hsn_code' => $line->product?->hsn_code ?: '',
+                'part_no' => $line->product?->sku ?: ($line->product?->serial_no ?: ''),
+                'quantity' => $qty,
+                'unit' => $unit,
+                'rate' => $rate,
+                'discount_percent' => $discPct,
+                'taxable_amount' => $taxable,
+                'tax_rate' => $taxRate,
+                'cgst_rate' => $cgstRate,
+                'sgst_rate' => $sgstRate,
+                'igst_rate' => $igstRate,
+                'tax_amount' => $lineTax,
+                'cgst_amount' => $cgstAmt,
+                'sgst_amount' => $sgstAmt,
+                'igst_amount' => $igstAmt,
+                'line_total' => (float) $line->line_total,
+            ];
+
+            $rateKey = number_format($taxRate, 2, '.', '');
+            if (! isset($gstGroups[$rateKey])) {
+                $gstGroups[$rateKey] = [
+                    'tax_rate' => $taxRate,
+                    'cgst_rate' => $cgstRate,
+                    'sgst_rate' => $sgstRate,
+                    'igst_rate' => $igstRate,
+                    'taxable_value' => 0.0,
+                    'cgst_amount' => 0.0,
+                    'sgst_amount' => 0.0,
+                    'igst_amount' => 0.0,
+                    'total_tax' => 0.0,
+                ];
+            }
+            $gstGroups[$rateKey]['taxable_value'] = round($gstGroups[$rateKey]['taxable_value'] + $taxable, 2);
+            $gstGroups[$rateKey]['cgst_amount'] = round($gstGroups[$rateKey]['cgst_amount'] + $cgstAmt, 2);
+            $gstGroups[$rateKey]['sgst_amount'] = round($gstGroups[$rateKey]['sgst_amount'] + $sgstAmt, 2);
+            $gstGroups[$rateKey]['igst_amount'] = round($gstGroups[$rateKey]['igst_amount'] + $igstAmt, 2);
+            $gstGroups[$rateKey]['total_tax'] = round($gstGroups[$rateKey]['total_tax'] + $lineTax, 2);
+        }
+
+        ksort($gstGroups);
+
+        $subtotal = (float) $debitNote->subtotal;
+        $taxAmount = (float) $debitNote->tax_amount;
+        $cgstTotal = round($computedCgst, 2);
+        $sgstTotal = round($computedSgst, 2);
+        $igstTotal = round($computedIgst, 2);
+        if ($taxAmount > 0 && $cgstTotal == 0.0 && $sgstTotal == 0.0 && $igstTotal == 0.0) {
+            if ($isIntra) {
+                $cgstTotal = round($taxAmount / 2, 2);
+                $sgstTotal = round($taxAmount - $cgstTotal, 2);
+            } else {
+                $igstTotal = $taxAmount;
+            }
+        }
+
+        $grandTotal = (float) $debitNote->grand_total;
+        $roundOff = round($grandTotal - ($subtotal + $taxAmount), 2);
+        if (abs($roundOff) < 0.005) {
+            $roundOff = 0.0;
+        }
+
+        $formatInrWords = static function (float $val): string {
+            $words = DocumentExporter::numberToIndianWords($val);
+
+            return 'INR ' . preg_replace('/^Rupees\s+/i', '', $words);
+        };
+
+        $billAddr = $invoice?->billingAddress;
+        $shipAddr = $invoice?->shippingAddress;
+
+        $buyerGstin = trim((string) ($billAddr?->gstin ?: ($supplier?->gstin ?: '')));
+        $buyerPan = trim((string) ($supplier?->pan ?: (strlen($buyerGstin) >= 12 ? substr($buyerGstin, 2, 10) : '')));
+        $buyerState = trim((string) ($billAddr?->state ?: ($supplier?->state ?: '')));
+        $buyerStateCode = $gstCompliance->resolveStateCode($buyerState, $buyerGstin);
+
+        $shipGstin = trim((string) ($shipAddr?->gstin ?: $buyerGstin));
+        $shipPan = trim((string) ($supplier?->pan ?: (strlen($shipGstin) >= 12 ? substr($shipGstin, 2, 10) : '')));
+        $shipState = trim((string) ($shipAddr?->state ?: ($supplier?->shipping_state ?: $buyerState)));
+        $shipStateCode = $gstCompliance->resolveStateCode($shipState, $shipGstin);
+
+        $buyer = [
+            'name' => $supplier?->name ?? '—',
+            'address' => trim((string) ($invoice?->billing_address ?: ($billAddr?->address ?: ($supplier?->address ?: '')))),
+            'city' => trim((string) ($billAddr?->city ?: ($supplier?->city ?: ''))),
+            'pincode' => trim((string) ($billAddr?->pincode ?: ($supplier?->pincode ?: ''))),
+            'gstin' => $buyerGstin,
+            'pan' => $buyerPan,
+            'state' => $buyerState,
+            'state_code' => $buyerStateCode,
+            'contact_person' => trim((string) ($supplier?->contact_person ?: '')),
+            'phone' => trim((string) ($billAddr?->phone ?: ($supplier?->phone ?: ''))),
+            'email' => trim((string) ($supplier?->email ?: '')),
+        ];
+
+        $consignee = [
+            'name' => $supplier?->name ?? '—',
+            'address' => trim((string) ($invoice?->shipping_address ?: ($shipAddr?->address ?: ($supplier?->shipping_address ?: $buyer['address'])))),
+            'city' => trim((string) ($shipAddr?->city ?: ($supplier?->shipping_city ?: $buyer['city']))),
+            'pincode' => trim((string) ($shipAddr?->pincode ?: ($supplier?->shipping_pincode ?: $buyer['pincode']))),
+            'gstin' => $shipGstin,
+            'pan' => $shipPan,
+            'state' => $shipState,
+            'state_code' => $shipStateCode,
+            'contact_person' => trim((string) ($shipAddr?->contact_person ?? ($supplier?->contact_person ?: ''))),
+            'phone' => trim((string) ($shipAddr?->phone ?: ($supplier?->shipping_phone ?: $buyer['phone']))),
+            'email' => trim((string) ($supplier?->email ?: '')),
+        ];
+
+        return [
+            'debitNote' => $debitNote,
+            'invoice' => $invoice,
+            'company' => $company,
+            'companyStateCode' => $companyStateCode,
+            'logoSrc' => $logoSrc,
+            'buyer' => $buyer,
+            'consignee' => $consignee,
+            'taxType' => $taxType,
+            'isIntra' => $isIntra,
+            'lines' => $lines,
+            'totalQty' => $totalQty,
+            'totalQtyUnit' => count($unitSet) === 1 ? array_key_first($unitSet) : 'Units',
+            'subtotal' => $subtotal,
+            'cgstTotal' => $cgstTotal,
+            'sgstTotal' => $sgstTotal,
+            'igstTotal' => $igstTotal,
+            'taxAmount' => $taxAmount,
+            'roundOff' => $roundOff,
+            'grandTotal' => $grandTotal,
+            'gstGroups' => array_values($gstGroups),
+            'amountInWords' => $formatInrWords($grandTotal),
+            'taxAmountInWords' => $formatInrWords($taxAmount),
+            'isPdf' => $isPdf,
+            'autoPrint' => $autoPrint,
+        ];
+    }
+
+    protected function resolveTaxTypeForDebitNote(
+        DebitNote $debitNote,
+        ?PurchaseInvoice $invoice,
+        ?Customer $supplier,
+        ?Company $company
+    ): string {
+        if ($invoice && in_array($invoice->tax_type, ['intra', 'inter'], true)) {
+            return $invoice->tax_type;
+        }
+        if ($invoice && (float) ($invoice->igst_amount ?? 0) > 0) {
+            return 'inter';
+        }
+
+        $sellerState = GstTaxCalculationService::resolveSellerState($company);
+        $supplierState = trim((string) ($supplier?->shipping_state ?: ($supplier?->state ?: '')));
+        if ($sellerState !== '' && $supplierState !== '') {
+            return GstTaxCalculationService::isIntraState($sellerState, $supplierState) ? 'intra' : 'inter';
+        }
+
+        $sellerGstin = trim((string) ($company?->gstin ?? ''));
+        $buyerGstin = trim((string) ($supplier?->gstin ?? ''));
+        if (strlen($sellerGstin) >= 2 && strlen($buyerGstin) >= 2 && ctype_digit(substr($sellerGstin, 0, 2)) && ctype_digit(substr($buyerGstin, 0, 2))) {
+            return substr($sellerGstin, 0, 2) === substr($buyerGstin, 0, 2) ? 'intra' : 'inter';
+        }
+
+        return 'intra';
     }
 
     protected function eligibleInvoicesForSupplier(int $supplierId, ?int $companyId = null, string $search = '')

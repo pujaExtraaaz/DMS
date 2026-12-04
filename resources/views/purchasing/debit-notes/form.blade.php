@@ -39,7 +39,6 @@
                 id="supplier_id"
                 name="supplier_id"
                 required
-                data-no-search
                 x-model="supplierId"
                 @change="onSupplierChange()"
                 class="{{ $fieldClass }}"

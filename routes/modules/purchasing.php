@@ -131,6 +131,8 @@ Route::prefix('purchasing')->name('purchasing.')->middleware('role_or_permission
     Route::post('debit-notes', [DebitNoteController::class, 'store'])->name('debit-notes.store');
     Route::get('debit-notes/suppliers/{supplier}/purchase-invoices', [DebitNoteController::class, 'supplierPurchaseInvoices'])->name('debit-notes.supplier-purchase-invoices');
     Route::get('debit-notes/{debitNote}', [DebitNoteController::class, 'show'])->name('debit-notes.show');
+    Route::get('debit-notes/{debitNote}/preview', [DebitNoteController::class, 'preview'])->name('debit-notes.preview');
+    Route::get('debit-notes/{debitNote}/pdf', [DebitNoteController::class, 'pdf'])->name('debit-notes.pdf');
     Route::post('debit-notes/{debitNote}/approve', [DebitNoteController::class, 'approve'])->name('debit-notes.approve');
     Route::post('debit-notes/{debitNote}/post', [DebitNoteController::class, 'post'])->name('debit-notes.post');
     Route::post('debit-notes/{debitNote}/cancel', [DebitNoteController::class, 'cancel'])->name('debit-notes.cancel');
