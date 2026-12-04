@@ -1204,6 +1204,7 @@ function selectPoProduct(productId) {
 function clearPoProductSelection(btn) {
     const row = btn.closest('tr');
     if (!row) return;
+    syncPoProductThumbnail(row, '', '');
 
     const select = row.querySelector('.po-product');
     const searchInput = row.querySelector('.po-product-search');
@@ -1285,16 +1286,41 @@ function updateHighlight(items) {
     });
 }
 
+function syncPoProductThumbnail(row, imageUrl, title) {
+    const box = row?.querySelector('.po-product-thumb');
+    if (!box) return;
+    if (!imageUrl) {
+        box.innerHTML = '<svg class="h-5 w-5 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" /></svg>';
+        return;
+    }
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'h-full w-full flex items-center justify-center p-0.5 cursor-zoom-in';
+    btn.onclick = () => window.dispatchEvent(new CustomEvent('open-image-lightbox', { detail: { src: imageUrl, title: title || 'Product Image' } }));
+    const img = document.createElement('img');
+    img.src = imageUrl;
+    img.alt = title || 'Product Image';
+    img.className = 'h-full w-full object-contain';
+    img.onerror = () => syncPoProductThumbnail(row, '', '');
+    btn.appendChild(img);
+    box.innerHTML = '';
+    box.appendChild(btn);
+}
+
 async function handlePoProductChange(select) {
     const row = select.closest('tr');
     if (!row) return;
 
     const opt = select.options[select.selectedIndex];
-    if (!opt || !opt.value) return;
+    if (!opt || !opt.value) {
+        syncPoProductThumbnail(row, '', '');
+        return;
+    }
 
     const productMeta = (typeof poProductsList !== 'undefined')
         ? poProductsList.find(p => String(p.id) === String(opt.value))
         : null;
+    syncPoProductThumbnail(row, opt.getAttribute('data-image') || productMeta?.image_url || '', opt.textContent || productMeta?.name || '');
     const taxRate = parseFloat(opt.getAttribute('data-tax')) || Number(productMeta?.tax_rate) || 0;
     const cost = parseFloat(opt.getAttribute('data-cost')) || Number(productMeta?.purchase_price) || 0;
     const mrp = parseFloat(opt.getAttribute('data-mrp')) || Number(productMeta?.mrp) || 0;

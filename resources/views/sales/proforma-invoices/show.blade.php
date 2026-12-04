@@ -123,7 +123,12 @@
                 @foreach($proforma->items as $idx => $item)
                     <tr>
                         <td class="px-2 py-2 text-slate-500">{{ $idx + 1 }}</td>
-                        <td class="px-2 py-2 font-medium text-slate-900">{{ $item->item_name ?? $item->description ?? '—' }}</td>
+                        <td class="px-2 py-2 font-medium text-slate-900">
+                            <div class="flex items-center gap-2">
+                                <x-ui.product-thumbnail :src="$item->product?->image_url" :alt="$item->item_name ?? $item->description" size="sm" />
+                                <span>{{ $item->item_name ?? $item->description ?? '—' }}</span>
+                            </div>
+                        </td>
                         <td class="px-2 py-2 font-mono text-slate-600">{{ $item->hsn_code ?? '—' }}</td>
                         <td class="px-2 py-2 font-mono text-slate-600">{{ $item->batch_no ?? '—' }}</td>
                         <td class="px-2 py-2 text-right">{{ number_format((float) $item->quantity, 2) }}</td>

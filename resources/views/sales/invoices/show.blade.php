@@ -147,12 +147,15 @@
             @foreach($invoice->items as $item)
                 <tr>
                     <td class="px-6 py-4 text-sm">
-                        <div class="font-medium text-slate-900">
-                            {{ $item->product?->name ?? $item->description ?? $item->item_name }}
-                            @if($item->is_general ?? false)
-                                <span class="ml-1 inline-flex items-center rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">General</span>
-                            @endif
-                        </div>
+                        <div class="flex items-center gap-2.5">
+                            <x-ui.product-thumbnail :src="$item->product?->image_url" :alt="$item->product?->name ?? $item->description ?? $item->item_name" size="sm" />
+                            <div>
+                                <div class="font-medium text-slate-900">
+                                    {{ $item->product?->name ?? $item->description ?? $item->item_name }}
+                                    @if($item->is_general ?? false)
+                                        <span class="ml-1 inline-flex items-center rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">General</span>
+                                    @endif
+                                </div>
                         @php
                             $serials = is_array($item->serial_numbers) ? $item->serial_numbers : (filled($item->serial_numbers) ? explode(',', $item->serial_numbers) : []);
                             $serials = array_filter(array_map('trim', $serials));
@@ -162,6 +165,8 @@
                                 <span class="font-semibold text-slate-500">S/N:</span> {{ implode(', ', $serials) }}
                             </div>
                         @endif
+                            </div>
+                        </div>
                     </td>
                     <td class="px-6 py-4 text-sm text-right font-mono">{{ $item->quantity }} {{ $item->uom?->code }}</td>
                     <td class="px-6 py-4 text-sm text-right font-mono">₹{{ number_format($item->unit_price, 2) }}</td>

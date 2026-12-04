@@ -194,12 +194,19 @@ class OrderController extends Controller
                 ->find($request->input('customer_id'));
         }
 
-        $initialItems = collect(old('items', []))
-            ->map(function (array $item) {
+        $oldItems = collect(old('items', []));
+        $oldProductImages = $oldItems->pluck('product_id')->filter()->isNotEmpty()
+            ? Product::query()->whereIn('id', $oldItems->pluck('product_id')->filter()->unique())->get()->keyBy('id')
+            : collect();
+
+        $initialItems = $oldItems
+            ->map(function (array $item) use ($oldProductImages) {
+                $pid = $item['product_id'] ?? null;
                 return [
-                    'product_id' => $item['product_id'] ?? null,
+                    'product_id' => $pid,
                     'product_name' => $item['product_name'] ?? null,
                     'product_sku' => $item['product_sku'] ?? null,
+                    'image_url' => $pid ? $oldProductImages->get($pid)?->image_url : null,
                     'uom_id' => $item['uom_id'] ?? null,
                     'quantity' => $item['quantity'] ?? 1,
                     'unit_price' => $item['unit_price'] ?? null,
@@ -346,6 +353,7 @@ class OrderController extends Controller
                 'base_uom_id',
                 'selling_price',
                 'tax_rate',
+                'image_path',
             ]);
 
         return response()->json(
@@ -359,6 +367,7 @@ class OrderController extends Controller
                 'base_uom_code' => $product->baseUom?->code,
                 'selling_price' => $product->selling_price,
                 'tax_rate' => (float) ($product->tax_rate ?? 0),
+                'image_url' => $product->image_url,
                 'label' => trim(
                     $product->name .
                     ($product->sku ? " ({$product->sku})" : '')
@@ -605,6 +614,7 @@ class OrderController extends Controller
                 'product_id' => $item->product_id,
                 'product_name' => $item->product?->name,
                 'product_sku' => $item->product?->sku,
+                'image_url' => $item->product?->image_url,
                 'uom_id' => $item->uom_id,
                 'quantity' => (float) $item->quantity,
                 'unit_price' => (float) $item->unit_price,

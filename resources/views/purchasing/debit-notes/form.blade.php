@@ -323,6 +323,80 @@
     <x-ui.button type="submit" variant="primary">Save Debit Note</x-ui.button>
 </form>
 </x-ui.card>
+
+@push('scripts')
+<script>
+function debitNoteForm(config) {
+    return {
+        supplierId: config.initialSupplierId || '',
+        purchaseInvoiceId: config.initialInvoiceId || '',
+        invoices: Array.isArray(config.initialInvoices) ? config.initialInvoices : [],
+        invoicesUrlTemplate: config.invoicesUrlTemplate || '',
+        loadingInvoices: false,
+        invoiceError: '',
+
+        init() {
+            if (this.supplierId && this.invoices.length === 0) {
+                this.fetchSupplierInvoices(this.supplierId, true);
+            }
+        },
+
+        async onSupplierChange() {
+            this.purchaseInvoiceId = '';
+            this.invoiceError = '';
+            this.syncInvoiceSelectDisplay();
+
+            if (!this.supplierId) {
+                this.invoices = [];
+                this.syncInvoiceSelectDisplay();
+                return;
+            }
+
+            await this.fetchSupplierInvoices(this.supplierId, false);
+        },
+
+        async fetchSupplierInvoices(supplierId, preserveSelected) {
+            if (!supplierId || !this.invoicesUrlTemplate) return;
+            this.loadingInvoices = true;
+            this.invoiceError = '';
+
+            try {
+                const url = this.invoicesUrlTemplate.replace('__SUPPLIER__', encodeURIComponent(supplierId));
+                const response = await fetch(url, {
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                });
+                if (!response.ok) {
+                    throw new Error('HTTP ' + response.status);
+                }
+                const data = await response.json();
+                this.invoices = Array.isArray(data.invoices) ? data.invoices : [];
+                if (!preserveSelected || !this.invoices.some(i => String(i.id) === String(this.purchaseInvoiceId))) {
+                    this.purchaseInvoiceId = '';
+                }
+            } catch (err) {
+                console.error('Failed to load supplier purchase invoices:', err);
+                this.invoices = [];
+                this.purchaseInvoiceId = '';
+                this.invoiceError = 'Failed to load purchase invoices for this supplier. Please try again.';
+            } finally {
+                this.loadingInvoices = false;
+                this.$nextTick(() => this.syncInvoiceSelectDisplay());
+            }
+        },
+
+        syncInvoiceSelectDisplay() {
+            const sel = document.getElementById('purchase_invoice_id');
+            if (!sel) return;
+            sel.value = this.purchaseInvoiceId || '';
+            sel.dispatchEvent(new CustomEvent('dms:select-value-updated', { bubbles: false }));
+        }
+    };
+}
+</script>
+@endpush
 @endsection
 
 @push('scripts')

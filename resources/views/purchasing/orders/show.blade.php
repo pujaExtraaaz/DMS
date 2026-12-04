@@ -61,7 +61,12 @@
 <tbody class="divide-y">
 @foreach($order->items as $item)
 <tr>
-<td class="px-3 py-2">{{ $item->product?->name }}</td>
+<td class="px-3 py-2">
+    <div class="flex items-center gap-2">
+        <x-ui.product-thumbnail :src="$item->product?->image_url" :alt="$item->product?->name" size="sm" />
+        <span>{{ $item->product?->name }}</span>
+    </div>
+</td>
 <td class="px-3 py-2 font-mono text-xs">{{ $item->batch_no ?? '-' }}</td>
 <td class="px-3 py-2">{{ $item->uom?->code }}</td>
 <td class="px-3 py-2 text-right">{{ number_format($item->quantity, 2) }}</td>

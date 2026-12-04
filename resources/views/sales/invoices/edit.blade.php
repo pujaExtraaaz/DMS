@@ -68,6 +68,7 @@
             'selling_discount_type' => $p->selling_discount_type ?? 'percent',
             'selling_discount_value' => (float) ($p->selling_discount_value ?? 0),
             'hsn_code' => $p->hsn_code ?? '',
+            'image_url' => $p->image_url ?? '',
         ];
     })->values()->toArray();
 
@@ -2355,7 +2356,12 @@ function editSalesInvoiceForm() {
                                     </template>
 
                                     <template x-if="!row.is_general">
-                                        <div>
+                                        <div class="flex items-start gap-2.5">
+                                            <x-ui.product-image-cell
+                                                src-expr="(products.find(p => String(p.id) === String(row.product_id))?.image_url || '')"
+                                                title-expr="(products.find(p => String(p.id) === String(row.product_id))?.name || 'Product image')"
+                                            />
+                                            <div class="flex-1 min-w-0">
                                     <select :name="`items[${i}][product_id]`"
                                             x-model="row.product_id"
                                             @change="onProductChange(i)"
@@ -2399,6 +2405,7 @@ function editSalesInvoiceForm() {
                                         <p class="mt-1 text-[10px] text-amber-700 font-medium"
                                            x-text="`Requires ${Math.round(Number(row.quantity) || 1)} serial number(s), comma separated.`"></p>
                                     </div>
+                                        </div>
                                         </div>
                                     </template>
                                 </td>

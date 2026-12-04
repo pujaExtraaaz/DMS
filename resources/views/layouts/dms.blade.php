@@ -278,5 +278,6 @@
     <script src="{{ asset('js/searchable-select.js') }}?v=20261204c" defer></script>
     @stack('scripts')
     @include('partials.sync-conflict')
+    <x-ui.image-lightbox />
 </body>
 </html>

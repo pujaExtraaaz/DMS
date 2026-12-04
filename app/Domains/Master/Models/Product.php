@@ -208,6 +208,19 @@ class Product extends Model
     /**
      * Provide seamless compatibility between 'model' and 'models' access.
      */
+    public function getImageUrlAttribute(): ?string
+    {
+        if (blank($this->image_path)) {
+            return null;
+        }
+
+        if (str_starts_with($this->image_path, 'http://') || str_starts_with($this->image_path, 'https://')) {
+            return $this->image_path;
+        }
+
+        return asset('storage/' . ltrim($this->image_path, '/'));
+    }
+
     public function getModelsAttribute(): ?string
     {
         return $this->attributes['model'] ?? null;

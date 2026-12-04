@@ -420,7 +420,12 @@
                                 </template>
 
                                 <template x-if="!row.is_general">
-                                    <div>
+                                    <div class="flex items-start gap-2.5">
+                                        <x-ui.product-image-cell
+                                            src-expr="(products.find(p => String(p.id) === String(row.product_id))?.image_url || '')"
+                                            title-expr="(products.find(p => String(p.id) === String(row.product_id))?.name || 'Product image')"
+                                        />
+                                        <div class="flex-1 min-w-0">
                                 <select :name="`items[${i}][product_id]`"
                                         x-model="row.product_id"
                                         @change="onProductChange(i)"
@@ -452,6 +457,7 @@
                                             </template>
                                         </div>
                                     </template>
+                                        </div>
                                     </div>
                                 </template>
                             </td>

@@ -513,7 +513,12 @@
                                 </template>
 
                                 <template x-if="!row.is_general">
-                                    <div>
+                                    <div class="flex items-start gap-2.5">
+                                        <x-ui.product-image-cell
+                                            src-expr="(products.find(p => String(p.id) === String(row.product_id))?.image_url || '')"
+                                            title-expr="(products.find(p => String(p.id) === String(row.product_id))?.name || 'Product image')"
+                                        />
+                                        <div class="flex-1 min-w-0">
                                         <div class="flex items-center justify-between gap-2 mb-1">
                                             <span class="text-[11px] font-semibold text-slate-500">Product</span>
                                             <a :href="createProductUrl(i)"
@@ -557,6 +562,7 @@
                                                 </template>
                                             </div>
                                         </template>
+                                        </div>
                                     </div>
                                 </template>
                             </td>
