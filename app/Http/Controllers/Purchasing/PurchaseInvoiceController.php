@@ -1308,6 +1308,7 @@ class PurchaseInvoiceController extends Controller
                     'tracking_type' => $product->tracking_type ?? 'none',
                     'is_serial_tracked' => $product->isSerialTracked(),
                     'track_serial' => $product->isSerialTracked(),
+                    'image_url' => $product->image_url,
                     'base_uom' => $product->baseUom
                         ? ['id' => $product->baseUom->id, 'code' => $product->baseUom->code, 'name' => $product->baseUom->name]
                         : null,

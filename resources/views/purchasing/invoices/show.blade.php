@@ -181,16 +181,21 @@
 @foreach($invoice->items as $item)
 <tr>
 <td class="px-3 py-2">
-    <div class="font-medium text-slate-900">{{ $item->product?->name }}</div>
-    @php
-        $isSerialTracked = $item->product ? $item->product->isSerialTracked() : false;
-        $serials = $isSerialTracked ? $item->serialNumbers() : [];
-    @endphp
-    @if($isSerialTracked && !empty($serials))
-        <div class="text-[11px] text-indigo-700 font-mono mt-0.5">
-            <span class="font-semibold text-indigo-900">S/N:</span> {{ implode(', ', $serials) }}
+    <div class="flex items-center gap-2.5">
+        <x-ui.product-thumbnail :src="$item->product?->image_url" :alt="$item->product?->name" size="sm" />
+        <div>
+            <div class="font-medium text-slate-900">{{ $item->product?->name }}</div>
+            @php
+                $isSerialTracked = $item->product ? $item->product->isSerialTracked() : false;
+                $serials = $isSerialTracked ? $item->serialNumbers() : [];
+            @endphp
+            @if($isSerialTracked && !empty($serials))
+                <div class="text-[11px] text-indigo-700 font-mono mt-0.5">
+                    <span class="font-semibold text-indigo-900">S/N:</span> {{ implode(', ', $serials) }}
+                </div>
+            @endif
         </div>
-    @endif
+    </div>
 </td>
 <td class="px-3 py-2">{{ $item->batch_no ?: '—' }}</td>
 <td class="px-3 py-2 text-right">{{ number_format($item->quantity, 2) }}</td>

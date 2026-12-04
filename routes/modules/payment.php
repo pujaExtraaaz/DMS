@@ -51,7 +51,12 @@ Route::prefix('credit-notes')->name('credit-notes.')->middleware('role_or_permis
     Route::get('/', [CreditNoteController::class, 'index'])->name('index');
     Route::get('/create', [CreditNoteController::class, 'create'])->name('create');
     Route::post('/', [CreditNoteController::class, 'store'])->name('store');
+    Route::get('/customers/{customer}/invoices', [CreditNoteController::class, 'customerInvoices'])->name('customer-invoices');
+    Route::get('/invoices/{invoice}/details', [CreditNoteController::class, 'invoiceDetails'])->name('invoice-details');
+    Route::get('/products/{product}/uoms', [CreditNoteController::class, 'productUoms'])->name('product-uoms');
     Route::get('/{credit_note}', [CreditNoteController::class, 'show'])->name('show');
+    Route::get('/{credit_note}/preview', [CreditNoteController::class, 'preview'])->name('preview');
+    Route::get('/{credit_note}/pdf', [CreditNoteController::class, 'pdf'])->name('pdf');
     Route::post('/{credit_note}/approve', [CreditNoteController::class, 'approve'])->name('approve');
     Route::post('/{credit_note}/post', [CreditNoteController::class, 'post'])->name('post');
 });

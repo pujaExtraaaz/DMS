@@ -34,7 +34,12 @@
             </x-slot>
             @foreach($item->items as $line)
                 <tr>
-                    <td class="px-6 py-4 text-sm">{{ $line->product?->name ?? '—' }}</td>
+                    <td class="px-6 py-4 text-sm">
+                        <div class="flex items-center gap-2">
+                            <x-ui.product-thumbnail :src="$line->product?->image_url" :alt="$line->product?->name" size="sm" />
+                            <span>{{ $line->product?->name ?? '—' }}</span>
+                        </div>
+                    </td>
                     <td class="px-6 py-4 text-sm text-right">{{ $line->quantity }} {{ $line->uom?->code }}</td>
                     <td class="px-6 py-4 text-sm text-right">{{ $line->qty_returned }}</td>
                     <td class="px-6 py-4 text-sm text-right font-semibold">{{ max(0, (float)$line->quantity - (float)$line->qty_returned) }}</td>

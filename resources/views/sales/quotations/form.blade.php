@@ -171,7 +171,9 @@
                                 <label class="text-xs text-slate-500 block mb-1">Image</label>
                                 <div class="relative h-14 w-14 rounded-lg border border-slate-200 bg-slate-50 overflow-hidden flex items-center justify-center">
                                     <template x-if="row.image_preview">
-                                        <img :src="row.image_preview" alt="" class="h-full w-full object-contain">
+                                        <button type="button" @click="$dispatch('open-image-lightbox', { src: row.image_preview, title: row.description || 'Product Image' })" class="h-full w-full flex items-center justify-center cursor-zoom-in">
+                                            <img :src="row.image_preview" alt="Product image" class="h-full w-full object-contain">
+                                        </button>
                                     </template>
                                     <template x-if="!row.image_preview">
                                         <span class="text-[10px] text-slate-400 text-center px-1">No image</span>

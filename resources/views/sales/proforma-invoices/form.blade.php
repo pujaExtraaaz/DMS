@@ -32,6 +32,7 @@
             'tax_rate' => (float) ($p->tax_rate ?? 0),
             'discount_type' => $p->selling_discount_type ?? 'percent',
             'discount_value' => (float) ($p->selling_discount_value ?? 0),
+            'image_url' => $p->image_url ?? '',
         ],
     ]);
 
@@ -212,15 +213,20 @@
                 <tbody class="divide-y divide-slate-100">
                     <template x-for="(line, index) in items" :key="index">
                         <tr>
-                            <td class="px-2 py-2 space-y-1">
-                                <select :name="`items[${index}][product_id]`" x-model="line.product_id" @change="onProductChange(index)" class="block w-full rounded border-gray-300 text-xs">
-                                    <option value="">-- Custom / Service Item --</option>
-                                    @foreach($products as $p)
-                                        <option value="{{ $p->id }}">{{ $p->name }} @if($p->sku)({{ $p->sku }})@endif</option>
-                                    @endforeach
-                                </select>
-                                <input type="hidden" :name="`items[${index}][is_general]`" :value="line.product_id ? 0 : 1" />
-                                <input type="text" :name="`items[${index}][description]`" x-model="line.description" placeholder="Item / Service Description" class="block w-full rounded border-gray-300 text-xs" />
+                            <td class="px-2 py-2">
+                                <div class="flex items-start gap-2.5">
+                                    <x-ui.product-image-cell src-expr="getProductImage(line.product_id)" title-expr="line.description || 'Product image'" />
+                                    <div class="flex-1 min-w-0 space-y-1">
+                                        <select :name="`items[${index}][product_id]`" x-model="line.product_id" @change="onProductChange(index)" class="block w-full rounded border-gray-300 text-xs">
+                                            <option value="">-- Custom / Service Item --</option>
+                                            @foreach($products as $p)
+                                                <option value="{{ $p->id }}">{{ $p->name }} @if($p->sku)({{ $p->sku }})@endif</option>
+                                            @endforeach
+                                        </select>
+                                        <input type="hidden" :name="`items[${index}][is_general]`" :value="line.product_id ? 0 : 1" />
+                                        <input type="text" :name="`items[${index}][description]`" x-model="line.description" placeholder="Item / Service Description" class="block w-full rounded border-gray-300 text-xs" />
+                                    </div>
+                                </div>
                             </td>
                             <td class="px-2 py-2 align-top">
                                 <input type="text" :name="`items[${index}][hsn_code]`" x-model="line.hsn_code" placeholder="HSN/SAC" class="block w-full rounded border-gray-300 text-xs font-mono" />
@@ -360,6 +366,12 @@ function proformaForm(config) {
                 this.taxType = this.placeOfSupply.trim().toLowerCase() === this.companyState.trim().toLowerCase()
                     ? 'intra' : 'inter';
             }
+        },
+
+        getProductImage(productId) {
+            if (!productId) return '';
+            const p = this.productsMap[String(productId)];
+            return p ? (p.image_url || '') : '';
         },
 
         onProductChange(index) {

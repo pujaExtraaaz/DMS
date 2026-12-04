@@ -26,6 +26,7 @@
             'selling_discount_type' => $p->selling_discount_type ?? 'percent',
             'selling_discount_value' => (float) ($p->selling_discount_value ?? 0),
             'hsn_code' => $p->hsn_code ?? '',
+            'image_url' => $p->image_url ?? '',
         ];
     })->values()->toArray();
 
@@ -907,17 +908,22 @@
                                 </template>
 
                                 <template x-if="!row.is_general">
-                                    <div>
-                                        <select :name="`items[${i}][product_id]`"
-                                                x-model="row.product_id"
-                                                @change="onProductChange(i)"
-                                                required
-                                                class="block w-full rounded-md border-gray-300 text-xs sm:text-sm font-medium text-slate-800 shadow-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 h-[38px] px-3 py-2 bg-white">
-                                            <option value="">Select product...</option>
-                                            <template x-for="p in products" :key="p.id">
-                                                <option :value="p.id" x-text="p.name" :selected="String(p.id) === String(row.product_id)"></option>
-                                            </template>
-                                        </select>
+                                    <div class="flex items-start gap-2.5">
+                                        <x-ui.product-image-cell
+                                            src-expr="(products.find(p => String(p.id) === String(row.product_id))?.image_url || '')"
+                                            title-expr="(products.find(p => String(p.id) === String(row.product_id))?.name || 'Product image')"
+                                        />
+                                        <div class="flex-1 min-w-0">
+                                            <select :name="`items[${i}][product_id]`"
+                                                    x-model="row.product_id"
+                                                    @change="onProductChange(i)"
+                                                    required
+                                                    class="block w-full rounded-md border-gray-300 text-xs sm:text-sm font-medium text-slate-800 shadow-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 h-[38px] px-3 py-2 bg-white">
+                                                <option value="">Select product...</option>
+                                                <template x-for="p in products" :key="p.id">
+                                                    <option :value="p.id" x-text="p.name" :selected="String(p.id) === String(row.product_id)"></option>
+                                                </template>
+                                            </select>
                                         <div class="mt-1 flex items-center justify-between text-[11px]">
                                             <a href="{{ route('masters.products.create', ['return_to' => 'invoices.create', 'return_url' => route('invoices.create')]) }}"
                                                @click="saveDraftAndRedirectToProduct($event, i)"
@@ -954,6 +960,7 @@
                                                    class="block w-full rounded-md border-gray-300 px-2.5 py-2 text-xs font-mono text-slate-800 shadow-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500">
                                             <p class="mt-1 text-[10px] text-amber-700 font-medium"
                                                x-text="`Requires ${Math.round(Number(row.quantity) || 1)} serial number(s), comma separated.`"></p>
+                                        </div>
                                         </div>
                                     </div>
                                 </template>

@@ -930,31 +930,34 @@
                                             </a>
                                         </div>
 
-                                        <div class="relative">
-                                            <input
-                                                type="text"
-                                                autocomplete="off"
-                                                class="product-search block w-full rounded-lg border-gray-300 pr-10 text-sm focus:border-indigo-500 focus:ring-indigo-500"
-                                                x-model="row.productLabel"
-                                                @focus="openProductDropdown(row, $event.target)"
-                                                @click="openProductDropdown(row, $event.target)"
-                                                @input="
-                                                    searchProducts(row, $event.target.value);
-                                                    positionProductDropdown(row, $event.target)
-                                                "
-                                                placeholder="Select or Search Product..."
-                                            >
+                                        <div class="flex items-center gap-2.5">
+                                            <x-ui.product-image-cell src-expr="row.imageUrl" title-expr="row.productLabel || 'Product image'" />
+                                            <div class="relative flex-1 min-w-0">
+                                                <input
+                                                    type="text"
+                                                    autocomplete="off"
+                                                    class="product-search block w-full rounded-lg border-gray-300 pr-10 text-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                                    x-model="row.productLabel"
+                                                    @focus="openProductDropdown(row, $event.target)"
+                                                    @click="openProductDropdown(row, $event.target)"
+                                                    @input="
+                                                        searchProducts(row, $event.target.value);
+                                                        positionProductDropdown(row, $event.target)
+                                                    "
+                                                    placeholder="Select or Search Product..."
+                                                >
 
-                                            <button
-                                                type="button"
-                                                @mousedown.prevent="toggleProductDropdown(row, $event)"
-                                                class="product-dropdown-arrow absolute inset-y-0 right-0 flex w-10 items-center justify-center text-gray-400 hover:text-gray-600"
-                                                tabindex="-1"
-                                            >
-                                                <svg class="h-4 w-4 transition-transform" :class="row.productResultsOpen ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                                                </svg>
-                                            </button>
+                                                <button
+                                                    type="button"
+                                                    @mousedown.prevent="toggleProductDropdown(row, $event)"
+                                                    class="product-dropdown-arrow absolute inset-y-0 right-0 flex w-10 items-center justify-center text-gray-400 hover:text-gray-600"
+                                                    tabindex="-1"
+                                                >
+                                                    <svg class="h-4 w-4 transition-transform" :class="row.productResultsOpen ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                                                    </svg>
+                                                </button>
+                                            </div>
                                         </div>
 
                                         <input type="hidden" :name="`items[${index}][product_id]`" x-model="row.productId">
@@ -1526,6 +1529,7 @@ function orderEditor() {
                     for (const item of initialItems) {
                         const row = this.emptyRow();
                         row.productId = item.product_id || '';
+                        row.imageUrl = item.image_url || item.imageUrl || '';
                         row.productLabel = item.product_name
                             ? `${item.product_name}${item.product_sku ? ' (' + item.product_sku + ')' : ''}`
                             : '';
@@ -1632,6 +1636,7 @@ function orderEditor() {
             return {
                 key: this.nextKey++,
                 productId: '',
+                imageUrl: '',
                 productLabel: '',
                 selectedProductLabel: '',
                 productResults: [],
@@ -1884,6 +1889,7 @@ function orderEditor() {
 
         async selectProduct(row, product) {
             row.productId = String(product.id);
+            row.imageUrl = product.image_url || '';
             row.taxRate = Number(product.tax_rate || 0);
             row.productLabel = product.label || `${product.name}${product.sku ? ' (' + product.sku + ')' : ''}`;
             row.selectedProductLabel = row.productLabel;

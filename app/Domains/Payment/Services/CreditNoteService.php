@@ -3,11 +3,15 @@
 namespace App\Domains\Payment\Services;
 
 use App\Domains\Inventory\Services\StockMovementService;
+use App\Domains\Master\Models\Customer;
 use App\Domains\Master\Models\Product;
 use App\Domains\Master\Models\Uom;
+use App\Domains\Master\Services\GstTaxCalculationService;
+use App\Domains\Organization\Models\Company;
 use App\Domains\Payment\Models\CreditNote;
 use App\Domains\Payment\Models\CreditNoteItem;
 use App\Domains\Organization\Services\FinancialYearService;
+use App\Domains\Sales\Models\Invoice;
 use App\Models\User;
 use App\Support\AuditLogService;
 use App\Support\DocumentNumberService;
@@ -28,19 +32,80 @@ class CreditNoteService
     {
         return DB::transaction(function () use ($data, $actor) {
             $items = $data['items'] ?? [];
+            $taxType = $this->resolveTaxType($data);
+            $isIntraState = $taxType === 'intra';
+
+            $productIds = collect($items)->pluck('product_id')->filter()->unique()->values();
+            $productsById = $productIds->isNotEmpty()
+                ? Product::query()->whereIn('id', $productIds)->get()->keyBy('id')
+                : collect();
+
             $subtotal = 0.0;
             $tax = 0.0;
+            $totalCgst = 0.0;
+            $totalSgst = 0.0;
+            $totalIgst = 0.0;
+            $preparedItems = [];
 
             foreach ($items as $item) {
-                $line = round((float) $item['quantity'] * (float) $item['unit_price'], 2);
-                $lineTax = round((float) ($item['tax_amount'] ?? 0), 2);
-                $subtotal += $line;
+                $qty = max(0.0, (float) ($item['quantity'] ?? 0));
+                $unitPrice = max(0.0, (float) ($item['unit_price'] ?? 0));
+                $taxable = round($qty * $unitPrice, 2);
+
+                $product = ! empty($item['product_id']) ? $productsById->get((int) $item['product_id']) : null;
+                $hasExplicitTaxRate = array_key_exists('tax_rate', $item) && $item['tax_rate'] !== null && $item['tax_rate'] !== '';
+                $taxRate = $hasExplicitTaxRate
+                    ? max(0.0, (float) $item['tax_rate'])
+                    : (float) ($product?->tax_rate ?? 0);
+
+                if ($hasExplicitTaxRate || ($taxRate > 0 && ! array_key_exists('tax_amount', $item))) {
+                    $lineTax = round($taxable * ($taxRate / 100), 2);
+                } elseif (array_key_exists('tax_amount', $item) && $item['tax_amount'] !== null && $item['tax_amount'] !== '') {
+                    $lineTax = round(max(0.0, (float) $item['tax_amount']), 2);
+                } else {
+                    $lineTax = round($taxable * ($taxRate / 100), 2);
+                }
+
+                $cgstRate = $isIntraState ? round($taxRate / 2, 2) : 0.0;
+                $sgstRate = $isIntraState ? round($taxRate / 2, 2) : 0.0;
+                $igstRate = $isIntraState ? 0.0 : $taxRate;
+
+                $cgstAmount = $isIntraState ? round($lineTax / 2, 2) : 0.0;
+                $sgstAmount = $isIntraState ? round($lineTax - $cgstAmount, 2) : 0.0;
+                $igstAmount = $isIntraState ? 0.0 : $lineTax;
+
+                $subtotal += $taxable;
                 $tax += $lineTax;
+                $totalCgst += $cgstAmount;
+                $totalSgst += $sgstAmount;
+                $totalIgst += $igstAmount;
+
+                $preparedItems[] = [
+                    'product_id' => $item['product_id'] ?? null,
+                    'uom_id' => $item['uom_id'] ?? null,
+                    'hsn_code' => $item['hsn_code'] ?? $product?->hsn_code ?? null,
+                    'quantity' => $qty,
+                    'unit_price' => $unitPrice,
+                    'taxable_amount' => $taxable,
+                    'tax_rate' => $taxRate,
+                    'cgst_rate' => $cgstRate,
+                    'sgst_rate' => $sgstRate,
+                    'igst_rate' => $igstRate,
+                    'tax_amount' => $lineTax,
+                    'cgst_amount' => $cgstAmount,
+                    'sgst_amount' => $sgstAmount,
+                    'igst_amount' => $igstAmount,
+                    'line_total' => round($taxable + $lineTax, 2),
+                    'description' => $item['description'] ?? null,
+                ];
             }
 
             if ($items === [] && isset($data['grand_total'])) {
                 $subtotal = (float) $data['grand_total'];
                 $tax = (float) ($data['tax_amount'] ?? 0);
+                $totalCgst = $isIntraState ? round($tax / 2, 2) : 0.0;
+                $totalSgst = $isIntraState ? round($tax - $totalCgst, 2) : 0.0;
+                $totalIgst = $isIntraState ? 0.0 : $tax;
             }
 
             $creditNote = CreditNote::create([
@@ -50,32 +115,66 @@ class CreditNoteService
                 'credit_note_date' => $data['credit_note_date'],
                 'reason' => $data['reason'] ?? 'other',
                 'status' => 'draft',
-                'subtotal' => $subtotal,
-                'tax_amount' => $tax,
+                'tax_type' => $taxType,
+                'subtotal' => round($subtotal, 2),
+                'tax_amount' => round($tax, 2),
+                'cgst_amount' => round($totalCgst, 2),
+                'sgst_amount' => round($totalSgst, 2),
+                'igst_amount' => round($totalIgst, 2),
                 'grand_total' => round($subtotal + $tax, 2),
                 'affects_stock' => (bool) ($data['affects_stock'] ?? ($data['reason'] ?? '') === 'return'),
                 'notes' => $data['notes'] ?? null,
                 'created_by_name' => $this->auditLogService->actorName($actor->name),
             ]);
 
-            foreach ($items as $item) {
-                $line = round((float) $item['quantity'] * (float) $item['unit_price'], 2);
-                CreditNoteItem::create([
+            foreach ($preparedItems as $prepared) {
+                CreditNoteItem::create(array_merge([
                     'credit_note_id' => $creditNote->id,
-                    'product_id' => $item['product_id'] ?? null,
-                    'uom_id' => $item['uom_id'] ?? null,
-                    'quantity' => $item['quantity'] ?? 0,
-                    'unit_price' => $item['unit_price'] ?? 0,
-                    'tax_amount' => $item['tax_amount'] ?? 0,
-                    'line_total' => $line + (float) ($item['tax_amount'] ?? 0),
-                    'description' => $item['description'] ?? null,
-                ]);
+                ], $prepared));
             }
 
             $this->auditLogService->record($creditNote, 'created', $actor->name);
 
             return $creditNote->load(['customer', 'items.product', 'items.uom', 'invoice']);
         });
+    }
+
+    protected function resolveTaxType(array $data): string
+    {
+        if (! empty($data['tax_type']) && in_array($data['tax_type'], ['intra', 'inter'], true)) {
+            return $data['tax_type'];
+        }
+
+        if (! empty($data['invoice_id'])) {
+            $invoice = Invoice::query()->find($data['invoice_id']);
+            if ($invoice) {
+                if (in_array($invoice->tax_type, ['intra', 'inter'], true)) {
+                    return $invoice->tax_type;
+                }
+                if ((float) ($invoice->igst_amount ?? 0) > 0) {
+                    return 'inter';
+                }
+            }
+        }
+
+        if (! empty($data['customer_id'])) {
+            $customer = Customer::query()->find($data['customer_id']);
+            if ($customer) {
+                $company = Company::find($customer->company_id) ?? Company::resolveCurrent() ?? Company::first();
+                $sellerState = GstTaxCalculationService::resolveSellerState($company);
+                $customerState = trim((string) ($customer->shipping_state ?: ($customer->state ?: '')));
+                if ($sellerState !== '' && $customerState !== '') {
+                    return GstTaxCalculationService::isIntraState($sellerState, $customerState) ? 'intra' : 'inter';
+                }
+                $sellerGstin = trim((string) ($company?->gstin ?? ''));
+                $buyerGstin = trim((string) ($customer->gstin ?? ''));
+                if (strlen($sellerGstin) >= 2 && strlen($buyerGstin) >= 2 && ctype_digit(substr($sellerGstin, 0, 2)) && ctype_digit(substr($buyerGstin, 0, 2))) {
+                    return substr($sellerGstin, 0, 2) === substr($buyerGstin, 0, 2) ? 'intra' : 'inter';
+                }
+            }
+        }
+
+        return 'intra';
     }
 
     public function approve(CreditNote $creditNote, User $actor): CreditNote

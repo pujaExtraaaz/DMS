@@ -12,8 +12,10 @@ use App\Domains\Purchasing\Models\PurchaseInvoice;
 use App\Domains\Purchasing\Services\DebitNoteService;
 use App\Http\Controllers\Controller;
 use App\Support\Traits\SortableAndSearchable;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use InvalidArgumentException;
 
@@ -75,18 +77,46 @@ class DebitNoteController extends Controller
 
     public function create(Request $request): View
     {
+        $selectedSupplierId = $request->old('supplier_id', $request->input('supplier_id'));
+        $selectedInvoiceId = $request->old('purchase_invoice_id', $request->input('purchase_invoice_id'));
+
+        if (! $selectedSupplierId && $selectedInvoiceId) {
+            $selectedSupplierId = PurchaseInvoice::query()->whereKey($selectedInvoiceId)->value('supplier_id');
+        }
+
+        $invoices = $selectedSupplierId
+            ? $this->eligibleInvoicesForSupplier((int) $selectedSupplierId, $request->user()?->company_id)
+                ->map(fn (PurchaseInvoice $inv) => $this->formatInvoiceOption($inv))
+                ->values()
+                ->all()
+            : [];
+
         return view('purchasing.debit-notes.form', [
             'item' => new DebitNote([
                 'debit_note_date' => now()->toDateString(),
-                'supplier_id' => $request->input('supplier_id'),
-                'purchase_invoice_id' => $request->input('purchase_invoice_id'),
+                'supplier_id' => $selectedSupplierId,
+                'purchase_invoice_id' => $selectedInvoiceId,
                 'reason' => 'return',
             ]),
             'suppliers' => Customer::query()->suppliers()->where('is_active', true)->orderBy('name')->get(),
-            'invoices' => PurchaseInvoice::with('supplier')->orderByDesc('invoice_date')->limit(200)->get(),
+            'invoices' => $invoices,
             'products' => Product::where('is_active', true)->where('is_hidden', false)->orderBy('name')->get(),
             'uoms' => Uom::where('is_active', true)->orderBy('name')->get(),
             'warehouses' => Warehouse::where('is_active', true)->orderBy('name')->get(),
+        ]);
+    }
+
+    public function supplierPurchaseInvoices(Request $request, Customer $supplier): JsonResponse
+    {
+        $search = trim((string) $request->input('q', ''));
+        $companyId = $request->user()?->company_id;
+
+        $invoices = $this->eligibleInvoicesForSupplier($supplier->id, $companyId, $search)
+            ->map(fn (PurchaseInvoice $inv) => $this->formatInvoiceOption($inv))
+            ->values();
+
+        return response()->json([
+            'invoices' => $invoices,
         ]);
     }
 
@@ -108,6 +138,20 @@ class DebitNoteController extends Controller
             'items.*.tax_amount' => 'nullable|numeric|min:0',
             'items.*.description' => 'nullable|string',
         ]);
+
+        if (! empty($validated['purchase_invoice_id'])) {
+            $linkedInvoice = PurchaseInvoice::query()->findOrFail($validated['purchase_invoice_id']);
+            if ((int) $linkedInvoice->supplier_id !== (int) $validated['supplier_id']) {
+                throw ValidationException::withMessages([
+                    'purchase_invoice_id' => 'Selected Purchase Invoice does not belong to the chosen Supplier.',
+                ]);
+            }
+            if ($linkedInvoice->status === 'cancelled') {
+                throw ValidationException::withMessages([
+                    'purchase_invoice_id' => 'Cancelled Purchase Invoices cannot be linked to a Debit Note.',
+                ]);
+            }
+        }
 
         $this->financialYearService->assertOpen($validated['debit_note_date']);
         $validated['affects_stock'] = $request->boolean('affects_stock');
@@ -156,5 +200,75 @@ class DebitNoteController extends Controller
         }
 
         return $this->flashSuccess('Debit note cancelled.');
+    }
+
+    protected function eligibleInvoicesForSupplier(int $supplierId, ?int $companyId = null, string $search = '')
+    {
+        return PurchaseInvoice::query()
+            ->with(['supplier:id,name', 'supplierPayments:id,purchase_invoice_id,amount,status'])
+            ->where('supplier_id', $supplierId)
+            ->where('status', '!=', 'cancelled')
+            ->when($companyId, fn ($q) => $q->where(fn ($sub) => $sub
+                ->where('company_id', $companyId)
+                ->orWhereNull('company_id')))
+            ->when($search !== '', function ($q) use ($search) {
+                $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], $search);
+                $like = '%' . $escaped . '%';
+                $q->where(function ($sub) use ($like) {
+                    $sub->where('invoice_no', 'like', $like)
+                        ->orWhere('invoice_number', 'like', $like)
+                        ->orWhere('supplier_invoice_no', 'like', $like)
+                        ->orWhere('supplier_invoice_number', 'like', $like)
+                        ->orWhere('order_nos', 'like', $like)
+                        ->orWhere('other_references', 'like', $like);
+                });
+            })
+            ->orderByDesc('invoice_date')
+            ->orderByDesc('id')
+            ->get();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function formatInvoiceOption(PurchaseInvoice $invoice): array
+    {
+        $rawInvoiceNo = $invoice->getRawOriginal('invoice_no');
+        $primaryNo = $invoice->invoice_no ?: ($rawInvoiceNo ?: ($invoice->invoice_number ?: ('#' . $invoice->id)));
+        $supplierInvNo = $invoice->supplier_invoice_no ?: $invoice->supplier_invoice_number;
+        $total = (float) ($invoice->grand_total ?? $invoice->total_amount ?? 0);
+        $paid = (float) $invoice->supplierPayments
+            ->where('status', '!=', 'cancelled')
+            ->sum('amount');
+        $outstanding = max(0.0, round($total - $paid, 2));
+        $dateStr = $invoice->invoice_date?->format('d M Y') ?? '';
+
+        $parts = [$primaryNo];
+        if (filled($rawInvoiceNo) && strcasecmp(trim((string) $rawInvoiceNo), trim((string) $primaryNo)) !== 0) {
+            $parts[] = trim((string) $rawInvoiceNo);
+        }
+        if (filled($supplierInvNo) && strcasecmp(trim((string) $supplierInvNo), trim((string) $primaryNo)) !== 0) {
+            $parts[] = 'Ref: ' . trim((string) $supplierInvNo);
+        }
+        if (filled($invoice->invoice_number) && strcasecmp(trim((string) $invoice->invoice_number), trim((string) $primaryNo)) !== 0) {
+            $parts[] = 'Int: ' . trim((string) $invoice->invoice_number);
+        }
+        if ($dateStr !== '') {
+            $parts[] = $dateStr;
+        }
+        $parts[] = 'Total: ₹' . number_format($total, 2);
+        $parts[] = 'Bal: ₹' . number_format($outstanding, 2);
+
+        return [
+            'id' => (string) $invoice->id,
+            'invoice_no' => $primaryNo,
+            'invoice_number' => $invoice->invoice_number,
+            'supplier_invoice_no' => $supplierInvNo,
+            'invoice_date' => $invoice->invoice_date?->format('Y-m-d'),
+            'grand_total' => $total,
+            'outstanding_amount' => $outstanding,
+            'status' => $invoice->status,
+            'label' => implode(' · ', $parts),
+        ];
     }
 }
