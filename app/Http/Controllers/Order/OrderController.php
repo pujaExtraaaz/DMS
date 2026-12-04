@@ -194,12 +194,19 @@ class OrderController extends Controller
                 ->find($request->input('customer_id'));
         }
 
-        $initialItems = collect(old('items', []))
-            ->map(function (array $item) {
+        $oldItems = collect(old('items', []));
+        $oldProductImages = $oldItems->pluck('product_id')->filter()->isNotEmpty()
+            ? Product::query()->whereIn('id', $oldItems->pluck('product_id')->filter()->unique())->get()->keyBy('id')
+            : collect();
+
+        $initialItems = $oldItems
+            ->map(function (array $item) use ($oldProductImages) {
+                $pid = $item['product_id'] ?? null;
                 return [
-                    'product_id' => $item['product_id'] ?? null,
+                    'product_id' => $pid,
                     'product_name' => $item['product_name'] ?? null,
                     'product_sku' => $item['product_sku'] ?? null,
+                    'image_url' => $pid ? $oldProductImages->get($pid)?->image_url : null,
                     'uom_id' => $item['uom_id'] ?? null,
                     'quantity' => $item['quantity'] ?? 1,
                     'unit_price' => $item['unit_price'] ?? null,
@@ -346,6 +353,7 @@ class OrderController extends Controller
                 'base_uom_id',
                 'selling_price',
                 'tax_rate',
+                'image_path',
             ]);
 
         return response()->json(
@@ -359,6 +367,7 @@ class OrderController extends Controller
                 'base_uom_code' => $product->baseUom?->code,
                 'selling_price' => $product->selling_price,
                 'tax_rate' => (float) ($product->tax_rate ?? 0),
+                'image_url' => $product->image_url,
                 'label' => trim(
                     $product->name .
                     ($product->sku ? " ({$product->sku})" : '')
@@ -379,46 +388,27 @@ class OrderController extends Controller
 
         $product = Product::query()
             ->where('is_active', true)
-            ->with([
-                'baseUom',
-                'productUoms.uom' => function ($query) {
-                    $query
-                        ->where('is_active', true)
-                        ->orderBy('name');
-                },
-            ])
+            ->with(['baseUom', 'alternateUom', 'productUoms.uom'])
             ->findOrFail($validated['product_id']);
 
-        $uoms = $product->productUoms
-            ->filter(fn ($productUom) => $productUom->uom !== null)
-            ->map(function ($productUom) {
-                $uom = $productUom->uom;
+        $productUomById = $product->productUoms->keyBy(fn ($pu) => (string) $pu->uom_id);
+
+        $uoms = $product->getAllowedUoms()
+            ->map(function (array $allowed) use ($product, $productUomById) {
+                $productUom = $productUomById->get((string) $allowed['id']);
 
                 return [
-                    'id' => (string) $uom->id,
-                    'name' => $uom->name,
-                    'code' => $uom->code,
-                    'conversion_factor' => (float) $productUom->conversion_factor,
-                    'is_base' => (bool) $productUom->is_base,
-                    'selling_price' => $productUom->selling_price,
-                    'purchase_price' => $productUom->purchase_price,
-                    'label' => $uom->name . ' (' . $uom->code . ')',
+                    'id' => (string) $allowed['id'],
+                    'name' => $allowed['name'],
+                    'code' => $allowed['code'],
+                    'conversion_factor' => (float) ($productUom?->conversion_factor ?? 1),
+                    'is_base' => (bool) ($allowed['is_base'] ?? false),
+                    'selling_price' => $productUom?->selling_price ?? $product->selling_price,
+                    'purchase_price' => $productUom?->purchase_price ?? $product->purchase_price,
+                    'label' => ($allowed['name'] ?: $allowed['code']).' ('.$allowed['code'].')',
                 ];
             })
             ->values();
-
-        if ($uoms->isEmpty() && $product->baseUom) {
-            $uoms = collect([[
-                'id' => (string) $product->baseUom->id,
-                'name' => $product->baseUom->name,
-                'code' => $product->baseUom->code,
-                'conversion_factor' => 1.0,
-                'is_base' => true,
-                'selling_price' => $product->selling_price,
-                'purchase_price' => $product->purchase_price,
-                'label' => $product->baseUom->name . ' (' . $product->baseUom->code . ')',
-            ]]);
-        }
 
         return response()->json($uoms);
     }
@@ -624,6 +614,7 @@ class OrderController extends Controller
                 'product_id' => $item->product_id,
                 'product_name' => $item->product?->name,
                 'product_sku' => $item->product?->sku,
+                'image_url' => $item->product?->image_url,
                 'uom_id' => $item->uom_id,
                 'quantity' => (float) $item->quantity,
                 'unit_price' => (float) $item->unit_price,
@@ -1016,7 +1007,29 @@ class OrderController extends Controller
                     'string',
                     'max:255',
                 ],
+                'credit_override_reason' => [
+                    'nullable',
+                    'string',
+                    'max:1000',
+                ],
             ]);
+
+            $actor = $request->user();
+
+            /*
+             * Conversion requires an approved order. Pending/draft
+             * orders are approved first so "Convert to Invoice"
+             * remains a single action from the UI.
+             */
+            if (in_array($order->status, ['draft', 'pending'], true)) {
+                $order = $this->orderService->approve(
+                    $order,
+                    $actor,
+                    [
+                        'credit_override_reason' => $validated['credit_override_reason'] ?? null,
+                    ]
+                );
+            }
 
             $invoice = $this->orderConversionService
                 ->convertToInvoice(
@@ -1030,7 +1043,16 @@ class OrderController extends Controller
                     'success',
                     "Order {$order->order_no} converted to invoice {$invoice->invoice_no}."
                 );
-        } catch (InvalidArgumentException $e) {
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return redirect()
+                ->back()
+                ->withInput()
+                ->withErrors($e->errors())
+                ->with(
+                    'error',
+                    collect($e->errors())->flatten()->first()
+                );
+        } catch (\InvalidArgumentException $e) {
             return redirect()
                 ->back()
                 ->withInput()
@@ -1202,14 +1224,27 @@ class OrderController extends Controller
         ]);
 
         try {
+            $actor = $request->user();
+
+            foreach ($validated['order_ids'] as $orderId) {
+                $order = Order::query()->find($orderId);
+                if ($order && in_array($order->status, ['draft', 'pending'], true)) {
+                    $this->orderService->approve($order, $actor);
+                }
+            }
+
             $invoices = $this->orderConversionService->convertMany(
                 $validated['order_ids'],
-                auth()->user()?->name
+                $actor?->name
             );
 
             return $this->flashSuccess(
                 count($invoices).
                 ' order(s) converted to invoice(s) successfully.'
+            );
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return $this->flashError(
+                collect($e->errors())->flatten()->first() ?? 'Unable to convert selected orders.'
             );
         } catch (\InvalidArgumentException $e) {
             return $this->flashError(

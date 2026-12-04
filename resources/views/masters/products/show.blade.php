@@ -78,6 +78,46 @@
             </dl>
         </x-ui.card>
 
+        <x-ui.card title="Product Image">
+            @php
+                $imageUrl = $product->image_url;
+            @endphp
+            <div x-data="{ failed: false }" class="flex flex-col items-center justify-center">
+                @if($imageUrl)
+                    <div x-show="!failed" class="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 flex items-center justify-center min-h-[220px] max-h-[280px]">
+                        <button
+                            type="button"
+                            @click="$dispatch('open-image-lightbox', { src: @js($imageUrl), title: @js($product->name) })"
+                            class="flex h-full w-full items-center justify-center cursor-zoom-in focus:outline-none"
+                            title="Click to view larger image"
+                        >
+                            <img
+                                src="{{ $imageUrl }}"
+                                alt="{{ $product->name }}"
+                                x-on:error="failed = true"
+                                style="max-height: 250px; max-width: 100%; object-fit: contain;"
+                                class="rounded-lg"
+                            />
+                        </button>
+                    </div>
+                    <p x-show="!failed" class="mt-2 text-xs text-slate-500">Click image to preview full size</p>
+                    <div x-show="failed" x-cloak class="w-full rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 flex flex-col items-center justify-center min-h-[220px] text-slate-400">
+                        <svg class="h-12 w-12 mb-2 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
+                        </svg>
+                        <p class="text-sm font-medium text-slate-500">No product image available</p>
+                    </div>
+                @else
+                    <div class="w-full rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 flex flex-col items-center justify-center min-h-[220px] text-slate-400">
+                        <svg class="h-12 w-12 mb-2 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
+                        </svg>
+                        <p class="text-sm font-medium text-slate-500">No product image available</p>
+                    </div>
+                @endif
+            </div>
+        </x-ui.card>
+
         <x-ui.card title="Warranty">
             <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
                 <div>

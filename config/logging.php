@@ -54,8 +54,9 @@ return [
 
         'stack' => [
             'driver' => 'stack',
-            'channels' => explode(',', (string) env('LOG_STACK', 'single')),
-            'ignore_exceptions' => false,
+            // Never let a broken log stream take down the HTTP request (common on Windows/XAMPP).
+            'channels' => explode(',', (string) env('LOG_STACK', 'daily')),
+            'ignore_exceptions' => true,
         ],
 
         'single' => [
@@ -63,6 +64,8 @@ return [
             'path' => storage_path('logs/laravel.log'),
             'level' => env('LOG_LEVEL', 'debug'),
             'replace_placeholders' => true,
+            // flock()/LOCK_EX frequently fails on Windows with "Bad file descriptor".
+            'locking' => false,
         ],
 
         'daily' => [
@@ -71,6 +74,7 @@ return [
             'level' => env('LOG_LEVEL', 'debug'),
             'days' => env('LOG_DAILY_DAYS', 14),
             'replace_placeholders' => true,
+            'locking' => false,
         ],
 
         'slack' => [
@@ -124,7 +128,9 @@ return [
         ],
 
         'emergency' => [
-            'path' => storage_path('logs/laravel.log'),
+            // Keep emergency writes off the main stream so a bad FD on laravel.log
+            // cannot recurse into another logging failure on Windows/XAMPP.
+            'path' => storage_path('logs/laravel-emergency.log'),
         ],
 
     ],

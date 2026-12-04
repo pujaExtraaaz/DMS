@@ -16,71 +16,78 @@
             :reset-url="route('purchasing.freight-bills.index')"
         >
             <x-slot name="filters">
-                <select
-                    name="status"
-                    data-dynamic-filter
-                    class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
-                >
-                    <option value="">Status: All</option>
-                    <option value="draft" @selected(request('status') === 'draft')>Draft</option>
-                    <option value="posted" @selected(request('status') === 'posted')>Posted</option>
-                    <option value="allocated" @selected(request('status') === 'allocated')>Allocated</option>
-                </select>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Status</label>
+                    <select
+                        name="status"
+                        data-dynamic-filter
+                        data-no-search
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                        <option value="">All Statuses</option>
+                        <option value="draft" @selected(request('status') === 'draft')>Draft</option>
+                        <option value="posted" @selected(request('status') === 'posted')>Posted</option>
+                        <option value="allocated" @selected(request('status') === 'allocated')>Allocated</option>
+                    </select>
+                </div>
 
-                <select
-                    name="party_id"
-                    data-dynamic-filter
-                    class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm max-w-[200px]"
-                >
-                    <option value="">Party: All</option>
-                    @foreach($parties ?? [] as $party)
-                        <option value="{{ $party->id }}" @selected((string) request('party_id') === (string) $party->id)>{{ $party->name }}</option>
-                    @endforeach
-                </select>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Party</label>
+                    <select
+                        name="party_id"
+                        data-dynamic-filter
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                        <option value="">All Parties</option>
+                        @foreach($parties ?? [] as $party)
+                            <option value="{{ $party->id }}" @selected((string) request('party_id') === (string) $party->id)>{{ $party->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
 
-                <div class="flex items-center gap-1">
-                    <span class="text-[11px] text-slate-500">Bill:</span>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Bill From</label>
                     <input
                         type="date"
                         name="date_from"
                         value="{{ request('date_from') }}"
                         data-dynamic-filter
-                        placeholder="From"
                         title="Bill Date From"
-                        class="rounded-lg border-slate-300 py-1 px-2 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                     />
-                    <span class="text-xs text-slate-400">to</span>
+                </div>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Bill To</label>
                     <input
                         type="date"
                         name="date_to"
                         value="{{ request('date_to') }}"
                         data-dynamic-filter
-                        placeholder="To"
                         title="Bill Date To"
-                        class="rounded-lg border-slate-300 py-1 px-2 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                     />
                 </div>
 
-                <div class="flex items-center gap-1">
-                    <span class="text-[11px] text-slate-500">Purchase:</span>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Purchase From</label>
                     <input
                         type="date"
                         name="purchase_date_from"
                         value="{{ request('purchase_date_from') }}"
                         data-dynamic-filter
-                        placeholder="From"
                         title="Purchase Date From"
-                        class="rounded-lg border-slate-300 py-1 px-2 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                     />
-                    <span class="text-xs text-slate-400">to</span>
+                </div>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Purchase To</label>
                     <input
                         type="date"
                         name="purchase_date_to"
                         value="{{ request('purchase_date_to') }}"
                         data-dynamic-filter
-                        placeholder="To"
                         title="Purchase Date To"
-                        class="rounded-lg border-slate-300 py-1 px-2 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                     />
                 </div>
             </x-slot>

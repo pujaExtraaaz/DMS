@@ -125,7 +125,7 @@
                     @endphp
                     <tr class="hover:bg-slate-50" data-search="{{ $rowSearch }}">
                         <td class="px-4 py-3">
-                            <a href="{{ route('invoices.show', $invoice) }}" class="text-indigo-600 hover:text-indigo-700 font-medium">{{ $invoice->invoice_no }}</a>
+                            <a href="{{ route('invoices.show', ['invoice' => $invoice, 'return_url' => request()->fullUrl()]) }}" class="text-indigo-600 hover:text-indigo-700 font-medium">{{ $invoice->invoice_no }}</a>
                         </td>
                         <td class="px-4 py-3 text-slate-700">{{ $invoice->customer->name }}</td>
                         <td class="px-4 py-3 text-slate-700">{{ $invoice->salesperson?->name ?: '—' }}</td>

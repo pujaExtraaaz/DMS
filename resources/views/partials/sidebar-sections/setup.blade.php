@@ -1,7 +1,7 @@
-@if($can('organization.view', 'organization.manage', 'document_vault.view', 'document_vault.manage', 'document_vault.upload'))
+@if($can('organization.view', 'organization.manage', 'document_vault.view', 'document_vault.manage', 'document_vault.upload', 'masters.view', 'products.view', 'customers.view'))
     @php
         $sNum = $num();
-        $sectionActive = $is('organization.*');
+        $sectionActive = $is('organization.*') || $is('masters.bulk-import.*');
     @endphp
     <div
         data-sidebar-section="setup"
@@ -80,6 +80,9 @@
             @endif
             @if($can('document_vault.view', 'document_vault.manage', 'document_vault.upload', 'organization.view', 'organization.manage'))
                 <a href="{{ route('organization.document-vault.index') }}" class="{{ $itemClass }} {{ $linkClass(['organization.document-vault.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Document Vault</span></a>
+            @endif
+            @if($can('masters.view', 'products.view', 'customers.view'))
+                <a href="{{ route('masters.bulk-import.index') }}" class="{{ $itemClass }} {{ $linkClass(['masters.bulk-import.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Bulk Import</span></a>
             @endif
         </div>
     </div>

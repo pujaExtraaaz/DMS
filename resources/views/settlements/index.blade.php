@@ -10,11 +10,14 @@
             :resetUrl="route('settlements.index')"
         >
             <x-slot name="filters">
-                <select name="unsettled" class="rounded-lg border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500" data-dynamic-filter>
-                    <option value="">All Load Sheets</option>
-                    <option value="1" @selected(request('unsettled') === '1')>Unsettled Only</option>
-                    <option value="0" @selected(request('unsettled') === '0')>Settled</option>
-                </select>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Settlement</label>
+                    <select name="unsettled" data-dynamic-filter data-no-search class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                        <option value="">All Load Sheets</option>
+                        <option value="1" @selected(request('unsettled') === '1')>Unsettled Only</option>
+                        <option value="0" @selected(request('unsettled') === '0')>Settled</option>
+                    </select>
+                </div>
             </x-slot>
         </x-ui.table-toolbar>
 

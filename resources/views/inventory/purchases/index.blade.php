@@ -16,22 +16,26 @@
             :resetUrl="route('inventory.purchases.index')"
         >
             <x-slot name="filters">
-                <input
-                    type="date"
-                    name="date_from"
-                    value="{{ request('date_from') }}"
-                    class="rounded-lg border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500"
-                    placeholder="From Date"
-                    data-dynamic-filter
-                />
-                <input
-                    type="date"
-                    name="date_to"
-                    value="{{ request('date_to') }}"
-                    class="rounded-lg border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500"
-                    placeholder="To Date"
-                    data-dynamic-filter
-                />
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">From</label>
+                    <input
+                        type="date"
+                        name="date_from"
+                        value="{{ request('date_from') }}"
+                        data-dynamic-filter
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    />
+                </div>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">To</label>
+                    <input
+                        type="date"
+                        name="date_to"
+                        value="{{ request('date_to') }}"
+                        data-dynamic-filter
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    />
+                </div>
             </x-slot>
         </x-ui.table-toolbar>
 

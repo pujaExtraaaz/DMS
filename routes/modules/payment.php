@@ -6,8 +6,26 @@ use App\Http\Controllers\Payment\OutstandingController;
 use App\Http\Controllers\Payment\OverdueFollowupController;
 use App\Http\Controllers\Payment\PaymentController;
 use App\Http\Controllers\Payment\PaymentLinkController;
+use App\Http\Controllers\Payment\ReceivableVoucherController;
 use App\Http\Controllers\Payment\ReconciliationController;
 use Illuminate\Support\Facades\Route;
+
+Route::middleware(['role_or_permission:super-admin|payments.view|payments.create|payments.edit|payments.manage|payments.reconcile|tally.view|tally.manage|accounting.view', 'tally.workspace'])->group(function () {
+    Route::prefix('receivables/vouchers')->name('receivables.vouchers.')->group(function () {
+        Route::get('/{type}', [ReceivableVoucherController::class, 'index'])
+            ->whereIn('type', ['receipt', 'payment', 'contra', 'journal'])
+            ->name('index');
+        Route::get('/{type}/create', [ReceivableVoucherController::class, 'create'])
+            ->whereIn('type', ['receipt', 'payment', 'contra', 'journal'])
+            ->name('create');
+        Route::post('/{type}', [ReceivableVoucherController::class, 'store'])
+            ->whereIn('type', ['receipt', 'payment', 'contra', 'journal'])
+            ->name('store');
+        Route::get('/{type}/{voucher}', [ReceivableVoucherController::class, 'show'])
+            ->whereIn('type', ['receipt', 'payment', 'contra', 'journal'])
+            ->name('show');
+    });
+});
 
 Route::middleware('role_or_permission:super-admin|payments.view|payments.create|payments.edit|payments.manage|payments.reconcile')->group(function () {
     Route::prefix('payments')->name('payments.')->group(function () {
@@ -51,7 +69,12 @@ Route::prefix('credit-notes')->name('credit-notes.')->middleware('role_or_permis
     Route::get('/', [CreditNoteController::class, 'index'])->name('index');
     Route::get('/create', [CreditNoteController::class, 'create'])->name('create');
     Route::post('/', [CreditNoteController::class, 'store'])->name('store');
+    Route::get('/customers/{customer}/invoices', [CreditNoteController::class, 'customerInvoices'])->name('customer-invoices');
+    Route::get('/invoices/{invoice}/details', [CreditNoteController::class, 'invoiceDetails'])->name('invoice-details');
+    Route::get('/products/{product}/uoms', [CreditNoteController::class, 'productUoms'])->name('product-uoms');
     Route::get('/{credit_note}', [CreditNoteController::class, 'show'])->name('show');
+    Route::get('/{credit_note}/preview', [CreditNoteController::class, 'preview'])->name('preview');
+    Route::get('/{credit_note}/pdf', [CreditNoteController::class, 'pdf'])->name('pdf');
     Route::post('/{credit_note}/approve', [CreditNoteController::class, 'approve'])->name('approve');
     Route::post('/{credit_note}/post', [CreditNoteController::class, 'post'])->name('post');
 });

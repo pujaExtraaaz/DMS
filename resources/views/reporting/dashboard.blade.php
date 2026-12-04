@@ -48,61 +48,86 @@
     </div>
 
     {{-- Date range filter toolbar --}}
-    <x-ui.card class="my-4">
-        <form method="GET" action="{{ route('dashboard') }}" @submit.prevent="applyCustom()" class="flex flex-wrap gap-3 items-end">
-            <div>
-                <label for="dashboard-date-range-select" class="block text-xs font-medium text-slate-500 mb-1">Date range</label>
-                <select id="dashboard-date-range-select"
-                        name="date_range"
-                        x-model="dateRange"
-                        @change="onDateRangeChange($event.target.value)"
-                        class="rounded-lg border-gray-300 text-sm font-medium text-slate-700 shadow-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 min-h-[38px]">
-                    @foreach($dateRangeOptions as $val => $label)
-                        <option value="{{ $val }}" @selected(($dateRange ?? 'this_financial_year') === $val)>{{ $label }}</option>
-                    @endforeach
-                </select>
+    @php
+        $dashFilterControlClass = 'box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500';
+    @endphp
+    <div class="my-4 rounded-xl border border-slate-200/70 bg-slate-50/50 p-3.5 shadow-xs">
+        <form method="GET" action="{{ route('dashboard') }}" @submit.prevent="applyCustom()">
+            <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <div class="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600">
+                    <span class="inline-block h-2 w-2 rounded-full bg-indigo-500"></span>
+                    <span id="dashboard-showing-text" x-text="showingText">{{ $showingText }}</span>
+                    <span x-show="isLoading" x-cloak class="inline-flex items-center gap-1 text-indigo-600 animate-pulse">
+                        <svg class="h-3.5 w-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
+                        Refreshing data...
+                    </span>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                        type="button"
+                        @click="filtersExpanded = !filtersExpanded"
+                        class="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-xs transition whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        :class="filtersExpanded ? 'border-indigo-400 bg-indigo-50 text-indigo-950 font-bold' : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-50 hover:border-slate-400'"
+                    >
+                        <svg class="h-4 w-4 shrink-0" :class="filtersExpanded ? 'text-indigo-700' : 'text-slate-800'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+                        </svg>
+                        <span>Filter Options</span>
+                        <svg class="h-3 w-3 shrink-0 transition-transform" :class="[filtersExpanded ? 'rotate-180 text-indigo-700' : 'text-slate-700']" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                        </svg>
+                    </button>
+                    <button
+                        type="submit"
+                        :disabled="isLoading"
+                        class="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-50 whitespace-nowrap"
+                    >
+                        <svg class="h-3.5 w-3.5 shrink-0 text-white" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
+                        <span x-show="!isLoading">Apply</span>
+                        <span x-show="isLoading" class="inline-flex items-center gap-1">
+                            <svg class="h-4 w-4 animate-spin text-white" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
+                            Applying...
+                        </span>
+                    </button>
+                </div>
             </div>
 
-            <template x-if="dateRange === 'custom'">
-                <div class="flex flex-wrap items-end gap-3">
-                    <div>
-                        <label for="dashboard-date-from" class="block text-xs font-medium text-slate-500 mb-1">From Date</label>
+            <div x-show="filtersExpanded" x-cloak class="mt-3 grid grid-cols-2 gap-2.5 border-t border-slate-200/60 pt-3 sm:grid-cols-3 lg:grid-cols-4">
+                <div class="min-w-0">
+                    <label for="dashboard-date-range-select" class="mb-1 block text-[11px] font-semibold text-slate-600">Date range</label>
+                    <select id="dashboard-date-range-select"
+                            name="date_range"
+                            x-model="dateRange"
+                            @change="onDateRangeChange($event.target.value)"
+                            data-no-search
+                            class="{{ $dashFilterControlClass }}">
+                        @foreach($dateRangeOptions as $val => $label)
+                            <option value="{{ $val }}" @selected(($dateRange ?? 'this_financial_year') === $val)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <template x-if="dateRange === 'custom'">
+                    <div class="min-w-0">
+                        <label for="dashboard-date-from" class="mb-1 block text-[11px] font-semibold text-slate-600">From Date</label>
                         <input id="dashboard-date-from"
                                type="date"
                                name="date_from"
                                x-model="dateFrom"
                                required
-                               class="rounded-lg border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 min-h-[38px]">
+                               class="{{ $dashFilterControlClass }}">
                     </div>
-                    <div>
-                        <label for="dashboard-date-to" class="block text-xs font-medium text-slate-500 mb-1">To Date</label>
+                </template>
+                <template x-if="dateRange === 'custom'">
+                    <div class="min-w-0">
+                        <label for="dashboard-date-to" class="mb-1 block text-[11px] font-semibold text-slate-600">To Date</label>
                         <input id="dashboard-date-to"
                                type="date"
                                name="date_to"
                                x-model="dateTo"
                                required
-                               class="rounded-lg border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 min-h-[38px]">
+                               class="{{ $dashFilterControlClass }}">
                     </div>
-                    <button type="submit"
-                            :disabled="isLoading"
-                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 shadow-sm transition disabled:opacity-50 min-h-[38px]">
-                        <span x-show="!isLoading">Apply</span>
-                        <span x-show="isLoading" class="inline-flex items-center gap-1">
-                            <svg class="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
-                            Applying...
-                        </span>
-                    </button>
-                </div>
-            </template>
-
-            <div class="text-xs font-medium text-slate-600 pb-2.5 flex items-center gap-2">
-                <span class="inline-block h-2 w-2 rounded-full bg-indigo-500"></span>
-                <span id="dashboard-showing-text" x-text="showingText">{{ $showingText }}</span>
-            </div>
-
-            <div x-show="isLoading" x-cloak class="pb-2.5 text-xs text-indigo-600 font-medium animate-pulse flex items-center gap-1">
-                <svg class="animate-spin h-3.5 w-3.5" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
-                Refreshing data...
+                </template>
             </div>
         </form>
 
@@ -139,7 +164,7 @@
                 Target achievement: <strong class="ml-1" x-text="(stats.targets_achievement || 0) + '%'">{{ $stats['targets_achievement'] ?? 0 }}%</strong>
             </a>
         </div>
-    </x-ui.card>
+    </div>
 
     {{-- Main KPI Cards Grid --}}
     <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4 items-stretch">
@@ -599,6 +624,7 @@ function dashboardAnalytics(initial) {
         paymentMethods: initial.paymentMethods || {},
         isLoading: false,
         validationError: '',
+        filtersExpanded: true,
 
         formatCurrency(val) {
             const num = Number(val) || 0;

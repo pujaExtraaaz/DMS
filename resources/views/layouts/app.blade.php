@@ -34,7 +34,8 @@
             </main>
         </div>
         @livewireScripts
+        <script src="{{ asset('js/dms-dialogs.js') }}?v=20261204b" defer></script>
         <script src="{{ asset('js/title-case.js') }}" defer></script>
-        <script src="{{ asset('js/searchable-select.js') }}?v=20261203b" defer></script>
+        <script src="{{ asset('js/searchable-select.js') }}?v=20261204b" defer></script>
     </body>
 </html>

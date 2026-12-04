@@ -41,17 +41,23 @@
     :resetUrl="route('inventory.valuation.index')"
 >
     <x-slot name="filters">
-        <select name="company_id" class="rounded-lg border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500" data-dynamic-filter>
-            <option value="">All Companies</option>
-            @foreach($companies as $c)
-                <option value="{{ $c->id }}" @selected(request('company_id') == $c->id)>{{ $c->name }}</option>
-            @endforeach
-        </select>
-        <select name="method" class="rounded-lg border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500" data-dynamic-filter>
-            <option value="">All Methods</option>
-            <option value="fifo" @selected(request('method') === 'fifo')>FIFO</option>
-            <option value="lifo" @selected(request('method') === 'lifo')>LIFO</option>
-        </select>
+        <div class="min-w-0">
+            <label class="mb-1 block text-[11px] font-semibold text-slate-600">Company</label>
+            <select name="company_id" data-dynamic-filter class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                <option value="">All Companies</option>
+                @foreach($companies as $c)
+                    <option value="{{ $c->id }}" @selected(request('company_id') == $c->id)>{{ $c->name }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="min-w-0">
+            <label class="mb-1 block text-[11px] font-semibold text-slate-600">Method</label>
+            <select name="method" data-dynamic-filter data-no-search class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                <option value="">All Methods</option>
+                <option value="fifo" @selected(request('method') === 'fifo')>FIFO</option>
+                <option value="lifo" @selected(request('method') === 'lifo')>LIFO</option>
+            </select>
+        </div>
     </x-slot>
 </x-ui.table-toolbar>
 

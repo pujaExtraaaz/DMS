@@ -61,157 +61,149 @@
         </div>
 
         <x-ui.card>
+            @php
+                $orderFiltersActive = request()->anyFilled([
+                    'q', 'search', 'status', 'salesperson_id', 'area_id', 'date_from', 'date_to',
+                ]);
+                $orderFilterControlClass = 'box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500';
+            @endphp
+
             <form
                 method="GET"
                 action="{{ route('orders.index') }}"
-                class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-3"
+                id="orderFilterForm"
+                class="mb-4 rounded-xl border border-slate-200/70 bg-slate-50/50 p-3.5"
             >
-                <div class="lg:col-span-2">
-                    <label class="block text-sm font-medium text-gray-700">
-                        Search
-                    </label>
+                <input type="hidden" name="sort" value="{{ $sort ?? request('sort', 'created_at') }}">
+                <input type="hidden" name="direction" value="{{ $direction ?? request('direction', 'desc') }}">
 
-                    <input
-                        id="order-search"
-                        type="search"
-                        name="q"
-                        value="{{ request('q', request('search')) }}"
-                        data-dynamic-search
-                        placeholder="Order No, Customer Name Or Code..."
-                        class="mt-1 block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500"
-                    >
-                </div>
-
-                <div>
-                    <label class="block text-sm font-medium text-gray-700">
-                        Status
-                    </label>
-
-                    <select
-                        name="status"
-                        data-dynamic-filter
-                        class="mt-1 block w-full rounded-lg border-gray-300 text-sm"
-                    >
-                        <option value="">All</option>
-
-                        @foreach($statuses as $status)
-                            <option
-                                value="{{ $status }}"
-                                @selected(request('status') === $status)
-                            >
-                                {{ ucfirst($status) }}
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
-
-                <div>
-                    <label class="block text-sm font-medium text-gray-700">
-                        Salesperson
-                    </label>
-
-                    <select
-                        name="salesperson_id"
-                        data-dynamic-filter
-                        class="mt-1 block w-full rounded-lg border-gray-300 text-sm"
-                    >
-                        <option value="">All</option>
-
-                        @foreach($salespersons as $salesperson)
-                            <option
-                                value="{{ $salesperson->id }}"
-                                @selected(request('salesperson_id') == $salesperson->id)
-                            >
-                                {{ $salesperson->name }}
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
-
-                <div>
-                    <label class="block text-sm font-medium text-gray-700">
-                        Area
-                    </label>
-
-                    <select
-                        name="area_id"
-                        data-dynamic-filter
-                        class="mt-1 block w-full rounded-lg border-gray-300 text-sm"
-                    >
-                        <option value="">All</option>
-
-                        @foreach($areas as $area)
-                            <option
-                                value="{{ $area->id }}"
-                                @selected(request('area_id') == $area->id)
-                            >
-                                {{ $area->name }}
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
-
-                <div class="flex items-end gap-2">
-                    <x-ui.button type="submit" variant="primary">
-                        Filter
-                    </x-ui.button>
-
-                    <a
-                        href="{{ route('orders.index') }}"
-                        data-reset-filters
-                        class="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"
-                    >
-                        Reset
-                    </a>
-                </div>
-
-                <div class="md:col-span-2 lg:col-span-6 grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700">From</label>
+                <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
+                    <div class="relative flex-1">
+                        <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                        </div>
                         <input
-                            name="date_from"
-                            type="date"
-                            data-dynamic-filter
-                            value="{{ request('date_from') }}"
-                            class="mt-1 block w-full rounded-lg border-gray-300 text-sm"
-                        />
+                            id="order-search"
+                            type="search"
+                            name="q"
+                            value="{{ request('q', request('search')) }}"
+                            placeholder="Order No, Customer Name Or Code..."
+                            class="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-10 text-xs text-slate-800 placeholder-slate-400 shadow-xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                        >
+                        @if(request('q') || request('search'))
+                            <button
+                                type="button"
+                                onclick="document.getElementById('order-search').value = ''; document.getElementById('orderFilterForm').submit();"
+                                class="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600"
+                                title="Clear search"
+                            >
+                                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                            </button>
+                        @endif
                     </div>
 
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700">To</label>
-                        <input
-                            name="date_to"
-                            type="date"
-                            data-dynamic-filter
-                            value="{{ request('date_to') }}"
-                            class="mt-1 block w-full rounded-lg border-gray-300 text-sm"
-                        />
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            @click="filtersExpanded = !filtersExpanded"
+                            class="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-xs transition whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                            :class="filtersExpanded ? 'border-indigo-400 bg-indigo-50 text-indigo-950 font-bold' : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-50 hover:border-slate-400'"
+                        >
+                            <svg class="h-4 w-4 shrink-0" :class="filtersExpanded ? 'text-indigo-700' : 'text-slate-800'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+                            </svg>
+                            <span>Filter Options</span>
+                            <svg class="h-3 w-3 shrink-0 transition-transform" :class="[filtersExpanded ? 'rotate-180 text-indigo-700' : 'text-slate-700']" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </button>
+
+                        <button
+                            type="submit"
+                            class="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 whitespace-nowrap"
+                        >
+                            <svg class="h-3.5 w-3.5 shrink-0 text-white" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                            </svg>
+                            <span>Apply</span>
+                        </button>
+
+                        @if($orderFiltersActive)
+                            <a
+                                href="{{ route('orders.index') }}"
+                                class="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 shadow-xs transition hover:bg-slate-50 hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 whitespace-nowrap"
+                                title="Reset all filters"
+                            >
+                                <svg class="h-3.5 w-3.5 shrink-0 text-slate-700" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                                <span>Reset</span>
+                            </a>
+                        @endif
+
+                        <div class="relative inline-block text-left" x-data="{ open: false }">
+                            <button
+                                type="button"
+                                @click="open = !open"
+                                class="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 shadow-xs hover:bg-slate-50"
+                            >
+                                <svg class="h-3.5 w-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                                <span>Export</span>
+                            </button>
+                            <div
+                                x-show="open"
+                                x-cloak
+                                @click.away="open = false"
+                                class="absolute right-0 z-20 mt-1 w-36 origin-top-right rounded-md bg-white py-1 shadow-lg ring-1 ring-black ring-opacity-5"
+                            >
+                                <a href="{{ route('orders.export', array_merge(request()->query(), ['format' => 'xlsx'])) }}" class="flex items-center px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-100">Excel (.xlsx)</a>
+                                <a href="{{ route('orders.export', array_merge(request()->query(), ['format' => 'csv'])) }}" class="flex items-center px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-100">CSV</a>
+                                <a href="{{ route('orders.export', array_merge(request()->query(), ['format' => 'pdf'])) }}" class="flex items-center px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-100">PDF</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div x-show="filtersExpanded" x-cloak class="mt-3 grid grid-cols-2 gap-2.5 border-t border-slate-200/60 pt-3 sm:grid-cols-3 lg:grid-cols-5">
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">Status</label>
+                        <select name="status" data-no-search class="{{ $orderFilterControlClass }}">
+                            <option value="">All Statuses</option>
+                            @foreach($statuses as $status)
+                                <option value="{{ $status }}" @selected(request('status') === $status)>{{ ucfirst($status) }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">Salesperson</label>
+                        <select name="salesperson_id" data-no-search class="{{ $orderFilterControlClass }}">
+                            <option value="">All Salespersons</option>
+                            @foreach($salespersons as $salesperson)
+                                <option value="{{ $salesperson->id }}" @selected((string) request('salesperson_id') === (string) $salesperson->id)>{{ $salesperson->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">Area</label>
+                        <select name="area_id" data-no-search class="{{ $orderFilterControlClass }}">
+                            <option value="">All Areas</option>
+                            @foreach($areas as $area)
+                                <option value="{{ $area->id }}" @selected((string) request('area_id') === (string) $area->id)>{{ $area->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">From</label>
+                        <input type="date" name="date_from" value="{{ request('date_from') }}" class="{{ $orderFilterControlClass }}">
+                    </div>
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">To</label>
+                        <input type="date" name="date_to" value="{{ request('date_to') }}" class="{{ $orderFilterControlClass }}">
                     </div>
                 </div>
             </form>
 
-            <div class="mt-4 flex flex-wrap items-center gap-2">
-                <a
-                    href="{{ route('orders.export', array_merge(request()->query(), ['format' => 'xlsx'])) }}"
-                    class="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-                >
-                    Excel (.xlsx)
-                </a>
-
-                <a
-                    href="{{ route('orders.export', array_merge(request()->query(), ['format' => 'csv'])) }}"
-                    class="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-                >
-                    CSV
-                </a>
-
-                <a
-                    href="{{ route('orders.export', array_merge(request()->query(), ['format' => 'pdf'])) }}"
-                    class="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-                >
-                    PDF
-                </a>
-
+            <div class="mb-3 flex flex-wrap items-center gap-2">
                 <span class="text-xs text-gray-500">
                     Press <kbd>/</kbd> to search,
                     <kbd>Shift+A</kbd> to select all.
@@ -537,6 +529,7 @@
 <script>
 function orderIndex() {
     return {
+        filtersExpanded: {{ $orderFiltersActive ? 'true' : 'false' }},
         selected: [],
         visibleIds: @json($orders->pluck('id')->values()),
         showDeleteModal: false,
@@ -676,9 +669,9 @@ function orderIndex() {
             }
 
             if (
-                !confirm(
+                !(await window.dmsConfirm(
                     `Process ${this.selected.length} selected order(s)?`
-                )
+                ))
             ) {
                 return;
             }

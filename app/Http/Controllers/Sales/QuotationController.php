@@ -252,7 +252,7 @@ class QuotationController extends Controller
      */
     protected function formData(Quotation $item): array
     {
-        $products = Product::with('baseUom')
+        $products = Product::with(['baseUom', 'alternateUom', 'productUoms.uom'])
             ->where('is_active', true)
             ->where(function ($q) use ($item) {
                 $q->where('is_hidden', false);
@@ -267,12 +267,16 @@ class QuotationController extends Controller
             $description = trim((string) ($product->description ?: $product->specification ?: $product->name));
             $selling = (float) ($product->selling_price ?? 0);
             $trade = (float) ($product->trade_price ?? 0);
+            $allowedUoms = $product->getAllowedUoms()->values()->all();
 
             return [
                 'id' => (string) $product->id,
                 'name' => $product->name,
                 'sku' => $product->sku ?: '',
                 'base_uom_id' => $product->base_uom_id ? (string) $product->base_uom_id : '',
+                'base_uom_code' => $product->baseUom?->code ?: '',
+                'allowed_uoms' => $allowedUoms,
+                'allow_unit_change' => count($allowedUoms) > 1,
                 'hsn_code' => $product->hsn_code ?: '',
                 'tax_rate' => $product->tax_rate !== null ? (float) $product->tax_rate : 0,
                 'mrp' => (float) $product->mrp,

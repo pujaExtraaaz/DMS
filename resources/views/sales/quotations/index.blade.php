@@ -23,47 +23,55 @@
             :reset-url="route('quotations.index')"
         >
             <x-slot name="filters">
-                <select
-                    name="status"
-                    data-dynamic-filter
-                    class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
-                >
-                    <option value="">Status: All</option>
-                    @foreach(['draft', 'sent', 'accepted', 'rejected', 'converted'] as $st)
-                        <option value="{{ $st }}" @selected(request('status') === $st)>{{ ucfirst($st) }}</option>
-                    @endforeach
-                </select>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Status</label>
+                    <select
+                        name="status"
+                        data-dynamic-filter
+                        data-no-search
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                        <option value="">All Statuses</option>
+                        @foreach(['draft', 'sent', 'accepted', 'rejected', 'converted'] as $st)
+                            <option value="{{ $st }}" @selected(request('status') === $st)>{{ ucfirst($st) }}</option>
+                        @endforeach
+                    </select>
+                </div>
 
-                <select
-                    name="customer_id"
-                    data-dynamic-filter
-                    class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
-                >
-                    <option value="">Customer: All</option>
-                    @foreach($customers ?? [] as $c)
-                        <option value="{{ $c->id }}" @selected(request('customer_id') == $c->id)>{{ $c->name }}</option>
-                    @endforeach
-                </select>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Customer</label>
+                    <select
+                        name="customer_id"
+                        data-dynamic-filter
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                        <option value="">All Customers</option>
+                        @foreach($customers ?? [] as $c)
+                            <option value="{{ $c->id }}" @selected(request('customer_id') == $c->id)>{{ $c->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
 
-                <div class="flex items-center gap-1">
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">From</label>
                     <input
                         type="date"
                         name="date_from"
                         value="{{ request('date_from') }}"
                         data-dynamic-filter
-                        placeholder="From"
                         title="From Date"
-                        class="rounded-lg border-slate-300 py-1 px-2 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                     />
-                    <span class="text-xs text-slate-400">to</span>
+                </div>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">To</label>
                     <input
                         type="date"
                         name="date_to"
                         value="{{ request('date_to') }}"
                         data-dynamic-filter
-                        placeholder="To"
                         title="To Date"
-                        class="rounded-lg border-slate-300 py-1 px-2 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                     />
                 </div>
             </x-slot>

@@ -10,64 +10,160 @@
     </x-ui.page-header>
 
     <x-ui.card>
-        <x-ui.table-toolbar
-            :search="$search ?? request('search')"
-            search-placeholder="Search Product, Customer Type, Brand, Name..."
-            :reset-url="route('masters.price-masters.index')"
+        @php
+            $priceFiltersActive = request()->anyFilled([
+                'search', 'type', 'customer_type_id', 'brand_id', 'product_id',
+            ]);
+            $priceFilterControlClass = 'box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500';
+        @endphp
+
+        <form method="GET" action="{{ route('masters.price-masters.index') }}" id="priceFilterForm" class="mb-4 rounded-xl border border-slate-200/70 bg-slate-50/50 p-3.5">
+            <input type="hidden" name="sort" value="{{ $sort ?? request('sort', 'product') }}">
+            <input type="hidden" name="direction" value="{{ $direction ?? request('direction', 'asc') }}">
+
+            <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
+                <div class="relative flex-1">
+                    <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                    </div>
+                    <input
+                        type="text"
+                        name="search"
+                        id="priceGlobalSearchInput"
+                        value="{{ request('search', $search ?? '') }}"
+                        placeholder="Search Product, Customer Type, Brand, Name..."
+                        class="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-10 text-xs text-slate-800 placeholder-slate-400 shadow-xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                    >
+                    @if(request('search') || ($search ?? false))
+                        <button
+                            type="button"
+                            onclick="document.getElementById('priceGlobalSearchInput').value = ''; document.getElementById('priceFilterForm').submit();"
+                            class="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600"
+                            title="Clear search"
+                        >
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                        </button>
+                    @endif
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        @click="filtersExpanded = !filtersExpanded"
+                        class="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-xs transition whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        :class="filtersExpanded ? 'border-indigo-400 bg-indigo-50 text-indigo-950 font-bold' : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-50 hover:border-slate-400'"
+                    >
+                        <svg class="h-4 w-4 shrink-0" :class="filtersExpanded ? 'text-indigo-700' : 'text-slate-800'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+                        </svg>
+                        <span>Filter Options</span>
+                        <svg class="h-3 w-3 shrink-0 transition-transform" :class="[filtersExpanded ? 'rotate-180 text-indigo-700' : 'text-slate-700']" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                        </svg>
+                    </button>
+
+                    <button
+                        type="submit"
+                        class="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 whitespace-nowrap"
+                    >
+                        <svg class="h-3.5 w-3.5 shrink-0 text-white" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                        </svg>
+                        <span>Apply</span>
+                    </button>
+
+                    @if($priceFiltersActive)
+                        <a
+                            href="{{ route('masters.price-masters.index') }}"
+                            class="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 shadow-xs transition hover:bg-slate-50 hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 whitespace-nowrap"
+                            title="Reset all filters"
+                        >
+                            <svg class="h-3.5 w-3.5 shrink-0 text-slate-700" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                            <span>Reset</span>
+                        </a>
+                    @endif
+                </div>
+            </div>
+
+            <div x-show="filtersExpanded" x-cloak class="mt-3 grid grid-cols-2 gap-2.5 border-t border-slate-200/60 pt-3 sm:grid-cols-3 lg:grid-cols-4">
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Type</label>
+                    <select name="type" data-no-search class="{{ $priceFilterControlClass }}">
+                        <option value="">All Types</option>
+                        <option value="customer_type" @selected(request('type') === 'customer_type')>Customer Type Wise</option>
+                        <option value="brand" @selected(request('type') === 'brand')>Brand Wise</option>
+                    </select>
+                </div>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Customer Type</label>
+                    <select name="customer_type_id" data-no-search class="{{ $priceFilterControlClass }}">
+                        <option value="">All Customer Types</option>
+                        @foreach($customerTypes as $ct)
+                            <option value="{{ $ct->id }}" @selected((string) request('customer_type_id') === (string) $ct->id)>{{ $ct->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Brand</label>
+                    <select name="brand_id" data-no-search class="{{ $priceFilterControlClass }}">
+                        <option value="">All Brands</option>
+                        @foreach($brands ?? [] as $b)
+                            <option value="{{ $b->id }}" @selected((string) request('brand_id') === (string) $b->id)>{{ $b->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Product</label>
+                    <select name="product_id" class="{{ $priceFilterControlClass }}">
+                        <option value="">All Products</option>
+                        @foreach($products as $p)
+                            <option value="{{ $p->id }}" @selected((string) request('product_id') === (string) $p->id)>{{ $p->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+        </form>
+
+        <div
+            x-show="selectedIds.length > 0"
+            x-cloak
+            class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5"
         >
-            <x-slot name="filters">
-                <select
-                    name="type"
-                    data-dynamic-filter
-                    aria-label="Filter by Price List Type"
-                    class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
+            <div class="text-xs font-semibold text-indigo-900">
+                <span x-text="selectedIds.length"></span> price record(s) selected
+            </div>
+            <div class="flex items-center gap-2">
+                <button
+                    type="button"
+                    @click="promptBulkDelete()"
+                    class="inline-flex items-center rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-rose-500"
                 >
-                    <option value="">Type: All</option>
-                    <option value="customer_type" @selected(request('type') === 'customer_type')>Customer Type Wise</option>
-                    <option value="brand" @selected(request('type') === 'brand')>Brand Wise</option>
-                </select>
-
-                <select
-                    name="customer_type_id"
-                    data-dynamic-filter
-                    aria-label="Filter by Customer Type"
-                    class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
+                    Delete
+                </button>
+                <button
+                    type="button"
+                    @click="clearSelection()"
+                    class="inline-flex items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                 >
-                    <option value="">Customer Type: All</option>
-                    @foreach($customerTypes as $ct)
-                        <option value="{{ $ct->id }}" @selected(request('customer_type_id') == $ct->id)>{{ $ct->name }}</option>
-                    @endforeach
-                </select>
-
-                <select
-                    name="brand_id"
-                    data-dynamic-filter
-                    aria-label="Filter by Brand"
-                    class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
-                >
-                    <option value="">Brand: All</option>
-                    @foreach($brands ?? [] as $b)
-                        <option value="{{ $b->id }}" @selected(request('brand_id') == $b->id)>{{ $b->name }}</option>
-                    @endforeach
-                </select>
-
-                <select
-                    name="product_id"
-                    data-dynamic-filter
-                    aria-label="Filter by Product"
-                    class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
-                >
-                    <option value="">Product: All</option>
-                    @foreach($products as $p)
-                        <option value="{{ $p->id }}" @selected(request('product_id') == $p->id)>{{ $p->name }}</option>
-                    @endforeach
-                </select>
-            </x-slot>
-        </x-ui.table-toolbar>
+                    Clear
+                </button>
+            </div>
+        </div>
 
         <x-ui.table>
             <x-slot name="head">
                 <tr>
+                    <th class="px-4 py-3 w-10">
+                        <input
+                            type="checkbox"
+                            class="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                            :checked="allVisibleSelected()"
+                            @change="toggleSelectAll($event.target.checked)"
+                            title="Select all on this page"
+                        >
+                    </th>
                     <x-ui.sortable-th column="type" :current-sort="$sort ?? request('sort', 'product')" :current-direction="$direction ?? request('direction', 'asc')">
                         Type
                     </x-ui.sortable-th>
@@ -109,7 +205,16 @@
                     $dealerPricing = $item->dealerPricingSummary();
                     $retailPricing = $item->retailPricingSummary();
                 @endphp
-                <tr class="hover:bg-slate-50/75 transition-colors">
+                <tr class="hover:bg-slate-50/75 transition-colors" data-price-row="{{ $item->id }}">
+                    <td class="px-4 py-4">
+                        <input
+                            type="checkbox"
+                            class="price-select h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                            value="{{ $item->id }}"
+                            :checked="selectedIds.includes(String({{ $item->id }}))"
+                            @change="togglePrice(String({{ $item->id }}), $event.target.checked)"
+                        >
+                    </td>
                     {{-- 1. Type --}}
                     <td class="px-6 py-4 text-xs whitespace-nowrap">
                         @if($item->isBrandWise())
@@ -236,14 +341,14 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="11" class="p-0">
+                    <td colspan="12" class="p-0">
                         <x-ui.empty-state
                             title="No prices found"
                             description="Try clearing search or filters to see more results."
                             class="border-0 rounded-none py-10"
                         >
                             <x-slot name="action">
-                                <a href="{{ route('masters.price-masters.index') }}" data-reset-filters class="inline-flex items-center rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-500">
+                                <a href="{{ route('masters.price-masters.index') }}" class="inline-flex items-center rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-500">
                                     Reset Filters
                                 </a>
                             </x-slot>
@@ -777,11 +882,14 @@
                             </svg>
                         </div>
                         <div class="mt-3 text-center sm:mt-0 sm:text-left flex-1">
-                            <h3 class="text-base font-semibold leading-6 text-slate-900" id="modal-title">Delete Price Record</h3>
+                            <h3 class="text-base font-semibold leading-6 text-slate-900" id="modal-title" x-text="bulkDeleteMode ? 'Delete Selected Price Records' : 'Delete Price Record'"></h3>
                             <div class="mt-2 space-y-3">
-                                <p class="text-xs text-slate-500">Are you sure you want to delete this price record? This action cannot be undone. Historical sales orders and invoices will keep their recorded prices intact.</p>
+                                <p class="text-xs text-slate-500" x-show="!bulkDeleteMode">Are you sure you want to delete this price record? This action cannot be undone. Historical sales orders and invoices will keep their recorded prices intact.</p>
+                                <p class="text-xs text-slate-500" x-show="bulkDeleteMode" x-cloak>
+                                    Delete <span class="font-semibold text-slate-800" x-text="selectedIds.length"></span> selected price record(s)? This cannot be undone.
+                                </p>
 
-                                <div class="bg-slate-50 rounded-xl p-3 border border-slate-100 space-y-2 text-xs text-left">
+                                <div class="bg-slate-50 rounded-xl p-3 border border-slate-100 space-y-2 text-xs text-left" x-show="!bulkDeleteMode">
                                     <div class="flex justify-between items-center text-slate-600">
                                         <span class="font-medium" x-show="deletingRecord.type !== 'Brand Wise'">Customer Type:</span>
                                         <span class="font-medium" x-show="deletingRecord.type === 'Brand Wise'" x-cloak>Brand:</span>
@@ -810,7 +918,7 @@
                 </div>
                 <div class="bg-slate-50 px-6 py-3.5 flex flex-row-reverse gap-2.5 border-t border-slate-100">
                     <button type="button"
-                            @click="executeDelete()"
+                            @click="bulkDeleteMode ? executeBulkDelete() : executeDelete()"
                             :disabled="isDeleting"
                             class="inline-flex items-center justify-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-red-700 transition disabled:opacity-50 disabled:cursor-not-allowed">
                         <span x-show="!isDeleting">Confirm Delete</span>
@@ -850,6 +958,85 @@
 <script>
 function priceMasterIndex() {
     return {
+        filtersExpanded: {{ $priceFiltersActive ? 'true' : 'false' }},
+        selectedIds: [],
+        bulkDeleteMode: false,
+
+        togglePrice(id, checked) {
+            const value = String(id);
+            if (checked) {
+                if (!this.selectedIds.includes(value)) this.selectedIds.push(value);
+            } else {
+                this.selectedIds = this.selectedIds.filter((row) => row !== value);
+            }
+        },
+
+        visiblePriceIds() {
+            return Array.from(document.querySelectorAll('#listing-container [data-price-row]'))
+                .map((row) => String(row.getAttribute('data-price-row')))
+                .filter(Boolean);
+        },
+
+        allVisibleSelected() {
+            const ids = this.visiblePriceIds();
+            return ids.length > 0 && ids.every((id) => this.selectedIds.includes(id));
+        },
+
+        toggleSelectAll(checked) {
+            const ids = this.visiblePriceIds();
+            if (checked) {
+                ids.forEach((id) => {
+                    if (!this.selectedIds.includes(id)) this.selectedIds.push(id);
+                });
+            } else {
+                this.selectedIds = this.selectedIds.filter((id) => !ids.includes(id));
+            }
+        },
+
+        clearSelection() {
+            this.selectedIds = [];
+        },
+
+        promptBulkDelete() {
+            if (this.selectedIds.length === 0) return;
+            this.bulkDeleteMode = true;
+            this.showDeleteModal = true;
+        },
+
+        async executeBulkDelete() {
+            if (this.selectedIds.length === 0 || this.isDeleting) return;
+            this.isDeleting = true;
+            const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+
+            try {
+                const response = await fetch(@json(route('masters.price-masters.bulk-destroy')), {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': token,
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    body: JSON.stringify({ ids: this.selectedIds }),
+                });
+                const data = await response.json();
+                if (response.ok && data.success) {
+                    this.showDeleteModal = false;
+                    this.bulkDeleteMode = false;
+                    this.clearSelection();
+                    this.showNotification('success', data.message || 'Selected price records deleted.');
+                    await this.refreshList();
+                } else {
+                    this.showNotification('error', data.message || 'Failed to delete selected price records.');
+                }
+            } catch (err) {
+                console.error(err);
+                this.showNotification('error', 'Network error while deleting price records.');
+            } finally {
+                this.isDeleting = false;
+            }
+        },
+
         defaultViewData() {
             return {
                 id: null,
@@ -1167,6 +1354,7 @@ function priceMasterIndex() {
         },
 
         promptDelete(record) {
+            this.bulkDeleteMode = false;
             this.deletingRecord = { ...record };
             this.showDeleteModal = true;
         },
@@ -1174,6 +1362,7 @@ function priceMasterIndex() {
         cancelDelete() {
             if (this.isDeleting) return;
             this.showDeleteModal = false;
+            this.bulkDeleteMode = false;
             this.deletingRecord = {
                 id: null,
                 type: '',

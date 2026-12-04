@@ -946,6 +946,16 @@
                     <span class="sign-line">Customer's Signature / Stamp</span>
                 </div>
                 <div class="sign-box">
+                    @if($company?->shouldPrintSignatureOnInvoices())
+                        <div style="min-height: 52px; display: flex; align-items: flex-end; justify-content: center; gap: 10px; margin-bottom: 6px;">
+                            @if($company->digital_signature_url)
+                                <img src="{{ $company->digital_signature_url }}" alt="Authorized signature" style="max-height: 48px; max-width: 140px; object-fit: contain;">
+                            @endif
+                            @if($company->print_signature_on_invoices && $company->company_stamp_url)
+                                <img src="{{ $company->company_stamp_url }}" alt="Company stamp" style="max-height: 48px; max-width: 80px; object-fit: contain;">
+                            @endif
+                        </div>
+                    @endif
                     <span class="sign-line">For {{ $companyName }}<br>Authorized Signatory</span>
                 </div>
             </div>

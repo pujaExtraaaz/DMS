@@ -56,39 +56,50 @@
                 :reset-url="route('crm.leads.index')"
             >
                 <x-slot name="filters">
-                    <select
-                        name="category"
-                        data-dynamic-filter
-                        class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
-                    >
-                        <option value="">Category: All</option>
-                        <option value="prospect" @selected(request('category') === 'prospect')>Prospects</option>
-                        <option value="customer" @selected(request('category') === 'customer')>Customers</option>
-                        <option value="partner" @selected(request('category') === 'partner')>Partners</option>
-                        <option value="uncategorized" @selected(request('category') === 'uncategorized')>Uncategorized</option>
-                    </select>
-
-                    <select
-                        name="status"
-                        data-dynamic-filter
-                        class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
-                    >
-                        <option value="">Status: All</option>
-                        @foreach(['new','contacted','follow_up','qualified','unqualified','converted','lost'] as $s)
-                            <option value="{{ $s }}" @selected(request('status') === $s)>{{ $s === 'follow_up' ? 'Follow-up' : ucfirst($s) }}</option>
-                        @endforeach
-                    </select>
-                    @if(isset($segments) && $segments->isNotEmpty())
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">Category</label>
                         <select
-                            name="segment_id"
+                            name="category"
                             data-dynamic-filter
-                            class="rounded-lg border-slate-300 py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
+                            data-no-search
+                            class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                         >
-                            <option value="">Segment: All</option>
-                            @foreach($segments as $seg)
-                                <option value="{{ $seg->id }}" @selected((string) request('segment_id') === (string) $seg->id)>{{ $seg->name }}</option>
+                            <option value="">All Categories</option>
+                            <option value="prospect" @selected(request('category') === 'prospect')>Prospects</option>
+                            <option value="customer" @selected(request('category') === 'customer')>Customers</option>
+                            <option value="partner" @selected(request('category') === 'partner')>Partners</option>
+                            <option value="uncategorized" @selected(request('category') === 'uncategorized')>Uncategorized</option>
+                        </select>
+                    </div>
+
+                    <div class="min-w-0">
+                        <label class="mb-1 block text-[11px] font-semibold text-slate-600">Status</label>
+                        <select
+                            name="status"
+                            data-dynamic-filter
+                            data-no-search
+                            class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                        >
+                            <option value="">All Statuses</option>
+                            @foreach(['new','contacted','follow_up','qualified','unqualified','converted','lost'] as $s)
+                                <option value="{{ $s }}" @selected(request('status') === $s)>{{ $s === 'follow_up' ? 'Follow-up' : ucfirst($s) }}</option>
                             @endforeach
                         </select>
+                    </div>
+                    @if(isset($segments) && $segments->isNotEmpty())
+                        <div class="min-w-0">
+                            <label class="mb-1 block text-[11px] font-semibold text-slate-600">Segment</label>
+                            <select
+                                name="segment_id"
+                                data-dynamic-filter
+                                class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                            >
+                                <option value="">All Segments</option>
+                                @foreach($segments as $seg)
+                                    <option value="{{ $seg->id }}" @selected((string) request('segment_id') === (string) $seg->id)>{{ $seg->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
                     @endif
                 </x-slot>
             </x-ui.table-toolbar>

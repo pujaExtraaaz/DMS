@@ -15,19 +15,25 @@
             :resetUrl="route('hrms.expense-claims.index')"
         >
             <x-slot name="filters">
-                <select name="status" class="rounded-lg border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500" data-dynamic-filter>
-                    <option value="">All Statuses</option>
-                    @foreach(['pending', 'approved', 'settled', 'rejected'] as $st)
-                        <option value="{{ $st }}" @selected(request('status') === $st)>{{ ucfirst($st) }}</option>
-                    @endforeach
-                </select>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Status</label>
+                    <select name="status" data-dynamic-filter data-no-search class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                        <option value="">All Statuses</option>
+                        @foreach(['pending', 'approved', 'settled', 'rejected'] as $st)
+                            <option value="{{ $st }}" @selected(request('status') === $st)>{{ ucfirst($st) }}</option>
+                        @endforeach
+                    </select>
+                </div>
 
-                <select name="employee_id" class="rounded-lg border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500" data-dynamic-filter>
-                    <option value="">All Employees</option>
-                    @foreach($employees as $e)
-                        <option value="{{ $e->id }}" @selected(request('employee_id') == $e->id)>{{ $e->name }}</option>
-                    @endforeach
-                </select>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Employee</label>
+                    <select name="employee_id" data-dynamic-filter class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                        <option value="">All Employees</option>
+                        @foreach($employees as $e)
+                            <option value="{{ $e->id }}" @selected(request('employee_id') == $e->id)>{{ $e->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
             </x-slot>
         </x-ui.table-toolbar>
 

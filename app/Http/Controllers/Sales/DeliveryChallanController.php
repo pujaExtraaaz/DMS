@@ -127,7 +127,7 @@ class DeliveryChallanController extends Controller
                 ->where('is_active', true)
                 ->where('is_hidden', false)
                 ->orderBy('name')
-                ->get(['id', 'name', 'brand_id', 'category_id', 'sub_category_id', 'base_uom_id']),
+                ->get(['id', 'name', 'brand_id', 'category_id', 'sub_category_id', 'base_uom_id', 'image_path']),
             'uoms' => Uom::where('is_active', true)->orderBy('name')->get(),
             'warehouses' => Warehouse::where('is_active', true)->orderBy('name')->get(),
             'challanTypes' => ChallanType::optionsForSelect(),

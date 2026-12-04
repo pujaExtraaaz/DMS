@@ -45,6 +45,16 @@
         @apply focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2;
     }
 
+    .dms-toolbar-search-icon {
+        @apply pl-3;
+    }
+
+    .dms-toolbar-search-input,
+    .dms-table-toolbar input[data-dynamic-search] {
+        padding-left: 2.5rem !important;
+        padding-right: 2.25rem !important;
+    }
+
     .dms-content {
         scrollbar-width: thin;
         scrollbar-color: #cbd5e1 transparent;

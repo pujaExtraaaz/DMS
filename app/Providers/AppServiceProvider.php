@@ -55,6 +55,8 @@ use App\Domains\Settlement\Models\Settlement;
 use App\Domains\Sync\Observers\BooksSyncObserver;
 use App\Policies\OrderPolicy;
 use App\Support\BooksWorkspace;
+use App\Support\WindowsRuntimePaths;
+use App\Support\WindowsSafeFilesystem;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
@@ -63,6 +65,12 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        // Must override framework 'files' so Blade/cache atomic writes stay on D: under XAMPP.
+        if (PHP_OS_FAMILY === 'Windows') {
+            $this->app->singleton('files', fn () => new WindowsSafeFilesystem);
+            WindowsRuntimePaths::apply($this->app);
+        }
+
         $this->app->singleton(PriceMasterService::class);
         $this->app->singleton(StockMovementService::class);
         $this->app->singleton(OutstandingLedgerService::class);
@@ -79,6 +87,8 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->ignoreWindowsTempnamFallbackWarning();
+
         View::composer(['layouts.dms', 'tally::components.layouts.app', 'partials.sidebar', 'partials.books-aside'], function ($view) {
             $view->with('showBooksAside', BooksWorkspace::showAside());
             $view->with('booksWorkspaceActive', BooksWorkspace::active());
@@ -160,5 +170,30 @@ class AppServiceProvider extends ServiceProvider
         \Tally\Models\SalesOrder::observe($booksSync);
         \Tally\Models\StockTransaction::observe($booksSync);
         \Tally\Models\BankAccount::observe($booksSync);
+    }
+
+    /**
+     * On Windows/XAMPP, PHP's tempnam() often cannot create the atomic write file in
+     * storage/framework/* and falls back to %TEMP%, emitting a Warning that Laravel
+     * converts into a 500 ErrorException during Blade compile / cache writes.
+     */
+    protected function ignoreWindowsTempnamFallbackWarning(): void
+    {
+        if (PHP_OS_FAMILY !== 'Windows') {
+            return;
+        }
+
+        $previous = set_error_handler(function (int $level, string $message, string $file = '', int $line = 0) use (&$previous) {
+            if (($level & (E_WARNING | E_NOTICE | E_USER_WARNING | E_USER_NOTICE))
+                && str_contains($message, 'tempnam(): file created in the system')) {
+                return true;
+            }
+
+            if (is_callable($previous)) {
+                return (bool) $previous($level, $message, $file, $line);
+            }
+
+            return false;
+        });
     }
 }

@@ -4,6 +4,9 @@
 <x-ui.page-header :title="'Debit Note '.$item->debit_note_no" :description="$item->supplier?->name">
     <x-slot name="actions">
         <x-ui.button variant="secondary" :href="route('purchasing.debit-notes.index')">Back</x-ui.button>
+        <x-ui.button variant="secondary" :href="route('purchasing.debit-notes.preview', $item)">Print Preview</x-ui.button>
+        <x-ui.button variant="secondary" :href="route('purchasing.debit-notes.preview', ['debitNote' => $item, 'auto_print' => 1])" target="_blank">Print Debit Note</x-ui.button>
+        <x-ui.button variant="secondary" :href="route('purchasing.debit-notes.pdf', $item)">Download PDF</x-ui.button>
         @if($item->status === 'draft')
             <form method="POST" action="{{ route('purchasing.debit-notes.approve', $item) }}">@csrf<x-ui.button type="submit" variant="secondary">Approve</x-ui.button></form>
             <form method="POST" action="{{ route('purchasing.debit-notes.post', $item) }}">@csrf<x-ui.button type="submit" variant="primary">Post</x-ui.button></form>

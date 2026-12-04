@@ -33,9 +33,51 @@
         }
 
         const filterInputs = container.querySelectorAll('[data-dynamic-filter]');
+
+        // Reset array checkbox params once before appending checked values.
+        filterInputs.forEach(input => {
+            const name = input.getAttribute('name');
+            if (input.type === 'checkbox' && name && name.endsWith('[]')) {
+                const baseName = name.slice(0, -2);
+                url.searchParams.delete(name);
+                url.searchParams.delete(baseName);
+                url.searchParams.delete(`${baseName}[]`);
+            }
+        });
+
         filterInputs.forEach(input => {
             const name = input.getAttribute('name');
             if (!name) return;
+
+            if (input.type === 'checkbox') {
+                if (!input.checked) {
+                    if (!name.endsWith('[]')) {
+                        url.searchParams.delete(name);
+                    }
+                    return;
+                }
+                if (name.endsWith('[]')) {
+                    url.searchParams.append(name, input.value);
+                } else {
+                    url.searchParams.set(name, input.value);
+                }
+                return;
+            }
+
+            // Multi-select filters must append every selected value.
+            if (input.tagName === 'SELECT' && input.multiple) {
+                const baseName = name.endsWith('[]') ? name.slice(0, -2) : name;
+                url.searchParams.delete(name);
+                url.searchParams.delete(baseName);
+                url.searchParams.delete(`${baseName}[]`);
+                Array.from(input.selectedOptions).forEach(opt => {
+                    if (opt.value !== '') {
+                        url.searchParams.append(`${baseName}[]`, opt.value);
+                    }
+                });
+                return;
+            }
+
             const val = input.value;
             if (val !== '' && val !== null && val !== undefined) {
                 url.searchParams.set(name, val);
@@ -194,8 +236,19 @@
         fetchAndSwap(newUrl, false, container);
     });
 
-    // Intercept clicks on sort headers, reset links, and pagination links
+    // Intercept clicks on sort headers, apply/reset links, and pagination links
     document.addEventListener('click', function (e) {
+        // Apply filters / search (parties-style toolbar)
+        const applyBtn = e.target.closest('[data-apply-filters]');
+        if (applyBtn) {
+            e.preventDefault();
+            const container = getContainer(applyBtn);
+            if (!container) return;
+            const newUrl = buildUrlWithParams(container, { page: null });
+            fetchAndSwap(newUrl, false, container);
+            return;
+        }
+
         // Sort headers
         const sortLink = e.target.closest('[data-sort-link]');
         if (sortLink) {

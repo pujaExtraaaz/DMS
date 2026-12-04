@@ -271,7 +271,7 @@ class ProformaInvoiceController extends Controller
                 ->where('is_active', true)
                 ->when($companyId, fn ($q) => $q->where(fn ($sub) => $sub->where('company_id', $companyId)->orWhereNull('company_id')))
                 ->orderBy('name')
-                ->get(['id', 'name', 'sku', 'hsn_code', 'base_uom_id', 'selling_price', 'tax_rate', 'selling_discount_type', 'selling_discount_value']),
+                ->get(['id', 'name', 'sku', 'hsn_code', 'base_uom_id', 'selling_price', 'tax_rate', 'selling_discount_type', 'selling_discount_value', 'image_path']),
             'uoms' => Uom::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'code']),
             'salespersons' => User::query()->orderBy('name')->get(['id', 'name']),
         ];

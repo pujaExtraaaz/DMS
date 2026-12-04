@@ -20,6 +20,7 @@ Route::prefix('inventory')->name('inventory.')->middleware('role_or_permission:s
 
     Route::get('transfers', [StockTransferController::class, 'index'])->name('transfers.index');
     Route::get('transfers/create', [StockTransferController::class, 'create'])->name('transfers.create');
+    Route::get('transfers/search-products', [StockTransferController::class, 'searchProducts'])->name('transfers.search-products');
     Route::get('transfers/stock-availability', [StockTransferController::class, 'stockAvailability'])->name('transfers.stock-availability');
     Route::post('transfers/name-transfer', [StockTransferController::class, 'storeNameTransfer'])->name('transfers.name-transfer');
     Route::get('transfers/reclassifications/{reclassification}', [StockTransferController::class, 'showReclassification'])->name('transfers.reclassifications.show');

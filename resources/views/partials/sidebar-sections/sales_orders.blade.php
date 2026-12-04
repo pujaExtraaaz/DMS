@@ -1,7 +1,7 @@
-@if($can('orders.view', 'orders.create', 'orders.edit', 'orders.book', 'orders.manage', 'create orders', 'sales.view', 'invoices.view', 'quotations.view', 'tally.view', 'tally.manage', 'warranty_status.view', 'warranty_status.search', 'warranty_status.manage'))
+@if($can('orders.view', 'orders.create', 'orders.edit', 'orders.book', 'orders.manage', 'create orders', 'sales.view', 'invoices.view', 'quotations.view', 'credit-notes.view', 'credit-notes.create', 'tally.view', 'tally.manage', 'warranty_status.view', 'warranty_status.search', 'warranty_status.manage'))
     @php
         $sNum = $num();
-        $sectionActive = $is('orders.*', 'quotations.*', 'proforma-invoices.*', 'invoices.*', 'region-policies.*', 'books.tally.recurring-invoices.*', 'delivery-challans.*', 'sales.warranty-status.*');
+        $sectionActive = $is('orders.*', 'quotations.*', 'proforma-invoices.*', 'invoices.*', 'credit-notes.*', 'region-policies.*', 'books.tally.recurring-invoices.*', 'delivery-challans.*', 'sales.warranty-status.*');
         $primaryRoute = $can('orders.view', 'orders.create', 'orders.book', 'orders.manage', 'create orders')
             ? route('orders.index')
             : ($can('quotations.view', 'quotations.create', 'sales.view') ? route('quotations.index') : route('invoices.index'));
@@ -80,6 +80,9 @@
                 <a href="{{ route('proforma-invoices.index') }}" class="{{ $itemClass }} {{ $linkClass(['proforma-invoices.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Proforma Invoices</span></a>
                 <a href="{{ route('invoices.index') }}" class="{{ $itemClass }} {{ $linkClass(['invoices.index', 'invoices.show', 'invoices.create']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Tax Invoices</span></a>
                 <a href="{{ route('delivery-challans.index') }}" class="{{ $itemClass }} {{ $linkClass(['delivery-challans.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Delivery Challans</span></a>
+            @endif
+            @if($can('credit-notes.view', 'credit-notes.create', 'sales.view', 'invoices.view', 'payments.manage'))
+                <a href="{{ route('credit-notes.index') }}" class="{{ $itemClass }} {{ $linkClass(['credit-notes.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Credit Notes</span></a>
             @endif
             @if($can('sales.view', 'invoices.view', 'tally.view', 'tally.manage'))
                 <a href="{{ route('books.tally.recurring-invoices.index') }}" class="{{ $itemClass }} {{ $linkClass(['books.tally.recurring-invoices.*']) }}"><span x-show="!$root.sidebarCollapsed" x-cloak>Recurring Invoice</span></a>

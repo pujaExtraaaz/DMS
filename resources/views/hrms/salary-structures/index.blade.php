@@ -11,17 +11,23 @@
             :resetUrl="route('hrms.salary-structures.index')"
         >
             <x-slot name="filters">
-                <select name="employee_id" class="rounded-lg border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500" data-dynamic-filter>
-                    <option value="">All Employees</option>
-                    @foreach($employees as $e)
-                        <option value="{{ $e->id }}" @selected(request('employee_id') == $e->id)>{{ $e->name }} ({{ $e->employee_code }})</option>
-                    @endforeach
-                </select>
-                <select name="is_active" class="rounded-lg border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500" data-dynamic-filter>
-                    <option value="">All Statuses</option>
-                    <option value="1" @selected(request('is_active') === '1')>Active</option>
-                    <option value="0" @selected(request('is_active') === '0')>Inactive</option>
-                </select>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Employee</label>
+                    <select name="employee_id" data-dynamic-filter class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                        <option value="">All Employees</option>
+                        @foreach($employees as $e)
+                            <option value="{{ $e->id }}" @selected(request('employee_id') == $e->id)>{{ $e->name }} ({{ $e->employee_code }})</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Status</label>
+                    <select name="is_active" data-dynamic-filter data-no-search class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                        <option value="">All Statuses</option>
+                        <option value="1" @selected(request('is_active') === '1')>Active</option>
+                        <option value="0" @selected(request('is_active') === '0')>Inactive</option>
+                    </select>
+                </div>
             </x-slot>
         </x-ui.table-toolbar>
 

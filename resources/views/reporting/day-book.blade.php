@@ -44,10 +44,14 @@
     :date-to="$dateTo"
     search-placeholder="Search voucher, party, narration initials..."
     :search-value="request('search')"
-    :reset-url="route('reports.day-book')"
+    :reset-url="route('reports.day-book', array_filter(['type' => ($activeType !== 'all' ? $activeType : null)]))"
     submit-label="Filter"
 >
-    <input type="hidden" name="type" value="{{ $activeType }}">
+    <x-slot name="prepend">
+        @if($activeType && $activeType !== 'all' && ! request()->filled('type'))
+            <input type="hidden" name="type" value="{{ $activeType }}">
+        @endif
+    </x-slot>
 </x-ui.report-filters>
 
 <x-ui.card>

@@ -18,6 +18,12 @@ use Illuminate\Validation\ValidationException;
  */
 class BillAllocationService
 {
+    /** @var array<string, Collection<int, BillAllocation>> */
+    private array $postedAllocationsCache = [];
+
+    /** @var array<string, array<int, int>> */
+    private array $paidByBillCache = [];
+
     public function __construct(private readonly BillService $bills) {}
 
     /**
@@ -25,6 +31,7 @@ class BillAllocationService
      */
     public function sync(Voucher $voucher, array $rows, ?string $advanceName = null): void
     {
+        $this->forgetAllocationCache();
         if (! in_array($voucher->voucher_type, [
             VoucherType::Receipt,
             VoucherType::Payment,
@@ -87,21 +94,29 @@ class BillAllocationService
      */
     public function openBills(Company $company, string $asOf, ?int $ignoreVoucherId = null): Collection
     {
-        $company->ledgers()->with('accountGroup')->orderBy('name')->get()->each(function (Ledger $ledger) {
-            $this->bills->ensureOpening($ledger);
-        });
+        $company->ledgers()
+            ->with('accountGroup')
+            ->orderBy('name')
+            ->get()
+            ->filter(fn (Ledger $ledger) => $ledger->maintainsBillWise())
+            ->each(fn (Ledger $ledger) => $this->bills->ensureOpening($ledger));
+
+        $paidByBill = $this->paidCentsByBill($company->id, $asOf, $ignoreVoucherId);
 
         return Bill::query()
-            ->with('ledger')
+            ->with('ledger.accountGroup')
             ->where('company_id', $company->id)
             ->tap(fn ($query) => DateRange::apply($query, 'bill_date', null, $asOf))
             ->orderBy('bill_date')
             ->orderBy('bill_number')
             ->get()
             ->filter(fn (Bill $bill) => $bill->isActive())
-            ->map(function (Bill $bill) use ($asOf, $ignoreVoucherId) {
-                $bill->setAttribute('outstanding_cents', $this->outstandingCents($bill, $asOf, $ignoreVoucherId));
-                $bill->setAttribute('paid_cents', Money::cents((string) $bill->original_amount) - $bill->outstanding_cents);
+            ->map(function (Bill $bill) use ($asOf, $paidByBill) {
+                $outstanding = $bill->bill_date->toDateString() > $asOf
+                    ? 0
+                    : max(0, Money::cents((string) $bill->original_amount) - (int) ($paidByBill[$bill->id] ?? 0));
+                $bill->setAttribute('outstanding_cents', $outstanding);
+                $bill->setAttribute('paid_cents', Money::cents((string) $bill->original_amount) - $outstanding);
 
                 return $bill;
             })
@@ -115,11 +130,31 @@ class BillAllocationService
             return 0;
         }
 
-        $paid = $this->postedAllocations($bill->company_id, $asOf, $ignoreVoucherId)
-            ->where('bill_id', $bill->id)
-            ->sum(fn (BillAllocation $allocation) => Money::cents((string) $allocation->amount));
+        $paid = $this->paidCentsByBill($bill->company_id, $asOf, $ignoreVoucherId)[$bill->id] ?? 0;
 
         return max(0, Money::cents((string) $bill->original_amount) - $paid);
+    }
+
+    /**
+     * Prefetch paid totals keyed by bill_id for outstanding scans.
+     *
+     * @return array<int, int>
+     */
+    public function paidCentsByBill(int $companyId, string $asOf, ?int $ignoreVoucherId = null): array
+    {
+        $key = $this->allocationCacheKey($companyId, $asOf, $ignoreVoucherId);
+
+        if (isset($this->paidByBillCache[$key])) {
+            return $this->paidByBillCache[$key];
+        }
+
+        $paid = [];
+        foreach ($this->postedAllocations($companyId, $asOf, $ignoreVoucherId) as $allocation) {
+            $billId = (int) $allocation->bill_id;
+            $paid[$billId] = ($paid[$billId] ?? 0) + Money::cents((string) $allocation->amount);
+        }
+
+        return $this->paidByBillCache[$key] = $paid;
     }
 
     /**
@@ -249,7 +284,13 @@ class BillAllocationService
      */
     private function postedAllocations(int $companyId, string $asOf, ?int $ignoreVoucherId): Collection
     {
-        return BillAllocation::query()
+        $key = $this->allocationCacheKey($companyId, $asOf, $ignoreVoucherId);
+
+        if (isset($this->postedAllocationsCache[$key])) {
+            return $this->postedAllocationsCache[$key];
+        }
+
+        return $this->postedAllocationsCache[$key] = BillAllocation::query()
             ->where('company_id', $companyId)
             ->whereNotNull('bill_id')
             ->when($ignoreVoucherId, fn ($query) => $query->where('voucher_id', '!=', $ignoreVoucherId))
@@ -257,5 +298,16 @@ class BillAllocationService
                 $query->where('status', VoucherStatus::Posted)->tap(fn ($query) => DateRange::apply($query, 'voucher_date', null, $asOf));
             })
             ->get();
+    }
+
+    private function allocationCacheKey(int $companyId, string $asOf, ?int $ignoreVoucherId): string
+    {
+        return $companyId.'|'.$asOf.'|'.($ignoreVoucherId ?? '0');
+    }
+
+    private function forgetAllocationCache(): void
+    {
+        $this->postedAllocationsCache = [];
+        $this->paidByBillCache = [];
     }
 }

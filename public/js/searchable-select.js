@@ -825,7 +825,8 @@
 
         async function destroyOption(opt, buttonEl) {
             if (!canDeleteOptions || !opt || !opt.value) return;
-            if (!window.confirm(deleteConfirmText.replace(':name', opt.text || 'this item'))) {
+            const confirmFn = window.dmsConfirm || ((msg) => Promise.resolve(window.confirm(msg)));
+            if (!(await confirmFn(deleteConfirmText.replace(':name', opt.text || 'this item'), { variant: 'danger', confirmLabel: 'Delete' }))) {
                 return;
             }
 
@@ -1009,6 +1010,15 @@
                 }
             }
             if (optionsChanged) {
+                // Re-apply current value so Alpine x-for option inserts sync the visible trigger.
+                const currentVal = origValueDescriptor ? origValueDescriptor.get.call(select) : select.value;
+                if (currentVal !== undefined && currentVal !== null && String(currentVal) !== '') {
+                    if (origValueDescriptor && origValueDescriptor.set) {
+                        origValueDescriptor.set.call(select, currentVal);
+                    } else {
+                        select.value = currentVal;
+                    }
+                }
                 updateTriggerDisplay();
                 if (menuEl && menuEl.style.display === 'flex') {
                     filterOptions(searchInput.value);
@@ -1020,6 +1030,21 @@
 
         // Initial paint
         updateTriggerDisplay();
+    }
+
+    /**
+     * Sync / enhance a select so the custom trigger matches the current value.
+     * Call after Alpine sets x-model / options (e.g. product → UOM autofill).
+     */
+    function sync(select) {
+        if (!select || select.nodeType !== 1 || select.tagName !== 'SELECT') return;
+        if (select.hasAttribute('data-no-search') || select.getAttribute('data-searchable') === 'false') {
+            return;
+        }
+        if (!select.hasAttribute('data-dms-searchable-initialized')) {
+            enhance(select);
+        }
+        select.dispatchEvent(new CustomEvent('dms:select-value-updated', { bubbles: false }));
     }
 
     /**
@@ -1108,6 +1133,8 @@
     window.DmsSearchableSelect = {
         enhance,
         enhanceAll,
+        sync,
+        syncAll: syncAllTriggerDisplays,
         closeActive() {
             if (activeDropdown) activeDropdown();
         }
