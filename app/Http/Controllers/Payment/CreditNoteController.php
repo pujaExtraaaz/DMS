@@ -213,6 +213,8 @@ class CreditNoteController extends Controller
             'tax_type' => 'nullable|in:intra,inter',
             'affects_stock' => 'nullable|boolean',
             'notes' => 'nullable|string',
+            'terms_and_conditions' => 'nullable|string',
+            'round_off' => 'nullable|numeric',
             'items' => 'required|array|min:1',
             'items.*.product_id' => 'nullable|exists:products,id',
             'items.*.uom_id' => 'nullable|exists:uoms,id',
@@ -307,31 +309,185 @@ class CreditNoteController extends Controller
         return $this->flashSuccess('Credit note created.', 'credit-notes.show', ['credit_note' => $creditNote]);
     }
 
-    public function show(CreditNote $credit_note): View
+    public function show(Request $request, CreditNote $credit_note): View
     {
         $credit_note->load(['customer', 'invoice', 'items.product', 'items.uom', 'approver']);
 
-        return view('payments.credit-notes.show', ['item' => $credit_note]);
+        $returnUrl = $this->safeInternalReturnUrl($request->query('return_url'));
+        $backUrl = $returnUrl ?: route('credit-notes.index');
+        $backLabel = ($returnUrl && str_contains($returnUrl, '/reports/party-statement'))
+            ? 'Back to Party Ledger'
+            : 'Back';
+
+        return view('payments.credit-notes.show', [
+            'item' => $credit_note,
+            'backUrl' => $backUrl,
+            'backLabel' => $backLabel,
+        ]);
+    }
+
+    protected function safeInternalReturnUrl(mixed $url): ?string
+    {
+        if (! is_string($url)) {
+            return null;
+        }
+
+        $url = trim($url);
+        if ($url === '' || str_starts_with($url, '//')) {
+            return null;
+        }
+
+        if (str_starts_with($url, '/')) {
+            return $url;
+        }
+
+        $appUrl = rtrim((string) config('app.url'), '/');
+        if ($appUrl !== '' && str_starts_with($url, $appUrl)) {
+            return $url;
+        }
+
+        return null;
     }
 
     public function preview(Request $request, CreditNote $credit_note): View
     {
-        return view('payments.credit-notes.preview', $this->buildPrintViewData(
+        $data = $this->buildPrintViewData(
             $credit_note,
             false,
             $request->boolean('auto_print')
-        ));
+        );
+        $copyType = (string) $request->query('copy_type', $request->query('copy', 'original'));
+        $copies = (int) $request->query('copies', ($copyType === 'all' ? 3 : 1));
+        $data['copyType'] = $copyType;
+        $data['copies'] = $copies;
+        $data['copiesList'] = \App\Http\Controllers\Sales\InvoiceController::resolveCopies($copyType, $copies);
+
+        return view('payments.credit-notes.preview', $data);
     }
 
-    public function pdf(CreditNote $credit_note): Response
+    public function pdf(Request $request, CreditNote $credit_note): Response
     {
         $data = $this->buildPrintViewData($credit_note, true, false);
+        $copyType = (string) $request->query('copy_type', $request->query('copy', 'original'));
+        $copies = (int) $request->query('copies', ($copyType === 'all' ? 3 : 1));
+        $data['copyType'] = $copyType;
+        $data['copies'] = $copies;
+        $data['copiesList'] = \App\Http\Controllers\Sales\InvoiceController::resolveCopies($copyType, $copies);
         $pdf = Pdf::loadView('payments.credit-notes.preview', $data)
             ->setPaper('a4', 'portrait');
 
         $filename = 'CreditNote-' . preg_replace('/[^A-Za-z0-9\-_]/', '-', $credit_note->credit_note_no) . '.pdf';
 
         return $pdf->download($filename);
+    }
+
+    public function edit(CreditNote $credit_note): View|RedirectResponse
+    {
+        if (! in_array($credit_note->status, ['draft', 'pending'], true)) {
+            return redirect()
+                ->route('credit-notes.show', $credit_note)
+                ->with('error', 'Only draft credit notes can be edited.');
+        }
+
+        $credit_note->load(['items.product', 'items.uom', 'customer', 'invoice']);
+        $request = request();
+
+        $products = Product::query()
+            ->with(['baseUom', 'alternateUom', 'productUoms.uom'])
+            ->where('is_active', true)
+            ->where('is_hidden', false)
+            ->orderBy('name')
+            ->get();
+
+        $productUomsMap = $products->mapWithKeys(
+            fn (Product $p) => [(string) $p->id => $this->formatProductUomPayload($p)]
+        )->all();
+
+        $company = Company::find($request->user()?->company_id) ?? Company::resolveCurrent() ?? Company::first();
+        $customers = Customer::where('is_active', true)->orderBy('name')->get();
+        $customerTaxMeta = $customers->mapWithKeys(fn (Customer $c) => [
+            (string) $c->id => [
+                'tax_type' => $this->resolveTaxTypeForCustomer($c, $company),
+                'state' => trim((string) ($c->shipping_state ?: ($c->state ?: ''))),
+                'gstin' => trim((string) ($c->gstin ?: '')),
+            ],
+        ])->all();
+
+        $invoices = $credit_note->customer_id
+            ? $this->eligibleInvoicesForCustomer((int) $credit_note->customer_id, $request->user()?->company_id)
+                ->map(fn (Invoice $inv) => $this->formatInvoiceOption($inv))
+                ->values()
+                ->all()
+            : [];
+
+        $initialLines = $credit_note->items->map(fn ($line) => [
+            'product_id' => (string) ($line->product_id ?? ''),
+            'hsn_code' => (string) ($line->hsn_code ?? ''),
+            'uom_id' => (string) ($line->uom_id ?? ''),
+            'quantity' => (float) $line->quantity,
+            'unit_price' => (float) $line->unit_price,
+            'tax_rate' => (float) $line->tax_rate,
+            'tax_amount' => (float) $line->tax_amount,
+            'description' => (string) ($line->description ?? ''),
+        ])->values()->all();
+
+        return view('payments.credit-notes.form', [
+            'item' => $credit_note,
+            'customers' => $customers,
+            'customerTaxMeta' => $customerTaxMeta,
+            'defaultTaxType' => old('tax_type', $credit_note->tax_type ?: 'intra'),
+            'invoices' => $invoices,
+            'initialLines' => $initialLines,
+            'products' => $products,
+            'productUomsMap' => $productUomsMap,
+            'uoms' => Uom::where('is_active', true)->orderBy('name')->get(),
+        ]);
+    }
+
+    public function update(Request $request, CreditNote $credit_note): RedirectResponse
+    {
+        $validated = $request->validate([
+            'customer_id' => 'required|exists:customers,id',
+            'invoice_id' => 'nullable|exists:invoices,id',
+            'credit_note_date' => 'required|date',
+            'reason' => 'required|in:return,price,scheme,damage,settlement,interest_reversal,other',
+            'tax_type' => 'nullable|in:intra,inter',
+            'affects_stock' => 'nullable|boolean',
+            'notes' => 'nullable|string',
+            'terms_and_conditions' => 'nullable|string',
+            'round_off' => 'nullable|numeric',
+            'items' => 'required|array|min:1',
+            'items.*.product_id' => 'nullable|exists:products,id',
+            'items.*.uom_id' => 'nullable|exists:uoms,id',
+            'items.*.hsn_code' => 'nullable|string|max:20',
+            'items.*.quantity' => 'required|numeric|min:0',
+            'items.*.unit_price' => 'required|numeric|min:0',
+            'items.*.tax_rate' => 'nullable|numeric|min:0|max:100',
+            'items.*.tax_amount' => 'nullable|numeric|min:0',
+            'items.*.description' => 'nullable|string',
+        ]);
+
+        $validated['affects_stock'] = $request->boolean('affects_stock');
+        $this->financialYearService->assertOpen($validated['credit_note_date']);
+
+        try {
+            $creditNote = $this->creditNoteService->update($credit_note, $validated, $request->user());
+        } catch (InvalidArgumentException $e) {
+            return $this->flashError($e->getMessage());
+        }
+
+        return $this->flashSuccess('Credit note updated.', 'credit-notes.show', ['credit_note' => $creditNote]);
+    }
+
+    public function destroy(CreditNote $credit_note): RedirectResponse
+    {
+        try {
+            $this->creditNoteService->deleteDraft($credit_note, request()->user());
+        } catch (InvalidArgumentException $e) {
+            return $this->flashError($e->getMessage());
+        }
+
+        return $this->flashSuccess('Credit note deleted.', 'credit-notes.index');
     }
 
     public function approve(CreditNote $credit_note): RedirectResponse
@@ -705,9 +861,12 @@ class CreditNoteController extends Controller
         }
 
         $grandTotal = (float) $creditNote->grand_total;
-        $roundOff = round($grandTotal - ($subtotal + $taxAmount), 2);
+        $roundOff = (float) ($creditNote->round_off ?? 0);
         if (abs($roundOff) < 0.005) {
-            $roundOff = 0.0;
+            $roundOff = round($grandTotal - ($subtotal + $taxAmount), 2);
+            if (abs($roundOff) < 0.005) {
+                $roundOff = 0.0;
+            }
         }
 
         $formatInrWords = static function (float $val): string {

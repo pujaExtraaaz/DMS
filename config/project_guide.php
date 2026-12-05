@@ -27,9 +27,9 @@ return [
                     'route' => 'organization.companies.index',
                     'summary' => 'A company owns the books. A branch is an operating location. A warehouse is where quantity sits.',
                     'steps' => [
-                        'Add each legal company under Setup → Companies. Sister concerns stay separate companies; they are grouped only for reporting.',
+                        'Add each legal company under Setup → Companies (or bulk-import companies / company bank details). Sister concerns stay separate companies; they are grouped only for reporting.',
                         'Add a branch for every location that raises invoices or holds stock. Enter the name and details — branch code is assigned automatically.',
-                        'Add a warehouse under that branch. In Accounting Books, pick the working company, branch, and financial year in the top bar; reports follow that selection.',
+                        'Add a warehouse under that branch. Deleting a warehouse shows where it is used (stock, POs, invoices, transfers) — clear those first. In Accounting Books, pick company, branch, and financial year in the top bar.',
                     ],
                 ],
                 [
@@ -74,8 +74,8 @@ return [
                     'route' => 'masters.products.index',
                     'summary' => 'A product cannot be purchased or sold until it exists with a unit, tax rate, and price.',
                     'steps' => [
-                        'Create the product with HSN, tax, base UOM, and prices. Set Product Type to the type that should control serials.',
-                        'Saving a product whose type tracks serials turns serial tracking on for that product. Purchase invoices then require a serial per unit.',
+                        'Create the product with HSN, tax, base UOM, and prices. Alternative UOM is optional — leave Not Applicable when the product has only one unit.',
+                        'Set Product Type to the type that should control serials. Saving a product whose type tracks serials turns serial tracking on; purchase invoices then require a serial per unit.',
                         'Maintain the Price List used on orders (trade / MRP). Inclusive and exclusive GST rates come from that list. After a Tally import, use price backfill if rates are still blank.',
                     ],
                 ],
@@ -84,9 +84,9 @@ return [
                     'route' => 'masters.customers.index',
                     'summary' => 'Customers and suppliers are the same party master, marked by party type.',
                     'steps' => [
-                        'Create the party and mark it customer, supplier, or both. GSTIN and addresses print on documents.',
+                        'Create the party and mark it sundry debtors, sundry creditors, or both. GSTIN and addresses print on documents.',
                         'Add more than one contact when purchasing or sales deals with different people. Use Phone Directory for quick lookup.',
-                        'Use Bulk Import when the catalog or party list is already in a spreadsheet. Review imported rows before the first invoice.',
+                        'Use Setup → Bulk Import for companies, company bank details, branches, warehouses, products, parties, employees, and more. Download the CSV template for each type (parameter notes are on the card), then upload. Review the import summary before the first invoice.',
                     ],
                 ],
             ],
@@ -121,7 +121,7 @@ return [
                     'route' => 'purchasing.invoices.index',
                     'summary' => 'The supplier bill is what Books, stock (if not already inwarded), and payables read.',
                     'steps' => [
-                        'Create the invoice against the supplier and, when you have one, the purchase order. Put delivery instructions in Remarks.',
+                        'Create the invoice and pick the party from debtors or creditors (both appear in the supplier list). Link a purchase order when you have one. Put delivery instructions in Remarks.',
                         'Type a serial on every line whose product type tracks serials. The invoice will not save while a required serial is blank. Then post.',
                         'Record Landed Costs and Freight Bills when transport or extras are billed separately. Posted freight can create a Books landed-cost journal for Tally.',
                     ],
@@ -350,8 +350,8 @@ return [
                     'route' => 'hrms.employees.index',
                     'summary' => 'Departments, designations, and managers exist before the employee record. Link a User for ESS and set biometric_code for eSSL.',
                     'steps' => [
-                        'Create Departments and Designations, then Managers via manager_id on the employee.',
-                        'Create the employee with branch, joining date, bank details, and optional user login + biometric code.',
+                        'Create Departments and Designations, then add Managers under HR → Managers (MGR codes). Employees list can show managers too; create/edit employee does not assign a reporting manager field.',
+                        'Create the employee with photo, branch, department, designation, joining date, bank details, and optional user login + biometric code. Filter employees by branch or department as needed.',
                         'Open HR Dashboard for today’s present / absent / late / on-leave lists.',
                     ],
                 ],
@@ -538,7 +538,7 @@ return [
                     'summary' => 'Stock and party screens answer “what do we hold?” and “what does this party owe / are we owed?”',
                     'steps' => [
                         'Stock Report and Stock Ledger show quantity and movement; Margin Analysis shows contribution on sales.',
-                        'Party Ledger (Party Statement) builds opening + invoices + receipts + credit notes for a party. Export when sending a statement.',
+                        'Party Ledger lists live sales/purchase invoices, payments, and credit notes for a party. Click a voucher number to open that document; use Back to Party Ledger to return with the same party and dates.',
                         'Outstanding Statement, Salesman Outstanding, Aging Analysis, and OD Report drive collection follow-up by bucket or salesman.',
                     ],
                 ],

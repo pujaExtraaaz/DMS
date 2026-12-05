@@ -3,7 +3,7 @@
 @section('content')
 <x-ui.page-header :title="$payment->payment_no">
     <x-slot name="actions">
-        <x-ui.button variant="secondary" :href="route('payments.index')">Back</x-ui.button>
+        <x-ui.button variant="secondary" :href="$backUrl ?? route('payments.index')">{{ $backLabel ?? 'Back' }}</x-ui.button>
         <x-ui.button variant="secondary" :href="route('payments.edit', $payment)">Edit</x-ui.button>
         <form method="POST" action="{{ route('payments.destroy', $payment) }}" class="inline" onsubmit="return confirm('Delete payment {{ $payment->payment_no }}?');">
             @csrf

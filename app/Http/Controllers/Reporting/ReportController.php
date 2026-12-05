@@ -148,6 +148,16 @@ class ReportController extends Controller
                 }
             })
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
+            ->when($request->input('balance') === 'collected', function ($q) {
+                $q->where(function ($inner) {
+                    $inner->where('status', 'paid')
+                        ->orWhereColumn('paid_amount', '>=', 'grand_total');
+                });
+            })
+            ->when($request->input('balance') === 'outstanding', function ($q) {
+                $q->whereNotIn('status', ['cancelled', 'canceled', 'draft'])
+                    ->whereColumn('paid_amount', '<', 'grand_total');
+            })
             ->when($request->filled('branch_id'), fn ($q) => $q->whereHas('customer', fn ($c) => $c->where('branch_id', $request->branch_id)))
             ->when($request->filled('product_id') || $request->filled('brand_id') || $request->filled('category_id'), function ($q) use ($request) {
                 $q->whereHas('items.product', function ($p) use ($request) {
@@ -190,6 +200,17 @@ class ReportController extends Controller
         );
 
         $invoices = $invoiceQuery->get();
+
+        // Natural document-number order (AVIT26-27001 before AVIT26-27002, and 2 before 11).
+        if (($sortData['sort'] ?? '') === 'invoice_no') {
+            $invoices = $invoices
+                ->sort(function ($a, $b) use ($sortData) {
+                    $cmp = strnatcasecmp((string) $a->invoice_no, (string) $b->invoice_no);
+
+                    return ($sortData['direction'] ?? 'asc') === 'desc' ? -$cmp : $cmp;
+                })
+                ->values();
+        }
 
         $totalSubtotal = $invoices->sum('subtotal');
         $totalTax = $invoices->sum('tax_amount');
@@ -235,7 +256,7 @@ class ReportController extends Controller
 
             return $export === 'csv'
                 ? ReportExporter::csv($filename, $headers, $rows)
-                : ReportExporter::pdf($filename, 'Sales Report', $headers, $rows, $meta);
+                : ReportExporter::pdf($filename, 'Sales Register', $headers, $rows, $meta);
         }
 
         return view('reporting.sales', array_merge([
@@ -610,6 +631,12 @@ class ReportController extends Controller
                     'sort_date' => $txDate,
                     'date' => $pi->invoice_date ?? $pi->created_at,
                     'voucher_number' => $voucherNo,
+                    'voucher_url' => $this->partyLedgerDocumentUrl(
+                        route('purchasing.invoices.show', $pi),
+                        $customerId,
+                        $dateFrom,
+                        $dateTo
+                    ),
                     'particulars' => $particulars,
                     'voucher_type' => 'Purchase Invoice',
                     'debit' => 0.0,
@@ -617,10 +644,40 @@ class ReportController extends Controller
                 ]);
             }
 
-            // 2. Non-invoice Supplier Payables (payments to supplier, debit notes, etc.)
+            // 2. Issued Sales Invoices (live from invoices — do not rely only on outstanding_ledger)
+            $salesInvoices = Invoice::query()
+                ->where('customer_id', $customerId)
+                ->whereNotIn('status', ['draft', 'cancelled'])
+                ->get();
+
+            foreach ($salesInvoices as $si) {
+                $txDate = $si->invoice_date ? $si->invoice_date->toDateString() : $si->created_at->toDateString();
+                $voucherNo = $si->invoice_no ?? $si->invoice_number ?? "INV-{$si->id}";
+                $particulars = $si->notes ?: "Sales invoice {$voucherNo}";
+
+                $rawEntries->push([
+                    'id' => 'si_'.$si->id,
+                    'sort_date' => $txDate,
+                    'date' => $si->invoice_date ?? $si->created_at,
+                    'voucher_number' => $voucherNo,
+                    'voucher_url' => $this->partyLedgerDocumentUrl(
+                        route('invoices.show', $si),
+                        $customerId,
+                        $dateFrom,
+                        $dateTo
+                    ),
+                    'particulars' => $particulars,
+                    'voucher_type' => 'Sales Invoice',
+                    'debit' => (float) $si->grand_total,
+                    'credit' => 0.0,
+                ]);
+            }
+
+            // 3. Non-invoice Supplier Payables (payments to supplier, debit notes, etc.)
             $otherPayables = SupplierPayable::query()
                 ->where('supplier_id', $customerId)
                 ->where('type', '!=', 'invoice')
+                ->with('reference')
                 ->get();
 
             foreach ($otherPayables as $sp) {
@@ -648,6 +705,12 @@ class ReportController extends Controller
                     'sort_date' => $txDate,
                     'date' => $isOpening ? ($customer->opening_balance_date ?? $sp->created_at) : $sp->created_at,
                     'voucher_number' => $isOpening ? ('OP-BAL-'.$customer->id) : ($sp->notes ?: "SP-{$sp->id}"),
+                    'voucher_url' => $this->partyLedgerDocumentUrl(
+                        $this->partyLedgerVoucherUrl($sp->type, $sp->reference),
+                        $customerId,
+                        $dateFrom,
+                        $dateTo
+                    ),
                     'particulars' => $sp->notes ?: $voucherType,
                     'voucher_type' => $voucherType,
                     'debit' => $debit,
@@ -656,9 +719,10 @@ class ReportController extends Controller
                 ]);
             }
 
-            // 3. Outstanding Ledger Entries (sales invoices, customer receipts, credit notes, adjustments)
+            // 4. Outstanding Ledger Entries (receipts, credit notes, adjustments) — skip invoices (sourced above)
             $outstanding = OutstandingLedger::query()
                 ->where('customer_id', $customerId)
+                ->where('type', '!=', 'invoice')
                 ->with('reference')
                 ->get();
 
@@ -682,7 +746,6 @@ class ReportController extends Controller
                 };
 
                 $voucherType = match ($ol->type) {
-                    'invoice' => 'Sales Invoice',
                     'payment' => 'Payment',
                     'credit_note' => 'Credit Note',
                     'settlement' => 'Settlement',
@@ -697,6 +760,14 @@ class ReportController extends Controller
                     'sort_date' => $txDate,
                     'date' => $isOpening ? ($customer->opening_balance_date ?? $ol->created_at) : ($ref?->invoice_date ?? $ref?->paid_at ?? $ref?->credit_note_date ?? $ol->created_at),
                     'voucher_number' => $voucherNo,
+                    'voucher_url' => $isOpening
+                        ? null
+                        : $this->partyLedgerDocumentUrl(
+                            $this->partyLedgerVoucherUrl($ol->type, $ref),
+                            $customerId,
+                            $dateFrom,
+                            $dateTo
+                        ),
                     'particulars' => $ol->notes ?: "{$voucherType} {$voucherNo}",
                     'voucher_type' => $voucherType,
                     'debit' => (float) $ol->debit,
@@ -731,6 +802,7 @@ class ReportController extends Controller
                     'date' => $t['date'],
                     'created_at' => $t['date'],
                     'voucher_number' => $t['voucher_number'],
+                    'voucher_url' => $t['voucher_url'] ?? null,
                     'particulars' => $t['particulars'],
                     'notes' => $t['particulars'],
                     'voucher_type' => $t['voucher_type'],
@@ -755,11 +827,11 @@ class ReportController extends Controller
                     $r->credit > 0 ? number_format($r->credit, 2) : '',
                     number_format($r->balance, 2),
                 ])->all();
-                $filename = 'party-statement-'.($customer->code ?? $customer->id).'-'.now()->format('Ymd-His').'.'.$export;
+                $filename = 'party-ledger-'.($customer->code ?? $customer->id).'-'.now()->format('Ymd-His').'.'.$export;
 
                 return $export === 'csv'
                     ? ReportExporter::csv($filename, $headers, $exportRows)
-                    : ReportExporter::pdf($filename, 'Party Statement: '.$customer->name, $headers, $exportRows, [
+                    : ReportExporter::pdf($filename, 'Party Ledger: '.$customer->name, $headers, $exportRows, [
                         'Party' => $customer->name,
                         'Period' => trim(($dateFrom ?? '').' → '.($dateTo ?? ''), ' →'),
                         'Opening Balance' => number_format($opening, 2),
@@ -1080,6 +1152,12 @@ class ReportController extends Controller
         }
 
         $rows = $rows->sort(function ($a, $b) use ($sort, $direction) {
+            if (in_array($sort, ['invoice_no', 'purchase_no'], true)) {
+                $cmp = strnatcasecmp((string) ($a->invoice_no ?? ''), (string) ($b->invoice_no ?? ''));
+
+                return $direction === 'asc' ? $cmp : -$cmp;
+            }
+
             $left = $this->purchaseRegisterSortValue($a, $sort);
             $right = $this->purchaseRegisterSortValue($b, $sort);
 
@@ -1091,6 +1169,13 @@ class ReportController extends Controller
 
             return $direction === 'asc' ? $cmp : -$cmp;
         })->values();
+
+        $summary = [
+            'count' => $rows->count(),
+            'total' => dms_round_total($rows->sum(fn ($row) => (float) ($row->grand_total ?? 0))),
+            'purchase_invoice_count' => $rows->where('doc_type', 'purchase_invoice')->count(),
+            'purchase_order_count' => $rows->where('doc_type', 'purchase_order')->count(),
+        ];
 
         $export = strtolower((string) $request->input('export'));
         if (in_array($export, ['csv', 'pdf'], true)) {
@@ -1110,7 +1195,8 @@ class ReportController extends Controller
                 ? ReportExporter::csv($filename, $headers, $exportRows)
                 : ReportExporter::pdf($filename, 'Purchase Register', $headers, $exportRows, [
                     'Period' => "{$dateFrom} → {$dateTo}",
-                    'Rows' => $rows->count(),
+                    'Rows' => $summary['count'],
+                    'Grand Total' => '₹ '.dms_format_total($summary['total']),
                 ]);
         }
 
@@ -1124,7 +1210,7 @@ class ReportController extends Controller
         );
 
         return view('reporting.purchase-register', array_merge(
-            compact('purchases', 'dateFrom', 'dateTo', 'sort', 'direction', 'docType'),
+            compact('purchases', 'dateFrom', 'dateTo', 'sort', 'direction', 'docType', 'summary'),
             $this->filterOptions()
         ));
     }
@@ -1411,6 +1497,73 @@ class ReportController extends Controller
         }
 
         return $hints;
+    }
+
+    /**
+     * Append a return_url so document show pages can send the user back to this ledger.
+     */
+    protected function partyLedgerDocumentUrl(?string $documentUrl, int|string $customerId, string $dateFrom, string $dateTo): ?string
+    {
+        if (! $documentUrl) {
+            return null;
+        }
+
+        $returnUrl = route('reports.party-statement', array_filter([
+            'customer_id' => $customerId,
+            'date_from' => $dateFrom,
+            'date_to' => $dateTo,
+            'search' => request('search'),
+        ], fn ($v) => $v !== null && $v !== ''));
+
+        $separator = str_contains($documentUrl, '?') ? '&' : '?';
+
+        return $documentUrl.$separator.http_build_query(['return_url' => $returnUrl]);
+    }
+
+    /**
+     * Resolve a show-page URL for a party-ledger voucher reference.
+     */
+    protected function partyLedgerVoucherUrl(?string $type, mixed $reference): ?string
+    {
+        if (! $reference || ! is_object($reference) || ! method_exists($reference, 'getKey')) {
+            return null;
+        }
+
+        try {
+            if ($reference instanceof Invoice) {
+                return route('invoices.show', $reference);
+            }
+            if ($reference instanceof PurchaseInvoice) {
+                return route('purchasing.invoices.show', $reference);
+            }
+            if ($reference instanceof Payment) {
+                return route('payments.show', $reference);
+            }
+            if ($reference instanceof \App\Domains\Payment\Models\CreditNote) {
+                return route('credit-notes.show', $reference);
+            }
+            if ($reference instanceof \App\Domains\Purchasing\Models\DebitNote) {
+                return route('purchasing.debit-notes.show', $reference);
+            }
+            if ($reference instanceof \App\Domains\Purchasing\Models\SupplierPayment) {
+                return route('purchasing.supplier-payments.show', $reference);
+            }
+
+            return match ($type) {
+                'payment' => \Illuminate\Support\Facades\Route::has('payments.show')
+                    ? route('payments.show', $reference->getKey())
+                    : null,
+                'credit_note' => \Illuminate\Support\Facades\Route::has('credit-notes.show')
+                    ? route('credit-notes.show', $reference->getKey())
+                    : null,
+                'debit_note' => \Illuminate\Support\Facades\Route::has('purchasing.debit-notes.show')
+                    ? route('purchasing.debit-notes.show', $reference->getKey())
+                    : null,
+                default => null,
+            };
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**

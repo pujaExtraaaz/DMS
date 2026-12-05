@@ -3,6 +3,7 @@ namespace App\Http\Controllers\Master;
 use App\Domains\Crm\Imports\LeadsImport;
 use App\Domains\Hrms\Imports\EmployeesImport;
 use App\Domains\Master\Imports\BranchesImport;
+use App\Domains\Organization\Imports\CompanyBankDetailsImport;
 use App\Domains\Master\Imports\BrandsImport;
 use App\Domains\Master\Imports\BulkImportCatalog;
 use App\Domains\Master\Imports\CategoriesImport;
@@ -81,6 +82,7 @@ class BulkImportController extends Controller
 
         $import = match ($type) {
             'companies' => new CompaniesImport(),
+            'company-bank-details' => new CompanyBankDetailsImport(),
             'branches' => new BranchesImport(),
             'warehouses' => new WarehousesImport(),
             'financial-years' => new FinancialYearsImport(),

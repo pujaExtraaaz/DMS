@@ -185,6 +185,18 @@ class AttendanceController extends Controller
 
     public function bulkStore(Request $request): RedirectResponse
     {
+        $records = $request->input('records', []);
+        if (is_array($records)) {
+            foreach ($records as $index => $record) {
+                if (! is_array($record)) {
+                    continue;
+                }
+                $records[$index]['check_in'] = $this->resolveBulkTime($record, 'check_in');
+                $records[$index]['check_out'] = $this->resolveBulkTime($record, 'check_out');
+            }
+            $request->merge(['records' => $records]);
+        }
+
         $data = $request->validate([
             'attendance_date' => 'required|date',
             'records' => 'required|array',
@@ -268,6 +280,11 @@ class AttendanceController extends Controller
 
     protected function validatedData(Request $request, ?Attendance $attendance = null): array
     {
+        $request->merge([
+            'check_in' => $this->resolveTimeInput($request, 'check_in'),
+            'check_out' => $this->resolveTimeInput($request, 'check_out'),
+        ]);
+
         $data = $request->validate([
             'employee_id' => 'required|exists:employees,id',
             'attendance_date' => 'required|date',
@@ -289,6 +306,71 @@ class AttendanceController extends Controller
         return $data;
     }
 
+    /**
+     * Accept either a direct H:i value or 12-hour parts (hour/minute/period).
+     */
+    protected function resolveTimeInput(Request $request, string $field): ?string
+    {
+        $hour = $request->input("{$field}_hour");
+        $minute = $request->input("{$field}_minute");
+
+        if ($hour !== null && $hour !== '' && $minute !== null && $minute !== '') {
+            return $this->parse12HourTime(
+                (int) $hour,
+                (string) $minute,
+                (string) $request->input("{$field}_period", 'AM')
+            );
+        }
+
+        $value = $request->input($field);
+
+        return ($value !== null && $value !== '') ? (string) $value : null;
+    }
+
+    protected function resolveBulkTime(array $record, string $field): ?string
+    {
+        $hour = $record["{$field}_hour"] ?? null;
+        $minute = $record["{$field}_minute"] ?? null;
+
+        if ($hour !== null && $hour !== '' && $minute !== null && $minute !== '') {
+            return $this->parse12HourTime(
+                (int) $hour,
+                (string) $minute,
+                (string) ($record["{$field}_period"] ?? 'AM')
+            );
+        }
+
+        $value = $record[$field] ?? null;
+
+        return ($value !== null && $value !== '') ? (string) $value : null;
+    }
+
+    protected function parse12HourTime(int $hour, string $minute, string $period): ?string
+    {
+        if ($hour < 1 || $hour > 12) {
+            return null;
+        }
+
+        if (! preg_match('/^\d{1,2}$/', $minute)) {
+            return null;
+        }
+
+        $minuteInt = (int) $minute;
+        if ($minuteInt < 0 || $minuteInt > 59) {
+            return null;
+        }
+
+        $period = strtoupper(trim($period)) === 'PM' ? 'PM' : 'AM';
+
+        if ($period === 'AM') {
+            $hour24 = $hour === 12 ? 0 : $hour;
+        } else {
+            $hour24 = $hour === 12 ? 12 : $hour + 12;
+        }
+
+        return sprintf('%02d:%02d', $hour24, $minuteInt);
+    }
+
     protected function exportCsv($records): StreamedResponse
     {
         $headers = [
@@ -306,8 +388,8 @@ class AttendanceController extends Controller
                     $r->employee?->name,
                     $r->employee?->department?->name,
                     $r->attendance_date->format('Y-m-d'),
-                    $r->check_in,
-                    $r->check_out,
+                    Attendance::formatTime12($r->check_in) === '—' ? '' : Attendance::formatTime12($r->check_in),
+                    Attendance::formatTime12($r->check_out) === '—' ? '' : Attendance::formatTime12($r->check_out),
                     $r->status,
                     $r->hours_worked,
                     $r->notes,

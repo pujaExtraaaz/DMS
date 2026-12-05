@@ -42,6 +42,14 @@
     </div>
 </x-ui.report-filters>
 
+@php $summary = $summary ?? ['count' => 0, 'total' => 0, 'purchase_invoice_count' => 0, 'purchase_order_count' => 0]; @endphp
+<div class="mb-6 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+    <x-ui.stat-card label="Documents" value="{{ $summary['count'] }}" accent="indigo" />
+    <x-ui.stat-card label="Purchase Invoices" value="{{ $summary['purchase_invoice_count'] }}" accent="violet" />
+    <x-ui.stat-card label="Purchase Orders" value="{{ $summary['purchase_order_count'] }}" accent="sky" />
+    <x-ui.stat-card label="Period Total" value="₹{{ dms_format_total($summary['total'], 0) }}" accent="emerald" />
+</div>
+
 <x-ui.card>
     <div class="overflow-x-auto">
         <table class="min-w-full divide-y divide-slate-200 text-sm" data-report-table>
@@ -56,7 +64,9 @@
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
+                @php $pageTotal = 0; @endphp
                 @forelse($purchases as $p)
+                    @php $pageTotal += (float) ($p->grand_total ?? 0); @endphp
                     <tr class="hover:bg-slate-50" data-search="{{ trim(($p->doc_type_label ?? '').' '.($p->invoice_no ?? '').' '.($p->supplier?->name ?? '').' '.($p->status ?? '').' '.($p->warehouse ?? '')) }}">
                         <td class="px-3 py-2">
                             <span class="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold {{ ($p->doc_type ?? '') === 'purchase_order' ? 'bg-sky-50 text-sky-700' : 'bg-violet-50 text-violet-700' }}">
@@ -78,7 +88,7 @@
                                 {{ $p->supplier?->name ?? '—' }}
                             @endif
                         </td>
-                        <td class="px-3 py-2 text-right font-medium text-slate-900">₹{{ dms_format_total($p->grand_total) }}</td>
+                        <td class="px-3 py-2 text-right font-medium text-slate-900">₹{{ dms_format_total($p->grand_total, 0) }}</td>
                         <td class="px-3 py-2">
                             <x-ui.badge :variant="in_array($p->status, ['posted', 'paid', 'received', 'approved']) ? 'emerald' : ($p->status === 'cancelled' ? 'rose' : 'amber')">
                                 {{ ucfirst((string) $p->status) }}
@@ -92,6 +102,13 @@
                         </td>
                     </tr>
                 @endforelse
+                @if($purchases->isNotEmpty())
+                    <tr class="bg-slate-50 font-semibold text-slate-900 border-t-2 border-slate-300" data-report-empty>
+                        <td colspan="4" class="px-3 py-3 text-right">Period Total</td>
+                        <td class="px-3 py-3 text-right">₹{{ dms_format_total($summary['total'], 0) }}</td>
+                        <td class="px-3 py-3"></td>
+                    </tr>
+                @endif
             </tbody>
         </table>
     </div>

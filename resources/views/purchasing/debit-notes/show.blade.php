@@ -8,6 +8,12 @@
         <x-ui.button variant="secondary" :href="route('purchasing.debit-notes.preview', ['debitNote' => $item, 'auto_print' => 1])" target="_blank">Print Debit Note</x-ui.button>
         <x-ui.button variant="secondary" :href="route('purchasing.debit-notes.pdf', $item)">Download PDF</x-ui.button>
         @if($item->status === 'draft')
+            <x-ui.button variant="secondary" :href="route('purchasing.debit-notes.edit', $item)">Edit</x-ui.button>
+            <form method="POST" action="{{ route('purchasing.debit-notes.destroy', $item) }}" onsubmit="return confirm('Delete this debit note?');">
+                @csrf
+                @method('DELETE')
+                <x-ui.button type="submit" variant="danger">Delete</x-ui.button>
+            </form>
             <form method="POST" action="{{ route('purchasing.debit-notes.approve', $item) }}">@csrf<x-ui.button type="submit" variant="secondary">Approve</x-ui.button></form>
             <form method="POST" action="{{ route('purchasing.debit-notes.post', $item) }}">@csrf<x-ui.button type="submit" variant="primary">Post</x-ui.button></form>
             <form method="POST" action="{{ route('purchasing.debit-notes.cancel', $item) }}" onsubmit="return confirm('Cancel this debit note?');">@csrf<x-ui.button type="submit" variant="secondary">Cancel</x-ui.button></form>

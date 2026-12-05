@@ -161,12 +161,17 @@ class WarehouseController extends Controller
             return back()->with('error', 'Unauthorized: This warehouse belongs to another company.');
         }
 
-        if ($reason = $warehouse->getDeleteBlockReason()) {
+        if ($blocked = $warehouse->getDeleteDependencies()) {
             if ($request->wantsJson()) {
-                return response()->json(['success' => false, 'message' => $reason], 422);
+                return response()->json([
+                    'success' => false,
+                    'can_delete' => false,
+                    'message' => $blocked['message'],
+                    'steps' => array_values($blocked['steps']),
+                ], 422);
             }
 
-            return back()->with('error', $reason);
+            return back()->with('error', $blocked['message']);
         }
 
         $warehouseName = $warehouse->getRawOriginal('name') ?: $warehouse->name;
@@ -181,12 +186,26 @@ class WarehouseController extends Controller
         if ($request->wantsJson()) {
             return response()->json([
                 'success' => true,
+                'can_delete' => true,
                 'message' => "Warehouse '{$warehouseName}' deleted successfully.",
+                'steps' => [],
             ]);
         }
 
         return $this->flashSuccess("Warehouse '{$warehouseName}' deleted successfully.", 'organization.warehouses.index')
             ->with('success', "Warehouse '{$warehouseName}' deleted successfully.");
+    }
+
+    public function quickDependencies(Warehouse $warehouse): JsonResponse
+    {
+        $blocked = $warehouse->getDeleteDependencies();
+
+        return response()->json([
+            'success' => true,
+            'can_delete' => $blocked === null,
+            'message' => $blocked['message'] ?? null,
+            'steps' => $blocked['steps'] ?? [],
+        ]);
     }
 
     public function quickStore(Request $request): JsonResponse

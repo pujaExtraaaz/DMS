@@ -36,6 +36,20 @@ class BulkImportCatalog
                 ],
                 'note' => 'Required: name. Match on code. Leave code blank to auto-generate. business_group_code must already exist when provided.',
             ],
+            'company-bank-details' => [
+                'label' => 'Company Bank Details',
+                'match' => 'company_code',
+                'required' => ['company_code'],
+                'columns' => [
+                    'company_code', 'bank_name', 'bank_account_no', 'bank_ifsc', 'bank_branch',
+                    'upi_id', 'swift_code', 'bsr_code', 'client_code',
+                ],
+                'sample' => [
+                    'CMP-01', 'HDFC Bank', '50200012345678', 'HDFC0001234', 'MG Road',
+                    'acme@upi', 'HDFCINBB', '', '',
+                ],
+                'note' => 'Required: company_code (must already exist). Updates the company profile bank fields. Blank cells are ignored so existing values are kept.',
+            ],
             'branches' => [
                 'label' => 'Branches',
                 'match' => 'company_code + code',
@@ -66,7 +80,7 @@ class BulkImportCatalog
                     'Store Manager', '9999900003', 'Godown Lane', 'Unit 2',
                     'Karnataka', 'Bengaluru', 'India', '560002', 'Default stock location', 1, 1,
                 ],
-                'note' => 'Import Branches first. code is optional (auto-generated when blank).',
+                'note' => 'Import Branches first. code is optional (auto-generated when blank). Deleting a warehouse in the UI shows a dependency checklist (stock, POs, invoices, transfers) — clear those before delete.',
             ],
             'financial-years' => [
                 'label' => 'Financial Years',
@@ -148,7 +162,7 @@ class BulkImportCatalog
                     5, 10, 'Steel body', '12 months', 'https://example.com/catalog/widget-x',
                     'WX', 12, 0, 1,
                 ],
-                'note' => 'Required: name, uom_code. Brand/category/sub_category/product_type link only if they already exist. Missing UOMs are created. Flags/tax_basis: 1/0 or exclusive|inclusive.',
+                'note' => 'Required: name, uom_code (Base UOM). alternate_uom_code and conversion_factor are optional — leave blank when the product has no Alternative UOM. Brand/category/sub_category/product_type link only if they already exist. Missing UOMs are created. Flags/tax_basis: 1/0 or exclusive|inclusive.',
             ],
             'parties' => [
                 'label' => 'Parties (Customers &amp; Suppliers)',
@@ -173,7 +187,7 @@ class BulkImportCatalog
                     'Ravi Kumar', 'Owner', '9999888877', 'ravi@sample.co', 'party',
                     'Sample Distributor', 'HDFC Bank', 'MG Road', '50200012345678', 'Current', 'HDFC0001234',
                 ],
-                'note' => 'Required: name. Match code → GSTIN → name. Same party data is skipped; changes update. tags = comma/pipe-separated (e.g. Gadget dealer, IT Partner); classification kept for single-tag legacy. tags/classification/area/route auto-created. level defaults to party. opened_on as YYYY-MM-DD.',
+                'note' => 'Required: name. Match code → GSTIN → name. party_type: sundry_debtors | sundry_creditors | both (debtors and creditors both appear on Purchase Invoice supplier pickers). Same party data is skipped; changes update. tags = comma/pipe-separated; classification kept for single-tag legacy. tags/classification/area/route auto-created. level defaults to party. opened_on as YYYY-MM-DD.',
             ],
             'price-master' => [
                 'label' => 'Price List',
@@ -205,7 +219,7 @@ class BulkImportCatalog
                     '9999900099', 'Spouse',
                     'Riya Sharma', 'HDFC Bank', 'MG Road', '50100012345678', 'Savings', 'HDFC0001234',
                 ],
-                'note' => 'Required: name. Match employee_code → email. Leave employee_code blank to auto-generate. department / designation must already exist by name. branch_code must belong to company_code. status: active|inactive|on_notice|exited. Dates as YYYY-MM-DD.',
+                'note' => 'Required: name. Match employee_code → email. Leave employee_code blank to auto-generate. department / designation must already exist by name. branch_code must belong to company_code. status: active|inactive|on_notice|exited. Dates as YYYY-MM-DD. Managers are maintained under HR → Managers (not via a manager field on this employee import).',
             ],
             'leads' => [
                 'label' => 'CRM Leads',
@@ -301,7 +315,7 @@ class BulkImportCatalog
         return [
             'setup' => [
                 'label' => 'Setup',
-                'types' => ['companies', 'branches', 'warehouses', 'financial-years'],
+                'types' => ['companies', 'company-bank-details', 'branches', 'warehouses', 'financial-years'],
             ],
             'masters' => [
                 'label' => 'Masters',

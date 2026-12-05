@@ -136,11 +136,40 @@ class PaymentController extends Controller
         return $this->flashSuccess('Payment recorded successfully.', 'payments.index');
     }
 
-    public function show(Payment $payment): View
+    public function show(Request $request, Payment $payment): View
     {
         $payment->load(['customer', 'invoice', 'recorder', 'bankLedger.bankAccount']);
 
-        return view('payments.show', compact('payment'));
+        $returnUrl = $this->safeInternalReturnUrl($request->query('return_url'));
+        $backUrl = $returnUrl ?: route('payments.index');
+        $backLabel = ($returnUrl && str_contains($returnUrl, '/reports/party-statement'))
+            ? 'Back to Party Ledger'
+            : 'Back';
+
+        return view('payments.show', compact('payment', 'backUrl', 'backLabel'));
+    }
+
+    protected function safeInternalReturnUrl(mixed $url): ?string
+    {
+        if (! is_string($url)) {
+            return null;
+        }
+
+        $url = trim($url);
+        if ($url === '' || str_starts_with($url, '//')) {
+            return null;
+        }
+
+        if (str_starts_with($url, '/')) {
+            return $url;
+        }
+
+        $appUrl = rtrim((string) config('app.url'), '/');
+        if ($appUrl !== '' && str_starts_with($url, $appUrl)) {
+            return $url;
+        }
+
+        return null;
     }
 
     public function edit(Payment $payment): View

@@ -130,87 +130,80 @@
         <div class="mt-4">{{ $items->links() }}</div>
     </x-ui.card>
 
-    <!-- Delete Confirmation Modal -->
+    <!-- Delete Confirmation Modal (with dependency steps) -->
     <div x-show="showDeleteModal"
          x-cloak
-         class="fixed inset-0 z-50 overflow-y-auto"
-         aria-labelledby="modal-title" role="dialog" aria-modal="true"
+         class="fixed inset-0 z-[70] overflow-y-auto"
+         role="dialog" aria-modal="true" aria-labelledby="modal-title"
          @keydown.escape.window="cancelDelete()">
-        <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
-            <!-- Backdrop -->
-            <div x-show="showDeleteModal"
-                 x-transition:enter="ease-out duration-300"
-                 x-transition:enter-start="opacity-0"
-                 x-transition:enter-end="opacity-100"
-                 x-transition:leave="ease-in duration-200"
-                 x-transition:leave-start="opacity-100"
-                 x-transition:leave-end="opacity-0"
-                 class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity"
-                 @click="cancelDelete()"></div>
-
-            <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
-
-            <!-- Dialog panel -->
-            <div x-show="showDeleteModal"
-                 x-transition:enter="ease-out duration-300"
-                 x-transition:enter-start="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-                 x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
-                 x-transition:leave="ease-in duration-200"
-                 x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
-                 x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-                 class="inline-block align-bottom bg-white rounded-xl text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-md sm:w-full border border-slate-200">
-                <div class="bg-white p-6">
-                    <div class="sm:flex sm:items-start">
-                        <div class="mx-auto flex-shrink-0 flex items-center justify-center h-12 w-12 rounded-full bg-red-100 sm:mx-0 sm:h-10 sm:w-10 text-red-600">
-                            <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                            </svg>
+        <div class="fixed inset-0 bg-slate-900/60" @click="cancelDelete()"></div>
+        <div class="relative flex min-h-full items-center justify-center p-4">
+            <div class="relative w-full max-w-lg rounded-xl border border-slate-200 bg-white shadow-2xl" @click.stop>
+                <div class="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+                    <h3 id="modal-title" class="text-base font-semibold text-slate-900">Delete Warehouse</h3>
+                    <button type="button" @click="cancelDelete()" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600" title="Close">
+                        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                    </button>
+                </div>
+                <div class="space-y-3 px-6 py-5 max-h-[70vh] overflow-y-auto">
+                    <p class="text-sm text-slate-700">
+                        Delete <span class="font-semibold" x-text="deletingWarehouseName"></span>?
+                    </p>
+                    <div class="bg-slate-50 rounded-lg p-2.5 border border-slate-100 space-y-1 text-xs" x-show="deletingWarehouseName">
+                        <div class="flex items-center justify-between" x-show="deletingCompanyName && deletingCompanyName !== '—'">
+                            <span class="text-slate-500 font-medium">Company:</span>
+                            <span class="text-slate-800 font-semibold" x-text="deletingCompanyName"></span>
                         </div>
-                        <div class="mt-3 text-center sm:mt-0 sm:ml-4 sm:text-left">
-                            <h3 class="text-base font-semibold leading-6 text-slate-900" id="modal-title">Delete Warehouse?</h3>
-                            <div class="mt-2 space-y-2">
-                                <p class="text-sm text-slate-600">
-                                    Are you sure you want to delete this warehouse?
-                                </p>
-                                <div class="bg-slate-50 rounded-lg p-2.5 border border-slate-100 space-y-1 text-xs" x-show="deletingWarehouseName">
-                                    <div class="flex items-center justify-between">
-                                        <span class="text-slate-500 font-medium">Warehouse Name:</span>
-                                        <span class="text-slate-800 font-semibold" x-text="deletingWarehouseName"></span>
-                                    </div>
-
-                                    <div class="flex items-center justify-between" x-show="deletingCompanyName && deletingCompanyName !== '—'">
-                                        <span class="text-slate-500 font-medium">Associated Company:</span>
-                                        <span class="text-slate-800 font-semibold" x-text="deletingCompanyName"></span>
-                                    </div>
-                                    <div class="flex items-center justify-between" x-show="deletingBranchName && deletingBranchName !== '—'">
-                                        <span class="text-slate-500 font-medium">Associated Branch:</span>
-                                        <span class="text-slate-800 font-semibold" x-text="deletingBranchName"></span>
-                                    </div>
-                                </div>
-                            </div>
+                        <div class="flex items-center justify-between" x-show="deletingBranchName && deletingBranchName !== '—'">
+                            <span class="text-slate-500 font-medium">Branch:</span>
+                            <span class="text-slate-800 font-semibold" x-text="deletingBranchName"></span>
                         </div>
                     </div>
+
+                    <div x-show="deleteSteps.length > 0" x-cloak class="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-3">
+                        <p class="text-xs font-semibold text-amber-950">
+                            Clear these dependencies first (in this order), then click Try again:
+                        </p>
+                        <div class="space-y-3">
+                            <template x-for="step in deleteSteps" :key="'wh-step-' + step.step">
+                                <div class="rounded-md border border-amber-100 bg-white/80 p-2.5">
+                                    <div class="flex items-start gap-2">
+                                        <span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[11px] font-bold text-white" x-text="step.step"></span>
+                                        <div class="min-w-0 flex-1 space-y-1">
+                                            <p class="text-xs font-semibold text-slate-900" x-text="step.title"></p>
+                                            <p class="text-[11px] text-slate-600" x-text="step.why"></p>
+                                            <p class="text-[11px] font-medium text-slate-800" x-text="'What to do: ' + step.how"></p>
+                                            <div class="pt-1 space-y-1" x-show="step.items && step.items.length">
+                                                <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Depends on</p>
+                                                <template x-for="(item, idx) in step.items" :key="'wh-item-' + step.step + '-' + idx">
+                                                    <div class="text-[11px] text-slate-700">
+                                                        <a x-show="item.url" :href="item.url" target="_blank" rel="noopener"
+                                                           class="text-indigo-600 hover:text-indigo-800 hover:underline" x-text="(idx + 1) + '. ' + item.label"></a>
+                                                        <span x-show="!item.url" x-text="(idx + 1) + '. ' + item.label"></span>
+                                                    </div>
+                                                </template>
+                                            </div>
+                                            <a x-show="step.link" :href="step.link" target="_blank" rel="noopener"
+                                               class="inline-flex items-center gap-1 pt-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-800"
+                                               x-text="step.link_label || 'Open list'"></a>
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <p class="text-xs text-rose-600" x-show="deleteError && deleteSteps.length === 0" x-text="deleteError"></p>
+                    <p class="text-xs text-slate-500" x-show="!deleteSteps.length && !deleteError && !deleteLoading">
+                        If nothing else uses this warehouse, it will be removed.
+                    </p>
+                    <p class="text-xs text-slate-500" x-show="deleteLoading">Checking dependencies…</p>
                 </div>
-                <div class="bg-slate-50 px-6 py-3.5 flex flex-row-reverse gap-2.5 border-t border-slate-100">
-                    <button type="button"
-                            @click="executeDelete()"
-                            :disabled="isDeleting"
-                            class="inline-flex items-center justify-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-red-700 transition disabled:opacity-50 disabled:cursor-not-allowed">
-                        <span x-show="!isDeleting">Delete Warehouse</span>
-                        <span x-show="isDeleting" class="inline-flex items-center gap-1.5">
-                            <svg class="animate-spin h-3.5 w-3.5 text-white" fill="none" viewBox="0 0 24 24">
-                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                            </svg>
-                            Deleting...
-                        </span>
-                    </button>
-                    <button type="button"
-                            @click="cancelDelete()"
-                            :disabled="isDeleting"
-                            class="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 transition">
-                        Cancel
-                    </button>
+                <div class="flex items-center justify-end gap-3 border-t border-slate-100 px-6 py-4">
+                    <button type="button" @click="cancelDelete()" :disabled="isDeleting" class="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+                    <button type="button" @click="executeDelete()" :disabled="isDeleting || deleteLoading"
+                            class="rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                            x-text="isDeleting ? 'Deleting...' : (deleteSteps.length ? 'Try again' : 'Delete')"></button>
                 </div>
             </div>
         </div>
@@ -235,14 +228,30 @@ function warehouseIndex() {
     return {
         showDeleteModal: false,
         isDeleting: false,
+        deleteLoading: false,
+        deleteError: '',
+        deleteSteps: [],
         deletingWarehouseId: null,
         deletingWarehouseName: '',
         deletingCompanyName: '',
         deletingBranchName: '',
+        dependenciesUrlTemplate: @js(url('organization/warehouses/__ID__/quick-dependencies')),
         notification: {
             show: false,
             type: 'success',
             message: '',
+        },
+
+        normalizeSteps(steps) {
+            return (Array.isArray(steps) ? steps : []).map((step, i) => ({
+                step: step.step ?? (i + 1),
+                title: step.title || ('Step ' + (i + 1)),
+                why: step.why || '',
+                how: step.how || '',
+                items: Array.isArray(step.items) ? step.items : [],
+                link: step.link || '',
+                link_label: step.link_label || 'Open',
+            }));
         },
 
         promptDelete(id, name, companyName, branchName) {
@@ -250,7 +259,32 @@ function warehouseIndex() {
             this.deletingWarehouseName = name;
             this.deletingCompanyName = companyName || '—';
             this.deletingBranchName = branchName || '—';
+            this.deleteError = '';
+            this.deleteSteps = [];
             this.showDeleteModal = true;
+            this.loadDependencies();
+        },
+
+        async loadDependencies() {
+            if (!this.deletingWarehouseId || !this.dependenciesUrlTemplate) return;
+            this.deleteLoading = true;
+            const url = this.dependenciesUrlTemplate.replace('__ID__', this.deletingWarehouseId);
+            try {
+                const response = await fetch(url, {
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                });
+                const data = await response.json().catch(() => ({}));
+                this.deleteSteps = this.normalizeSteps(data.steps);
+                this.deleteError = data.message || '';
+            } catch (e) {
+                this.deleteSteps = [];
+                this.deleteError = 'Could not check warehouse dependencies.';
+            } finally {
+                this.deleteLoading = false;
+            }
         },
 
         cancelDelete() {
@@ -260,11 +294,15 @@ function warehouseIndex() {
             this.deletingWarehouseName = '';
             this.deletingCompanyName = '';
             this.deletingBranchName = '';
+            this.deleteError = '';
+            this.deleteSteps = [];
         },
 
         async executeDelete() {
-            if (!this.deletingWarehouseId || this.isDeleting) return;
+            if (!this.deletingWarehouseId || this.isDeleting || this.deleteLoading) return;
             this.isDeleting = true;
+            this.deleteError = '';
+            this.deleteSteps = [];
 
             const url = `{{ url('organization/warehouses') }}/${this.deletingWarehouseId}`;
             const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
@@ -279,7 +317,7 @@ function warehouseIndex() {
                     }
                 });
 
-                const data = await response.json();
+                const data = await response.json().catch(() => ({}));
 
                 if (response.ok && data.success) {
                     this.showDeleteModal = false;
@@ -296,16 +334,17 @@ function warehouseIndex() {
 
                     await this.refreshList();
                 } else {
-                    this.showNotification('error', data.message || 'Failed to delete warehouse.');
-                    this.showDeleteModal = false;
+                    this.deleteSteps = this.normalizeSteps(data.steps);
+                    this.deleteError = data.message
+                        || (this.deleteSteps.length
+                            ? 'Clear these dependencies first (in order), then try Delete again.'
+                            : 'Failed to delete warehouse.');
                 }
             } catch (err) {
                 console.error('Delete error:', err);
-                this.showNotification('error', 'A network error occurred while deleting the warehouse.');
-                this.showDeleteModal = false;
+                this.deleteError = 'A network error occurred while deleting the warehouse.';
             } finally {
                 this.isDeleting = false;
-                this.deletingWarehouseId = null;
             }
         },
 

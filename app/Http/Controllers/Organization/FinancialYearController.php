@@ -233,6 +233,7 @@ class FinancialYearController extends Controller
 
         Cache::forget('current_fy_pill');
         Cache::forget('current_fy_pill_'.$financial_year->company_id);
+        Cache::forget('layout.fy.'.$financial_year->company_id);
 
         $message = $financial_year->is_closed
             ? "Viewing closed period {$financial_year->name}."

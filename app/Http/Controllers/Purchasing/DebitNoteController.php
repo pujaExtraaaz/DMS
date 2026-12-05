@@ -113,18 +113,44 @@ class DebitNoteController extends Controller
             ])
             ->values();
 
+        $company = Company::find($request->user()?->company_id) ?? Company::resolveCurrent() ?? Company::query()->first();
+        $supplierTaxMeta = $suppliers->mapWithKeys(function (Customer $supplier) use ($company) {
+            $sellerState = GstTaxCalculationService::resolveSellerState($company);
+            $supplierState = trim((string) ($supplier->shipping_state ?: ($supplier->state ?: '')));
+            $taxType = 'intra';
+            if ($sellerState !== '' && $supplierState !== '') {
+                $taxType = GstTaxCalculationService::isIntraState($sellerState, $supplierState) ? 'intra' : 'inter';
+            }
+
+            return [(string) $supplier->id => [
+                'tax_type' => $taxType,
+                'state' => $supplierState,
+            ]];
+        })->all();
+
+        $warehouses = Warehouse::where('is_active', true)->orderBy('name')->get();
+        $defaultWarehouseId = old('warehouse_id')
+            ?: ($warehouses->firstWhere('is_default', true)?->id
+                ?? $warehouses->first()?->id);
+
         return view('purchasing.debit-notes.form', [
             'item' => new DebitNote([
                 'debit_note_date' => now()->toDateString(),
                 'supplier_id' => $selectedSupplierId,
                 'purchase_invoice_id' => $request->input('purchase_invoice_id'),
                 'reason' => 'return',
+                'warehouse_id' => $defaultWarehouseId,
             ]),
             'suppliers' => $suppliers,
+            'supplierTaxMeta' => $supplierTaxMeta,
+            'defaultTaxType' => old('tax_type', $selectedSupplierId && isset($supplierTaxMeta[(string) $selectedSupplierId])
+                ? $supplierTaxMeta[(string) $selectedSupplierId]['tax_type']
+                : 'intra'),
             'invoiceOptions' => $invoiceOptions,
             'products' => Product::where('is_active', true)->where('is_hidden', false)->orderBy('name')->get(),
             'uoms' => Uom::where('is_active', true)->orderBy('name')->get(),
-            'warehouses' => Warehouse::where('is_active', true)->orderBy('name')->get(),
+            'warehouses' => $warehouses,
+            'defaultWarehouseId' => $defaultWarehouseId,
         ]);
     }
 
@@ -156,8 +182,11 @@ class DebitNoteController extends Controller
             'warehouse_id' => 'nullable|exists:warehouses,id',
             'debit_note_date' => 'required|date',
             'reason' => 'required|in:return,price,damage,shortage,other',
+            'tax_type' => 'nullable|in:intra,inter',
             'affects_stock' => 'nullable|boolean',
             'notes' => 'nullable|string',
+            'terms_and_conditions' => 'nullable|string',
+            'round_off' => 'nullable|numeric',
             'items' => 'required|array|min:1',
             'items.*.product_id' => 'nullable|exists:products,id',
             'items.*.uom_id' => 'nullable|exists:uoms,id',
@@ -199,18 +228,156 @@ class DebitNoteController extends Controller
         return view('purchasing.debit-notes.show', ['item' => $debitNote]);
     }
 
+    public function edit(Request $request, DebitNote $debitNote): View|RedirectResponse
+    {
+        if ($debitNote->status !== 'draft') {
+            return redirect()
+                ->route('purchasing.debit-notes.show', $debitNote)
+                ->with('error', 'Only draft debit notes can be edited.');
+        }
+
+        $debitNote->load(['items.product', 'items.uom', 'supplier', 'purchaseInvoice', 'warehouse']);
+
+        $suppliers = Customer::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name', 'code', 'party_type', 'is_active', 'state', 'shipping_state', 'gstin']);
+
+        if ($debitNote->supplier_id && ! $suppliers->contains('id', (int) $debitNote->supplier_id) && $debitNote->supplier) {
+            $suppliers = $suppliers->prepend($debitNote->supplier)->unique('id')->sortBy('name')->values();
+        }
+
+        $invoiceOptions = PurchaseInvoice::query()
+            ->orderByDesc('invoice_date')
+            ->orderByDesc('id')
+            ->get(['id', 'invoice_no', 'supplier_id', 'invoice_date'])
+            ->map(fn (PurchaseInvoice $invoice) => [
+                'id' => (string) $invoice->id,
+                'supplier_id' => (string) $invoice->supplier_id,
+                'label' => trim(($invoice->invoice_no ?: ('PI#'.$invoice->id))
+                    .' · '
+                    .optional($invoice->invoice_date)->format('d M Y')),
+            ])
+            ->values();
+
+        $company = Company::find($request->user()?->company_id) ?? Company::resolveCurrent() ?? Company::query()->first();
+        $supplierTaxMeta = $suppliers->mapWithKeys(function (Customer $supplier) use ($company) {
+            $sellerState = GstTaxCalculationService::resolveSellerState($company);
+            $supplierState = trim((string) ($supplier->shipping_state ?: ($supplier->state ?: '')));
+            $taxType = 'intra';
+            if ($sellerState !== '' && $supplierState !== '') {
+                $taxType = GstTaxCalculationService::isIntraState($sellerState, $supplierState) ? 'intra' : 'inter';
+            }
+
+            return [(string) $supplier->id => [
+                'tax_type' => $taxType,
+                'state' => $supplierState,
+            ]];
+        })->all();
+
+        $warehouses = Warehouse::where('is_active', true)->orderBy('name')->get();
+
+        return view('purchasing.debit-notes.form', [
+            'item' => $debitNote,
+            'suppliers' => $suppliers,
+            'supplierTaxMeta' => $supplierTaxMeta,
+            'defaultTaxType' => old('tax_type', $debitNote->tax_type ?: 'intra'),
+            'invoiceOptions' => $invoiceOptions,
+            'products' => Product::where('is_active', true)->where('is_hidden', false)->orderBy('name')->get(),
+            'uoms' => Uom::where('is_active', true)->orderBy('name')->get(),
+            'warehouses' => $warehouses,
+            'defaultWarehouseId' => old('warehouse_id', $debitNote->warehouse_id),
+            'initialLines' => $debitNote->items->map(fn ($line) => [
+                'product_id' => (string) ($line->product_id ?? ''),
+                'uom_id' => (string) ($line->uom_id ?? ''),
+                'quantity' => (float) $line->quantity,
+                'unit_cost' => (float) $line->unit_cost,
+                'tax_percent' => (float) $line->quantity > 0 && (float) $line->unit_cost > 0
+                    ? round(((float) $line->tax_amount / max(0.0001, (float) $line->quantity * (float) $line->unit_cost)) * 100, 2)
+                    : 0,
+                'description' => (string) ($line->description ?? ''),
+            ])->values()->all(),
+        ]);
+    }
+
+    public function update(Request $request, DebitNote $debitNote): RedirectResponse
+    {
+        $validated = $request->validate([
+            'supplier_id' => 'required|exists:customers,id',
+            'purchase_invoice_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('purchase_invoices', 'id')->where(
+                    fn ($q) => $q->where('supplier_id', $request->integer('supplier_id'))
+                ),
+            ],
+            'warehouse_id' => 'nullable|exists:warehouses,id',
+            'debit_note_date' => 'required|date',
+            'reason' => 'required|in:return,price,damage,shortage,other',
+            'tax_type' => 'nullable|in:intra,inter',
+            'affects_stock' => 'nullable|boolean',
+            'notes' => 'nullable|string',
+            'terms_and_conditions' => 'nullable|string',
+            'round_off' => 'nullable|numeric',
+            'items' => 'required|array|min:1',
+            'items.*.product_id' => 'nullable|exists:products,id',
+            'items.*.uom_id' => 'nullable|exists:uoms,id',
+            'items.*.quantity' => 'required|numeric|min:0',
+            'items.*.unit_cost' => 'required|numeric|min:0',
+            'items.*.tax_amount' => 'nullable|numeric|min:0',
+            'items.*.description' => 'nullable|string',
+        ], [
+            'purchase_invoice_id.exists' => 'Selected purchase invoice does not belong to the selected party.',
+        ]);
+
+        $this->financialYearService->assertOpen($validated['debit_note_date']);
+        $validated['affects_stock'] = $request->boolean('affects_stock');
+        $validated['company_id'] = Customer::query()->whereKey($validated['supplier_id'])->value('company_id');
+
+        try {
+            $note = $this->debitNoteService->update($debitNote, $validated, $request->user());
+        } catch (InvalidArgumentException $e) {
+            return $this->flashError($e->getMessage());
+        }
+
+        return $this->flashSuccess('Debit note updated.', 'purchasing.debit-notes.show', ['debitNote' => $note]);
+    }
+
+    public function destroy(DebitNote $debitNote): RedirectResponse
+    {
+        try {
+            $this->debitNoteService->deleteDraft($debitNote, request()->user());
+        } catch (InvalidArgumentException $e) {
+            return $this->flashError($e->getMessage());
+        }
+
+        return $this->flashSuccess('Debit note deleted.', 'purchasing.debit-notes.index');
+    }
+
     public function preview(Request $request, DebitNote $debitNote): View
     {
-        return view('purchasing.debit-notes.preview', $this->buildPrintViewData(
+        $data = $this->buildPrintViewData(
             $debitNote,
             false,
             $request->boolean('auto_print')
-        ));
+        );
+        $copyType = (string) $request->query('copy_type', $request->query('copy', 'original'));
+        $copies = (int) $request->query('copies', ($copyType === 'all' ? 3 : 1));
+        $data['copyType'] = $copyType;
+        $data['copies'] = $copies;
+        $data['copiesList'] = \App\Http\Controllers\Sales\InvoiceController::resolveCopies($copyType, $copies);
+
+        return view('purchasing.debit-notes.preview', $data);
     }
 
-    public function pdf(DebitNote $debitNote): Response
+    public function pdf(Request $request, DebitNote $debitNote): Response
     {
         $data = $this->buildPrintViewData($debitNote, true, false);
+        $copyType = (string) $request->query('copy_type', $request->query('copy', 'original'));
+        $copies = (int) $request->query('copies', ($copyType === 'all' ? 3 : 1));
+        $data['copyType'] = $copyType;
+        $data['copies'] = $copies;
+        $data['copiesList'] = \App\Http\Controllers\Sales\InvoiceController::resolveCopies($copyType, $copies);
         $pdf = Pdf::loadView('purchasing.debit-notes.preview', $data)
             ->setPaper('a4', 'portrait');
 
@@ -407,9 +574,17 @@ class DebitNoteController extends Controller
         }
 
         $grandTotal = (float) $debitNote->grand_total;
-        $roundOff = round($grandTotal - ($subtotal + $taxAmount), 2);
+        $roundOff = (float) ($debitNote->round_off ?? 0);
         if (abs($roundOff) < 0.005) {
-            $roundOff = 0.0;
+            $roundOff = round($grandTotal - ($subtotal + $taxAmount), 2);
+            if (abs($roundOff) < 0.005) {
+                $roundOff = 0.0;
+            }
+        }
+        if ((float) ($debitNote->cgst_amount ?? 0) > 0 || (float) ($debitNote->sgst_amount ?? 0) > 0 || (float) ($debitNote->igst_amount ?? 0) > 0) {
+            $cgstTotal = (float) $debitNote->cgst_amount;
+            $sgstTotal = (float) $debitNote->sgst_amount;
+            $igstTotal = (float) $debitNote->igst_amount;
         }
 
         $formatInrWords = static function (float $val): string {

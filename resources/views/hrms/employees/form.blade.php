@@ -1,5 +1,12 @@
 @extends('layouts.dms')
-@section('title', $item->exists ? 'Edit Employee' : 'Create Employee')
+@php
+    $asManager = (bool) ($asManager ?? false)
+        || (bool) old('is_manager')
+        || request()->boolean('as_manager')
+        || ((bool) ($item->is_manager ?? false));
+    $pageNoun = $asManager ? 'Manager' : 'Employee';
+@endphp
+@section('title', $item->exists ? 'Edit '.$pageNoun : 'Create '.$pageNoun)
 
 @php
     $effectiveReturnUrl = old('return_url', $returnUrl ?? request('return_url'));
@@ -9,12 +16,14 @@
 @endphp
 
 @section('content')
-<x-ui.page-header :title="$item->exists ? 'Edit Employee' : 'Create Employee'">
+<x-ui.page-header :title="$item->exists ? 'Edit '.$pageNoun : ($asManager ? 'Add Manager' : 'Create Employee')">
 <x-slot name="actions">
     @if(filled($effectiveReturnUrl))
         <x-ui.button variant="secondary" :href="$effectiveReturnUrl">Cancel &amp; Go Back</x-ui.button>
     @elseif($effectiveReturnTo === 'invoices.create' || $effectiveReturnTo === 'sales.invoices.create')
         <x-ui.button variant="secondary" :href="route('invoices.create')">Back to Tax Invoice</x-ui.button>
+    @elseif($asManager)
+        <x-ui.button variant="secondary" :href="route('hrms.managers.index')">Back</x-ui.button>
     @else
         <x-ui.button variant="secondary" :href="route('hrms.employees.index')">Back</x-ui.button>
     @endif
@@ -33,7 +42,7 @@
 @endif
 
 <form method="POST"
-      action="{{ $item->exists ? route('hrms.employees.update', $item) : route('hrms.employees.store') }}"
+      action="{{ $item->exists ? route('hrms.employees.update', $item) : ($asManager ? route('hrms.managers.store') : route('hrms.employees.store')) }}"
       enctype="multipart/form-data"
       class="space-y-5"
       x-data="employeeForm({
@@ -45,6 +54,10 @@
       })">
 @csrf
 @if($item->exists) @method('PUT') @endif
+@if($asManager)
+    <input type="hidden" name="is_manager" value="1">
+    <input type="hidden" name="return_to" value="managers.index">
+@endif
 @if(! $item->exists && filled($effectiveReturnUrl))
     <input type="hidden" name="return_url" value="{{ $effectiveReturnUrl }}">
 @endif
@@ -68,9 +81,9 @@
 {{-- Official --}}
 <x-ui.card title="Official Information">
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        <x-ui.input name="employee_code" label="Employee Code" :value="old('employee_code', $item->employee_code)" />
+        <x-ui.input name="employee_code" :label="$asManager ? 'Manager Code' : 'Employee Code'" :value="old('employee_code', $item->employee_code)" />
         <x-ui.input name="biometric_code" label="Biometric / eSSL Code" :value="old('biometric_code', $item->biometric_code)" />
-        <x-ui.input name="name" label="Name" :value="old('name', $item->name)" required />
+        <x-ui.input name="name" :label="$asManager ? 'Manager Name' : 'Name'" :value="old('name', $item->name)" required />
         <x-ui.input name="email" label="Official Email" type="email" :value="old('email', $item->email)" />
         <x-ui.input name="phone" label="Official Phone" :value="old('phone', $item->phone)" />
         <x-ui.select name="company_id" label="Company"><option value="">—</option>@foreach($companies as $c)<option value="{{ $c->id }}" @selected(old('company_id', $item->company_id)==$c->id)>{{ $c->name }}</option>@endforeach</x-ui.select>
@@ -126,19 +139,6 @@
             </div>
         </div>
 
-        <div>
-            <div class="mb-1 flex items-center justify-between gap-2">
-                <label for="manager_id" class="block text-sm font-medium text-gray-700">Manager</label>
-                <a href="{{ route('hrms.employees.create', ['return_url' => request()->fullUrl()]) }}" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">+ Create</a>
-            </div>
-            <select id="manager_id" name="manager_id" class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
-                <option value="">—</option>
-                @foreach($managers as $m)
-                    <option value="{{ $m->id }}" @selected(old('manager_id', $item->manager_id)==$m->id)>{{ $m->name }}</option>
-                @endforeach
-            </select>
-        </div>
-
         <x-ui.select name="user_id" label="Linked User"><option value="">—</option>@foreach($users as $u)<option value="{{ $u->id }}" @selected(old('user_id', $item->user_id)==$u->id)>{{ $u->name }}</option>@endforeach</x-ui.select>
         <x-ui.input name="joining_date" label="Joining Date" type="date" :value="old('joining_date', optional($item->joining_date)->format('Y-m-d'))" />
         <x-ui.select name="status" label="Status">@foreach(['active','on_leave','resigned','terminated','inactive'] as $s)<option value="{{ $s }}" @selected(old('status', $item->status)==$s)>{{ ucfirst(str_replace('_',' ',$s)) }}</option>@endforeach</x-ui.select>
@@ -148,7 +148,7 @@
             <input type="checkbox" name="is_salesperson" value="1" @checked(old('is_salesperson', $item->is_salesperson)) class="mt-0.5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
             <span>
                 <span class="font-semibold text-slate-800">Salesperson</span>
-                <span class="block text-xs text-slate-600 mt-0.5">When checked, this employee is linked as a user and appears in Tax Invoice salesperson lists.</span>
+                <span class="block text-xs text-slate-600 mt-0.5">When checked, this {{ strtolower($pageNoun) }} is linked as a user and appears in Tax Invoice salesperson lists.</span>
             </span>
         </label>
     </div>
@@ -263,7 +263,7 @@
 <x-ui.card title="Photograph & Identity Documents">
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Employee Photograph</label>
+            <label class="block text-sm font-medium text-gray-700 mb-1">{{ $asManager ? 'Manager' : 'Employee' }} Photograph</label>
             <div class="flex items-start gap-3">
                 @if($item->exists && $item->photo_path)
                     <img src="{{ route('hrms.employees.photo', $item) }}" alt="Photo" class="h-16 w-16 rounded-lg border border-slate-200 object-cover bg-slate-50">
@@ -337,19 +337,19 @@
     @if($item->exists)
         <p class="mt-3 text-xs text-slate-500">
             Manage all uploaded documents anytime from the
-            <a href="{{ route('hrms.employees.show', $item) }}" class="font-medium text-indigo-600 hover:underline">employee profile vault</a>.
+            <a href="{{ route('hrms.employees.show', $item) }}" class="font-medium text-indigo-600 hover:underline">{{ strtolower($pageNoun) }} profile vault</a>.
         </p>
     @endif
 </x-ui.card>
 
 <div class="flex items-center gap-3">
-    <x-ui.button type="submit" variant="primary">Save Employee</x-ui.button>
+    <x-ui.button type="submit" variant="primary">Save {{ $pageNoun }}</x-ui.button>
     @php
         $cancelUrl = filled($effectiveReturnUrl)
             ? $effectiveReturnUrl
             : (($effectiveReturnTo === 'invoices.create' || $effectiveReturnTo === 'sales.invoices.create')
                 ? route('invoices.create')
-                : route('hrms.employees.index'));
+                : ($asManager ? route('hrms.managers.index') : route('hrms.employees.index')));
     @endphp
     <x-ui.button variant="secondary" :href="$cancelUrl">Cancel</x-ui.button>
 </div>

@@ -919,9 +919,12 @@ class ProductController extends Controller
             $request->merge(['sku' => null]);
         }
 
-        $altNotApplicable = $request->boolean('alternate_uom_not_applicable');
+        // Empty Alternative UOM is treated as optional / not applicable.
+        $altNotApplicable = $request->boolean('alternate_uom_not_applicable')
+            || ! $request->filled('alternate_uom_id');
         if ($altNotApplicable) {
             $request->merge([
+                'alternate_uom_not_applicable' => 1,
                 'alternate_uom_id' => null,
                 'conversion_factor' => null,
             ]);

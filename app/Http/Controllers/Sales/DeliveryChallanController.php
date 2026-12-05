@@ -78,6 +78,8 @@ class DeliveryChallanController extends Controller
             'items' => $query->paginate(15)->withQueryString(),
             'customers' => Customer::query()->debtors()->where('is_active', true)->orderBy('name')->get(),
             'warehouses' => Warehouse::where('is_active', true)->orderBy('name')->get(),
+            'defaultWarehouseId' => Warehouse::where('is_active', true)->where('is_default', true)->value('id')
+                ?? Warehouse::where('is_active', true)->orderBy('name')->value('id'),
             'challanTypes' => ChallanType::optionsForSelect(),
             'filters' => $request->only(['search', 'customer_id', 'status', 'challan_type', 'warehouse_id', 'date_from', 'date_to']),
             'sort' => $sortData['sort'],
@@ -130,6 +132,8 @@ class DeliveryChallanController extends Controller
                 ->get(['id', 'name', 'brand_id', 'category_id', 'sub_category_id', 'base_uom_id', 'image_path']),
             'uoms' => Uom::where('is_active', true)->orderBy('name')->get(),
             'warehouses' => Warehouse::where('is_active', true)->orderBy('name')->get(),
+            'defaultWarehouseId' => Warehouse::where('is_active', true)->where('is_default', true)->value('id')
+                ?? Warehouse::where('is_active', true)->orderBy('name')->value('id'),
             'challanTypes' => ChallanType::optionsForSelect(),
             'challanTypeStoreUrl' => route('delivery-challans.types.quick-store'),
             'partyTypes' => PartyType::optionsForSelect(['customer', 'distributor', 'supplier', 'other']),

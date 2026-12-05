@@ -46,10 +46,10 @@
         .toolbar a, .toolbar button {
             display: inline-flex;
             align-items: center;
-            gap: 6px;
-            padding: 6px 12px;
-            border-radius: 6px;
-            font-size: 12px;
+            gap: 4px;
+            padding: 4px 8px;
+            border-radius: 5px;
+            font-size: 11px;
             font-weight: 500;
             text-decoration: none;
             cursor: pointer;
@@ -66,6 +66,9 @@
             background: #4f46e5;
             border-color: #4f46e5;
             color: #ffffff;
+            padding: 4px 9px;
+            font-size: 11px;
+            min-height: 28px;
         }
 
         .toolbar .btn-primary:hover {
@@ -76,6 +79,9 @@
             background: #059669;
             border-color: #059669;
             color: #ffffff;
+            padding: 4px 9px;
+            font-size: 11px;
+            min-height: 28px;
         }
 
         .toolbar .btn-success:hover {
@@ -384,6 +390,11 @@
     </style>
 </head>
 <body>
+@php
+    $copyType = $copyType ?? request('copy_type', request('copy', 'original'));
+    $copies = (int) ($copies ?? request('copies', ($copyType === 'all' ? 3 : 1)));
+    $copiesList = $copiesList ?? \App\Http\Controllers\Sales\InvoiceController::resolveCopies($copyType, $copies);
+@endphp
 @if(! $isPdf)
     <div class="toolbar">
         <div class="toolbar-group">
@@ -391,10 +402,19 @@
             <span style="font-size: 12px; color: #64748b;">
                 {{ $creditNote->credit_note_no }} · {{ $creditNote->credit_note_date?->format('d M Y') }}
             </span>
+            <form method="GET" action="{{ route('credit-notes.preview', $creditNote) }}" style="display:inline-flex; align-items:center; gap:6px; margin-left:8px;">
+                <label style="font-size:11px; color:#64748b;">Copy:</label>
+                <select name="copy_type" onchange="this.form.submit()" style="padding:3px 6px; font-size:11px; border:1px solid #cbd5e1; border-radius:4px;">
+                    <option value="original" @selected($copyType === 'original')>Original for Recipient</option>
+                    <option value="duplicate" @selected($copyType === 'duplicate')>Duplicate for Transporter</option>
+                    <option value="triplicate" @selected($copyType === 'triplicate')>Triplicate for Supplier</option>
+                    <option value="all" @selected($copyType === 'all')>All Copies (Original + Duplicate + Triplicate)</option>
+                </select>
+            </form>
         </div>
         <div class="toolbar-group">
             <button type="button" class="btn-primary" onclick="window.print()">Print Credit Note</button>
-            <a href="{{ route('credit-notes.pdf', $creditNote) }}" class="btn-success">Download PDF</a>
+            <a href="{{ route('credit-notes.pdf', ['credit_note' => $creditNote, 'copy_type' => $copyType]) }}" class="btn-success">Download PDF</a>
         </div>
     </div>
 @endif
@@ -413,12 +433,13 @@
     $signatureUrl = $company?->signature_url ?? null;
 @endphp
 
-<div class="sheet-wrap">
+@foreach($copiesList as $copyIdx => $copyDesignation)
+<div class="sheet-wrap" @if($copyIdx < count($copiesList) - 1) style="page-break-after: always;" @endif>
     <table class="doc-title-bar">
         <tr>
             <td style="width: 34%;"></td>
             <td class="doc-title-center">CREDIT NOTE</td>
-            <td class="doc-title-right">(ORIGINAL FOR RECIPIENT)</td>
+            <td class="doc-title-right">@if(filled($copyDesignation))({{ strtoupper($copyDesignation) }})@endif</td>
         </tr>
     </table>
 
@@ -591,7 +612,7 @@
                                 <tr class="last">
                                     <td colspan="2" class="no-right" style="min-height: 44px;">
                                         <div class="meta-label-sm">Terms of Delivery</div>
-                                        <div class="meta-val-sm" style="font-weight: 500;">{{ $invoice?->terms_of_delivery ?: ($creditNote->notes ?: '') }}</div>
+                                        <div class="meta-val-sm" style="font-weight: 500;">{{ $creditNote->terms_and_conditions ?: ($invoice?->terms_of_delivery ?: ($creditNote->notes ?: '')) }}</div>
                                     </td>
                                 </tr>
                             </table>
@@ -842,6 +863,7 @@
 
     <div class="comp-gen-note">This is a Computer Generated Document</div>
 </div>
+@endforeach
 
 @if(! $isPdf && $autoPrint)
 <script>

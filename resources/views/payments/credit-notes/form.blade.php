@@ -1,10 +1,11 @@
 @extends('layouts.dms')
-@section('title', 'Create Credit Note')
+@php $isEdit = (bool) ($item->exists ?? false); @endphp
+@section('title', $isEdit ? 'Edit Credit Note' : 'Create Credit Note')
 @section('content')
 @php
     $productUomMap = $products->mapWithKeys(fn ($p) => [(string) $p->id => (string) ($p->base_uom_id ?? '')])->all();
 @endphp
-<x-ui.page-header title="Create Credit Note">
+<x-ui.page-header :title="$isEdit ? 'Edit Credit Note' : 'Create Credit Note'">
     <x-slot name="actions"><x-ui.button variant="secondary" :href="route('credit-notes.index')">Back</x-ui.button></x-slot>
 </x-ui.page-header>
 
@@ -21,7 +22,7 @@
 
 <x-ui.card>
 <form method="POST"
-      action="{{ route('credit-notes.store') }}"
+      action="{{ $isEdit ? route('credit-notes.update', $item) : route('credit-notes.store') }}"
       class="space-y-4"
       x-data="creditNoteForm({
           initialCustomerId: @js((string) old('customer_id', $item->customer_id ?? '')),
@@ -30,6 +31,7 @@
           initialLines: @js(old('items', $initialLines ?? [])),
           customerTaxMeta: @js($customerTaxMeta ?? []),
           initialTaxType: @js($defaultTaxType ?? 'intra'),
+          initialRoundOff: @js((float) old('round_off', $item->round_off ?? 0)),
           productUomsMap: @js($productUomsMap ?? []),
           allUoms: @js($uoms->map(fn ($u) => ['id' => (string) $u->id, 'code' => $u->code, 'name' => $u->name])->values()->all()),
           invoicesUrlTemplate: @js(route('credit-notes.customer-invoices', ['customer' => '__CUSTOMER__'])),
@@ -37,6 +39,7 @@
           productUomsUrlTemplate: @js(route('credit-notes.product-uoms', ['product' => '__PRODUCT__']))
       })">
     @csrf
+    @if($isEdit) @method('PUT') @endif
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
         <x-ui.select name="customer_id" id="customer_id" label="Customer" x-model="customerId" @change="onCustomerChange()" required>
             <option value="">Select customer</option>
@@ -79,13 +82,19 @@
     </div>
 
     <label class="flex items-center gap-2 text-sm">
-        <input type="checkbox" name="affects_stock" value="1" @checked(old('affects_stock', true)) class="rounded border-gray-300 text-indigo-600">
+        <input type="checkbox" name="affects_stock" value="1" @checked(old('affects_stock', $item->affects_stock ?? true)) class="rounded border-gray-300 text-indigo-600">
         Affects stock (return)
     </label>
 
-    <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1">Notes</label>
-        <textarea name="notes" rows="2" class="block w-full rounded-lg border-gray-300 text-sm">{{ old('notes') }}</textarea>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Notes</label>
+            <textarea name="notes" rows="2" class="block w-full rounded-lg border-gray-300 text-sm">{{ old('notes', $item->notes) }}</textarea>
+        </div>
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Terms &amp; Conditions</label>
+            <textarea name="terms_and_conditions" rows="2" class="block w-full rounded-lg border-gray-300 text-sm" placeholder="Optional terms for this credit note">{{ old('terms_and_conditions', $item->terms_and_conditions) }}</textarea>
+        </div>
     </div>
 
     <div class="border border-slate-200 rounded-xl bg-white">
@@ -248,13 +257,17 @@
                         <span class="text-slate-600">IGST: <strong class="font-mono text-slate-900">₹<span x-text="totals.igst.toFixed(2)"></span></strong></span>
                     </template>
                     <span class="text-slate-600">Tax: <strong class="font-mono text-slate-900">₹<span x-text="totals.tax.toFixed(2)"></span></strong></span>
+                    <label class="inline-flex items-center gap-1.5 text-slate-600">
+                        Round Off
+                        <input type="number" step="0.01" name="round_off" x-model.number="roundOff" class="w-24 rounded-md border-gray-300 px-2 py-1 text-xs font-mono text-right">
+                    </label>
                     <span class="text-slate-800 font-semibold">Grand Total: <strong class="font-mono text-indigo-700">₹<span x-text="totals.grandTotal.toFixed(2)"></span></strong></span>
                 </div>
             </div>
         </div>
     </div>
 
-    <x-ui.button type="submit" variant="primary">Save Credit Note</x-ui.button>
+    <x-ui.button type="submit" variant="primary">{{ $isEdit ? 'Update Credit Note' : 'Save Credit Note' }}</x-ui.button>
 </form>
 </x-ui.card>
 
@@ -287,6 +300,7 @@ function creditNoteForm(config) {
         customerId: config.initialCustomerId || '',
         invoiceId: config.initialInvoiceId || '',
         taxType: config.initialTaxType || 'intra',
+        roundOff: Number(config.initialRoundOff ?? 0) || 0,
         customerTaxMeta: config.customerTaxMeta || {},
         invoices: Array.isArray(config.initialInvoices) ? config.initialInvoices : [],
         productUomsMap: config.productUomsMap || {},
@@ -446,7 +460,8 @@ function creditNoteForm(config) {
                     sgst += Number((t - c).toFixed(2));
                 }
             });
-            return { subtotal, tax, cgst, sgst, igst, grandTotal: subtotal + tax };
+            const roundOff = Number(this.roundOff) || 0;
+            return { subtotal, tax, cgst, sgst, igst, roundOff, grandTotal: subtotal + tax + roundOff };
         },
 
         async onCustomerChange() {

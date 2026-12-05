@@ -32,8 +32,15 @@
                             <td class="px-3 py-2">
                                 <x-ui.badge :variant="$item->is_active ? 'success' : 'secondary'">{{ $item->is_active ? 'Active' : 'Inactive' }}</x-ui.badge>
                             </td>
-                            <td class="px-3 py-2 text-right">
-                                <x-ui.button variant="secondary" size="sm" :href="route('hrms.departments.edit', $item)">Edit</x-ui.button>
+                            <td class="px-3 py-2 text-right whitespace-nowrap">
+                                <div class="inline-flex flex-nowrap items-center justify-end gap-1">
+                                    <x-ui.button variant="secondary" size="sm" :href="route('hrms.departments.edit', $item)">Edit</x-ui.button>
+                                    <form method="POST" action="{{ route('hrms.departments.destroy', $item) }}" class="inline" onsubmit="return confirm('Delete department {{ addslashes($item->name) }}?');">
+                                        @csrf
+                                        @method('DELETE')
+                                        <x-ui.button type="submit" variant="danger" size="sm">Delete</x-ui.button>
+                                    </form>
+                                </div>
                             </td>
                         </tr>
                     @empty

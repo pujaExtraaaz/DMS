@@ -15,6 +15,7 @@ use App\Domains\Master\Services\GstTaxCalculationService;
 use App\Domains\Master\Services\SalePricingService;
 use App\Domains\Organization\Services\FinancialYearService;
 use App\Domains\Organization\Models\Company;
+use App\Domains\Organization\Models\Warehouse;
 use App\Domains\Order\Models\Order;
 use App\Domains\Order\Models\OrderItem;
 use App\Domains\Payment\Services\PaymentLinkService;
@@ -1343,6 +1344,8 @@ class InvoiceController extends Controller
                             reference: $invoice,
                             notes: $linkedOrder ? "Sale from order {$linkedOrder->order_no} via invoice {$invoice->invoice_no}" : "Direct invoice {$invoice->invoice_no}",
                             user: auth()->user(),
+                            warehouseId: $linkedOrder?->warehouse_id
+                                ?? Warehouse::query()->where('is_active', true)->where('is_default', true)->value('id'),
                         );
                     }
                 }
@@ -1985,6 +1988,7 @@ class InvoiceController extends Controller
                                 reference: $invoice,
                                 notes: "Sale via revised invoice {$invoice->invoice_no}",
                                 user: auth()->user(),
+                                warehouseId: Warehouse::query()->where('is_active', true)->where('is_default', true)->value('id'),
                             );
                         }
                     }
@@ -2155,9 +2159,11 @@ class InvoiceController extends Controller
         $eWayBillEligibility = $this->complianceService->evaluateEWayBillEligibility($invoice);
         $returnUrl = $this->safeInternalReturnUrl(request()->query('return_url'));
         $backUrl = $returnUrl ?: route('invoices.index');
-        $backLabel = ($returnUrl && str_contains($returnUrl, '/reports/sales'))
-            ? 'Back to Sales Register'
-            : 'Back';
+        $backLabel = match (true) {
+            $returnUrl && str_contains($returnUrl, '/reports/party-statement') => 'Back to Party Ledger',
+            $returnUrl && str_contains($returnUrl, '/reports/sales') => 'Back to Sales Register',
+            default => 'Back',
+        };
 
         return view('sales.invoices.show', compact(
             'invoice',

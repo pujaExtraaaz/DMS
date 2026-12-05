@@ -29,23 +29,33 @@ class ReceivableVoucherController extends Controller
         }
         [$company, $branch, $year] = $scope;
 
+        $search = trim((string) ($request->input('search', $request->input('q', ''))));
+        $dateFrom = $request->input('date_from');
+        $dateTo = $request->input('date_to');
+        $ledgerId = $request->integer('ledger_id') ?: null;
+
         $vouchers = Voucher::query()
             ->with(['entries.ledger', 'branch'])
             ->where('company_id', $company->id)
             ->where('financial_year_id', $year->id)
             ->where('voucher_type', $voucherType->value)
-            ->when($request->filled('q'), function ($query) use ($request) {
-                $like = '%'.str_replace(['%', '_'], ['\\%', '\\_'], trim((string) $request->input('q'))).'%';
+            ->when($search !== '', function ($query) use ($search) {
+                $like = '%'.str_replace(['%', '_'], ['\\%', '\\_'], $search).'%';
                 $query->where(function ($inner) use ($like) {
                     $inner->where('voucher_number', 'like', $like)
                         ->orWhere('narration', 'like', $like)
                         ->orWhere('reference_number', 'like', $like);
                 });
             })
+            ->when(filled($dateFrom), fn ($q) => $q->whereDate('voucher_date', '>=', $dateFrom))
+            ->when(filled($dateTo), fn ($q) => $q->whereDate('voucher_date', '<=', $dateTo))
+            ->when($ledgerId, fn ($q) => $q->whereHas('entries', fn ($e) => $e->where('ledger_id', $ledgerId)))
             ->orderByDesc('voucher_date')
             ->orderByDesc('id')
             ->paginate(20)
             ->withQueryString();
+
+        [, , $allLedgers] = $this->ledgerSets($company);
 
         return view('payments.vouchers.index', [
             'type' => $type,
@@ -54,7 +64,15 @@ class ReceivableVoucherController extends Controller
             'company' => $company,
             'branch' => $branch,
             'year' => $year,
-            'filters' => $request->only(['q']),
+            'ledgers' => $allLedgers,
+            'dateFrom' => $dateFrom,
+            'dateTo' => $dateTo,
+            'filters' => [
+                'search' => $search,
+                'date_from' => $dateFrom,
+                'date_to' => $dateTo,
+                'ledger_id' => $ledgerId,
+            ],
         ]);
     }
 
@@ -173,6 +191,256 @@ class ReceivableVoucherController extends Controller
             'voucher' => $voucher,
             'company' => $company,
         ]);
+    }
+
+    public function edit(string $type, Voucher $voucher, WorkspaceContext $context, VoucherNumberer $numbers): View|RedirectResponse
+    {
+        $voucherType = $this->resolveType($type);
+        $scope = $this->requireScope($context);
+        if ($scope instanceof RedirectResponse) {
+            return $scope;
+        }
+        [$company, $branch, $year] = $scope;
+
+        if ((int) $voucher->company_id !== (int) $company->id || $voucher->voucher_type !== $voucherType) {
+            abort(404);
+        }
+
+        if ($voucher->isCancelled()) {
+            return redirect()
+                ->route('receivables.vouchers.show', ['type' => $type, 'voucher' => $voucher])
+                ->with('error', 'Cancelled vouchers cannot be edited.');
+        }
+
+        $voucher->load('entries.ledger');
+        [$partyLedgers, $cashBankLedgers, $allLedgers] = $this->ledgerSets($company);
+
+        $defaults = $this->formDefaultsFromVoucher($voucherType, $voucher);
+
+        return view('payments.vouchers.edit', [
+            'type' => $type,
+            'voucherType' => $voucherType,
+            'voucher' => $voucher,
+            'company' => $company,
+            'branch' => $branch,
+            'year' => $year,
+            'partyLedgers' => $partyLedgers,
+            'cashBankLedgers' => $cashBankLedgers,
+            'allLedgers' => $allLedgers,
+            'defaults' => $defaults,
+            'nextNumber' => $voucher->voucher_number ?: $numbers->peek($company, $branch, $year, $voucherType),
+            'defaultDate' => optional($voucher->voucher_date)->format('Y-m-d')
+                ?: app(\Tally\Context\WorkingCalendar::class)->date($company, request()->user(), $year),
+        ]);
+    }
+
+    public function update(Request $request, string $type, Voucher $voucher, WorkspaceContext $context, VoucherEngine $engine): RedirectResponse
+    {
+        $voucherType = $this->resolveType($type);
+        $scope = $this->requireScope($context);
+        if ($scope instanceof RedirectResponse) {
+            return $scope;
+        }
+        [$company, $branch, $year] = $scope;
+
+        if ((int) $voucher->company_id !== (int) $company->id || $voucher->voucher_type !== $voucherType) {
+            abort(404);
+        }
+
+        if ($voucher->isCancelled()) {
+            return redirect()
+                ->route('receivables.vouchers.show', ['type' => $type, 'voucher' => $voucher])
+                ->with('error', 'Cancelled vouchers cannot be edited.');
+        }
+
+        $validated = $request->validate([
+            'voucher_date' => ['required', 'date'],
+            'reference_number' => ['nullable', 'string', 'max:50'],
+            'narration' => ['nullable', 'string', 'max:1000'],
+            'action' => ['required', Rule::in(['draft', 'post'])],
+            'party_ledger_id' => ['nullable', 'integer'],
+            'cash_bank_ledger_id' => ['nullable', 'integer'],
+            'from_ledger_id' => ['nullable', 'integer'],
+            'to_ledger_id' => ['nullable', 'integer'],
+            'amount' => ['nullable', 'numeric', 'min:0.01'],
+            'entries' => ['nullable', 'array', 'min:1'],
+            'entries.*.ledger_id' => ['nullable', 'integer'],
+            'entries.*.debit' => ['nullable', 'numeric', 'min:0'],
+            'entries.*.credit' => ['nullable', 'numeric', 'min:0'],
+            'entries.*.narration' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $entries = $this->buildEntries($voucherType, $validated);
+        if (count($entries) < 2) {
+            throw ValidationException::withMessages([
+                'entries' => 'Add at least two ledger lines with amounts.',
+            ]);
+        }
+
+        $input = [
+            'voucher_date' => $validated['voucher_date'],
+            'reference_number' => $validated['reference_number'] ?? '',
+            'narration' => $validated['narration'] ?? '',
+            'action' => $validated['action'],
+            'entries' => $entries,
+            'allocations' => [],
+            'is_invoice' => false,
+            'is_post_dated' => false,
+            'is_optional' => false,
+            'is_memo' => false,
+        ];
+
+        $wasPosted = $voucher->isPosted();
+        $post = $wasPosted || $validated['action'] === 'post';
+
+        if ($wasPosted) {
+            $voucher = $engine->alter(
+                $company,
+                $voucher->branch ?? $branch,
+                $voucher->financialYear ?? $year,
+                $request->user(),
+                $input,
+                $voucher,
+            );
+        } else {
+            $voucher = $engine->save(
+                $company,
+                $voucher->branch ?? $branch,
+                $voucher->financialYear ?? $year,
+                $request->user(),
+                $voucherType,
+                $input,
+                $post,
+                $voucher,
+            );
+        }
+
+        return redirect()
+            ->route('receivables.vouchers.show', ['type' => $type, 'voucher' => $voucher])
+            ->with('success', $post
+                ? $voucherType->label().' updated and posted.'
+                : $voucherType->label().' updated.');
+    }
+
+    public function destroy(string $type, Voucher $voucher, WorkspaceContext $context, VoucherEngine $engine): RedirectResponse
+    {
+        $voucherType = $this->resolveType($type);
+        $scope = $this->requireScope($context);
+        if ($scope instanceof RedirectResponse) {
+            return $scope;
+        }
+        [$company] = $scope;
+
+        if ((int) $voucher->company_id !== (int) $company->id || $voucher->voucher_type !== $voucherType) {
+            abort(404);
+        }
+
+        if ($voucher->isCancelled()) {
+            return redirect()
+                ->route('receivables.vouchers.show', ['type' => $type, 'voucher' => $voucher])
+                ->with('error', 'Voucher is already cancelled.');
+        }
+
+        if ($voucher->isDraft()) {
+            $engine->deleteDraft($voucher);
+
+            return redirect()
+                ->route('receivables.vouchers.index', $type)
+                ->with('success', $voucherType->label().' deleted.');
+        }
+
+        $engine->cancel($voucher);
+
+        return redirect()
+            ->route('receivables.vouchers.index', $type)
+            ->with('success', $voucherType->label().' cancelled.');
+    }
+
+    public function cancel(string $type, Voucher $voucher, WorkspaceContext $context, VoucherEngine $engine): RedirectResponse
+    {
+        $voucherType = $this->resolveType($type);
+        $scope = $this->requireScope($context);
+        if ($scope instanceof RedirectResponse) {
+            return $scope;
+        }
+        [$company] = $scope;
+
+        if ((int) $voucher->company_id !== (int) $company->id || $voucher->voucher_type !== $voucherType) {
+            abort(404);
+        }
+
+        if ($voucher->isCancelled()) {
+            return redirect()
+                ->route('receivables.vouchers.show', ['type' => $type, 'voucher' => $voucher])
+                ->with('error', 'Voucher is already cancelled.');
+        }
+
+        if ($voucher->isDraft()) {
+            $engine->deleteDraft($voucher);
+
+            return redirect()
+                ->route('receivables.vouchers.index', $type)
+                ->with('success', $voucherType->label().' draft deleted.');
+        }
+
+        $engine->cancel($voucher);
+
+        return redirect()
+            ->route('receivables.vouchers.show', ['type' => $type, 'voucher' => $voucher])
+            ->with('success', $voucherType->label().' cancelled.');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formDefaultsFromVoucher(VoucherType $type, Voucher $voucher): array
+    {
+        $entries = $voucher->entries;
+        $debitEntry = $entries->first(fn ($e) => (float) $e->debit > 0);
+        $creditEntry = $entries->first(fn ($e) => (float) $e->credit > 0);
+        $amount = (float) ($debitEntry?->debit ?: $creditEntry?->credit ?: $voucher->total_debit ?: 0);
+
+        if ($type === VoucherType::Contra) {
+            return [
+                'from_ledger_id' => (string) ($creditEntry?->ledger_id ?? ''),
+                'to_ledger_id' => (string) ($debitEntry?->ledger_id ?? ''),
+                'amount' => $amount > 0 ? number_format($amount, 2, '.', '') : '',
+                'entries' => [],
+            ];
+        }
+
+        if ($type === VoucherType::Journal) {
+            return [
+                'from_ledger_id' => '',
+                'to_ledger_id' => '',
+                'amount' => '',
+                'party_ledger_id' => '',
+                'cash_bank_ledger_id' => '',
+                'entries' => $entries->map(fn ($e) => [
+                    'ledger_id' => (string) $e->ledger_id,
+                    'debit' => (float) $e->debit > 0 ? number_format((float) $e->debit, 2, '.', '') : '',
+                    'credit' => (float) $e->credit > 0 ? number_format((float) $e->credit, 2, '.', '') : '',
+                    'narration' => $e->narration ?? '',
+                ])->values()->all(),
+            ];
+        }
+
+        if ($type === VoucherType::Receipt) {
+            return [
+                'party_ledger_id' => (string) ($creditEntry?->ledger_id ?? ''),
+                'cash_bank_ledger_id' => (string) ($debitEntry?->ledger_id ?? ''),
+                'amount' => $amount > 0 ? number_format($amount, 2, '.', '') : '',
+                'entries' => [],
+            ];
+        }
+
+        // Payment
+        return [
+            'party_ledger_id' => (string) ($debitEntry?->ledger_id ?? ''),
+            'cash_bank_ledger_id' => (string) ($creditEntry?->ledger_id ?? ''),
+            'amount' => $amount > 0 ? number_format($amount, 2, '.', '') : '',
+            'entries' => [],
+        ];
     }
 
     private function resolveType(string $type): VoucherType

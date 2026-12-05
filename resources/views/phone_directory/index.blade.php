@@ -203,10 +203,9 @@
             <input type="hidden" name="sort" value="{{ $sort }}">
             <input type="hidden" name="direction" value="{{ $direction }}">
 
-            {{-- Row 1: Global Search & Quick Toggles --}}
-            <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
-                {{-- Global Search Bar --}}
-                <div class="relative flex-1">
+            {{-- Row 1: Search + Filter Options + Apply (single row) --}}
+            <div class="flex flex-row flex-nowrap items-center gap-2 sm:gap-3">
+                <div class="relative min-w-0 flex-1">
                     <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
                         <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
                     </div>
@@ -230,7 +229,7 @@
                     @endif
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2">
+                <div class="flex flex-nowrap items-center gap-2 shrink-0">
                     <button
                         type="button"
                         @click="filtersExpanded = !filtersExpanded"
@@ -271,12 +270,11 @@
                 </div>
             </div>
 
-            {{-- Row 2: Collapsible Deep Filters --}}
-            <div x-show="filtersExpanded" x-cloak class="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6 border-t border-slate-200/60 pt-3">
-                {{-- Contact Type --}}
-                <div>
-                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Contact Type</label>
-                    <select name="contact_type" class="{{ $pdFilterControlClass }}">
+            {{-- Expanded filters: single horizontal row --}}
+            <div x-show="filtersExpanded" x-cloak class="mt-3 flex flex-nowrap items-end gap-2.5 overflow-x-auto border-t border-slate-200/60 pt-3 pb-1">
+                <div class="min-w-[140px] shrink-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Contact Type</label>
+                    <select name="contact_type" class="box-border h-9 w-full min-w-[140px] {{ $pdFilterControlClass }}">
                         <option value="">All Types</option>
                         @foreach($contactTypes as $key => $label)
                             <option value="{{ $key }}" @selected(request('contact_type') === $key)>{{ $label }}</option>
@@ -284,10 +282,9 @@
                     </select>
                 </div>
 
-                {{-- Classification --}}
-                <div>
-                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Classification</label>
-                    <select name="classification_id" class="{{ $pdFilterControlClass }}">
+                <div class="min-w-[140px] shrink-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Classification</label>
+                    <select name="classification_id" class="box-border h-9 w-full min-w-[140px] {{ $pdFilterControlClass }}">
                         <option value="">All Classifications</option>
                         @foreach($classifications as $classification)
                             <option value="{{ $classification->id }}" @selected((string) request('classification_id') === (string) $classification->id)>{{ $classification->name }}</option>
@@ -295,10 +292,9 @@
                     </select>
                 </div>
 
-                {{-- Department --}}
-                <div>
-                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Department</label>
-                    <select name="department_id" class="{{ $pdFilterControlClass }}">
+                <div class="min-w-[140px] shrink-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Department</label>
+                    <select name="department_id" class="box-border h-9 w-full min-w-[140px] {{ $pdFilterControlClass }}">
                         <option value="">All Departments</option>
                         @foreach($departments as $dept)
                             <option value="{{ $dept->id }}" @selected((string) request('department_id') === (string) $dept->id)>{{ $dept->name }}</option>
@@ -306,10 +302,9 @@
                     </select>
                 </div>
 
-                {{-- State --}}
-                <div>
-                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">State</label>
-                    <select name="state" class="{{ $pdFilterControlClass }}">
+                <div class="min-w-[140px] shrink-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">State</label>
+                    <select name="state" class="box-border h-9 w-full min-w-[140px] {{ $pdFilterControlClass }}">
                         <option value="">All States</option>
                         @foreach($states as $code => $st)
                             <option value="{{ $st }}" @selected(request('state') === $st)>{{ $st }}</option>
@@ -317,16 +312,15 @@
                     </select>
                 </div>
 
-                {{-- City --}}
-                <div>
-                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">City</label>
+                <div class="min-w-[140px] shrink-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">City</label>
                     <input
                         type="text"
                         name="city"
                         value="{{ request('city') }}"
                         placeholder="Filter city..."
                         list="cityList"
-                        class="{{ $pdFilterControlClass }}"
+                        class="box-border h-9 w-full min-w-[140px] {{ $pdFilterControlClass }}"
                     >
                     <datalist id="cityList">
                         @foreach($cities as $c)
@@ -335,10 +329,9 @@
                     </datalist>
                 </div>
 
-                {{-- Status (includes archive) --}}
-                <div>
-                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Status</label>
-                    <select name="status" class="{{ $pdFilterControlClass }}">
+                <div class="min-w-[160px] shrink-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">Status</label>
+                    <select name="status" class="box-border h-9 w-full min-w-[160px] {{ $pdFilterControlClass }}">
                         <option value="" @selected(request('status', '') === '')>Current (Active + Inactive)</option>
                         <option value="active" @selected(request('status') === 'active')>Active</option>
                         <option value="inactive" @selected(request('status') === 'inactive')>Inactive</option>

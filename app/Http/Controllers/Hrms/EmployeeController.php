@@ -41,7 +41,8 @@ class EmployeeController extends Controller
             ->with(['department', 'designation', 'branch', 'manager'])
             ->forUserBranch()
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
-            ->when($request->filled('department_id'), fn ($q) => $q->where('department_id', $request->department_id));
+            ->when($request->filled('department_id'), fn ($q) => $q->where('department_id', $request->department_id))
+            ->when($request->filled('branch_id'), fn ($q) => $q->where('branch_id', $request->branch_id));
 
         $this->applySearch(
             $query,
@@ -57,6 +58,11 @@ class EmployeeController extends Controller
             'department' => function ($q, $dir) {
                 $q->leftJoin('departments', 'employees.department_id', '=', 'departments.id')
                   ->orderBy('departments.name', $dir)
+                  ->select('employees.*');
+            },
+            'designation' => function ($q, $dir) {
+                $q->leftJoin('designations', 'employees.designation_id', '=', 'designations.id')
+                  ->orderBy('designations.name', $dir)
                   ->select('employees.*');
             },
             'branch' => function ($q, $dir) {
@@ -83,7 +89,8 @@ class EmployeeController extends Controller
         return view('hrms.employees.index', [
             'items' => $items,
             'departments' => Department::where('is_active', true)->orderBy('name')->get(),
-            'filters' => $request->only(['search', 'status', 'department_id']),
+            'branches' => Branch::orderBy('name')->get(),
+            'filters' => $request->only(['search', 'status', 'department_id', 'branch_id']),
             'sort' => $sortData['sort'],
             'direction' => $sortData['direction'],
         ]);
@@ -106,17 +113,19 @@ class EmployeeController extends Controller
             'branches' => Branch::orderBy('name')->get(),
             'departments' => Department::where('is_active', true)->orderBy('name')->get(),
             'designations' => Designation::where('is_active', true)->orderBy('name')->get(),
-            'managers' => Employee::where('status', 'active')->orderBy('name')->get(),
+            'managers' => Employee::query()->where('is_manager', true)->where('status', 'active')->orderBy('name')->get(),
             'users' => User::orderBy('name')->get(),
             'returnTo' => $request->query('return_to', old('return_to')),
             'returnUrl' => $request->query('return_url', old('return_url')),
             'invoiceId' => $request->query('invoice_id', old('invoice_id')),
+            'asManager' => $request->boolean('as_manager') || $request->boolean('is_manager'),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request);
+        $data['is_manager'] = $request->boolean('is_manager') || (bool) ($data['is_manager'] ?? false);
         if (empty($data['employee_code'])) {
             $data['employee_code'] = CodeGenerator::forEmployee($data['company_id'] ?? null);
             while (Employee::where('employee_code', $data['employee_code'])->exists()) {
@@ -222,6 +231,10 @@ class EmployeeController extends Controller
             return redirect()->to($target)
                 ->with('status', "Salesperson '{$employee->name}' created successfully. Continue with the tax invoice.")
                 ->with('success', "Salesperson '{$employee->name}' created successfully.");
+        }
+
+        if ($returnTo === 'managers.index' || $request->boolean('is_manager')) {
+            return $this->flashSuccess('Manager created.', 'hrms.managers.index');
         }
 
         return $this->flashSuccess('Employee created.', 'hrms.employees.index');
@@ -519,7 +532,7 @@ class EmployeeController extends Controller
         return view('hrms.employees.show', compact('employee'));
     }
 
-    public function edit(Employee $employee): View
+    public function edit(Request $request, Employee $employee): View
     {
         $employee->load(['documents' => fn ($q) => $q->latest()]);
 
@@ -529,8 +542,9 @@ class EmployeeController extends Controller
             'branches' => Branch::orderBy('name')->get(),
             'departments' => Department::where('is_active', true)->orderBy('name')->get(),
             'designations' => Designation::where('is_active', true)->orderBy('name')->get(),
-            'managers' => Employee::where('status', 'active')->where('id', '!=', $employee->id)->orderBy('name')->get(),
+            'managers' => Employee::query()->where('is_manager', true)->where('status', 'active')->where('id', '!=', $employee->id)->orderBy('name')->get(),
             'users' => User::orderBy('name')->get(),
+            'asManager' => $request->boolean('as_manager') || (bool) $employee->is_manager,
         ]);
     }
 
@@ -546,9 +560,20 @@ class EmployeeController extends Controller
                 ?? $employee->user_id;
             $data = $validated;
         }
+
+        if ($request->has('is_manager') || $request->boolean('as_manager') || $employee->is_manager) {
+            $data['is_manager'] = $request->boolean('is_manager')
+                || $request->boolean('as_manager')
+                || (bool) $employee->is_manager;
+        }
+
         $employee->update($data);
         $this->storeEmployeeFiles($request, $employee);
         $this->auditLogService->record($employee, 'updated');
+
+        if ($request->boolean('as_manager') || $employee->is_manager) {
+            return $this->flashSuccess('Manager updated.', 'hrms.managers.index');
+        }
 
         return $this->flashSuccess('Employee updated.', 'hrms.employees.show', ['employee' => $employee]);
     }
@@ -622,6 +647,7 @@ class EmployeeController extends Controller
             'aadhaar_number' => 'nullable|string|max:20',
             'pan_number' => 'nullable|string|max:20',
             'is_salesperson' => 'boolean',
+            'is_manager' => 'boolean',
             'status' => 'required|string|max:30',
             'address' => 'nullable|string',
             'present_address' => 'nullable|string',

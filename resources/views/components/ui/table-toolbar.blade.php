@@ -28,10 +28,10 @@
     x-data="{ filtersExpanded: {{ ($hasFiltersSlot && $isActive) ? 'true' : 'false' }} }"
     data-filter-control-class="{{ $filterControlClass }}"
 >
-    <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
+    <div class="flex flex-row flex-nowrap items-center gap-2 sm:gap-3">
         {{-- Search --}}
         <div
-            class="relative flex-1 min-w-0"
+            class="relative min-w-0 flex-1"
             x-data="dmsTableToolbarSearch({
                 initialQuery: '{{ addslashes($searchTerm) }}',
                 autocompleteUrl: {{ $autocompleteUrl ? "'" . addslashes($autocompleteUrl) . "'" : 'null' }}
@@ -276,7 +276,7 @@
         <div
             x-show="filtersExpanded"
             x-cloak
-            class="dms-toolbar-filters mt-3 grid gap-2.5 border-t border-slate-200/60 pt-3 {{ $filterCols }}"
+            class="dms-toolbar-filters mt-3 flex flex-nowrap items-end gap-2.5 overflow-x-auto border-t border-slate-200/60 pt-3 pb-1"
         >
             {{ $filters }}
         </div>

@@ -243,7 +243,9 @@
                         class="block w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
                     <option value="">Select warehouse</option>
                     @foreach($warehouses as $w)
-                        <option value="{{ $w->id }}" @selected(old('warehouse_id', $order?->warehouse_id)==$w->id)>{{ $w->name }}</option>
+                        <option value="{{ $w->id }}" @selected(old('warehouse_id', $defaultWarehouseId ?? $order?->warehouse_id)==$w->id)>
+                            {{ $w->name }}@if($w->is_default) (Default)@endif
+                        </option>
                     @endforeach
                 </select>
                 @if($warehouses->isEmpty())
@@ -812,7 +814,7 @@ function purchaseInvoiceForm(products, initialOrder, initialOrders, odAccounts, 
         supplierQuery: '',
         supplierOpen: false,
         suppliers: [],
-        warehouseId: initialOrder ? initialOrder.warehouse_id : '{{ old('warehouse_id', '') }}',
+        warehouseId: initialOrder ? initialOrder.warehouse_id : '{{ old('warehouse_id', $defaultWarehouseId ?? '') }}',
         supplierOrders: initialOrders || [],
         poLoading: false,
         poDropdownOpen: false,

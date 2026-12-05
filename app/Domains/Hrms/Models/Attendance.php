@@ -3,6 +3,7 @@
 namespace App\Domains\Hrms\Models;
 
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -26,4 +27,22 @@ class Attendance extends Model
     public function employee(): BelongsTo { return $this->belongsTo(Employee::class); }
     public function shift(): BelongsTo { return $this->belongsTo(Shift::class); }
     public function recorder(): BelongsTo { return $this->belongsTo(User::class, 'recorded_by'); }
+
+    public static function formatTime12(?string $time): string
+    {
+        if (! $time) {
+            return '—';
+        }
+
+        $raw = substr((string) $time, 0, 5);
+        if (! preg_match('/^\d{1,2}:\d{2}$/', $raw)) {
+            return (string) $time;
+        }
+
+        try {
+            return Carbon::createFromFormat('H:i', $raw)->format('h:i A');
+        } catch (\Throwable) {
+            return $raw;
+        }
+    }
 }

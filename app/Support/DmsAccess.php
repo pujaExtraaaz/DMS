@@ -17,6 +17,9 @@ class DmsAccess
         return $user instanceof User ? $user : null;
     }
 
+    /** @var array<int, bool> */
+    private static array $adminAccessMemo = [];
+
     /**
      * Super Admin role OR direct admin.access permission (Admin Access toggle).
      * Direct-only so Super Admins can grant/revoke without role-permission bleed.
@@ -29,17 +32,33 @@ class DmsAccess
             return false;
         }
 
+        $id = (int) $user->getKey();
+        if (array_key_exists($id, self::$adminAccessMemo)) {
+            return self::$adminAccessMemo[$id];
+        }
+
         // Existing hierarchy: Super Admin and Client Admin are full-access roles.
         if ($user->hasAnyRole(['super-admin', 'client-admin'])) {
-            return true;
+            return self::$adminAccessMemo[$id] = true;
         }
 
         try {
             // Explicit Admin Access toggle (direct permission) for other roles.
-            return $user->hasDirectPermission(DmsPermissionCatalog::ADMIN_ACCESS);
+            return self::$adminAccessMemo[$id] = $user->hasDirectPermission(DmsPermissionCatalog::ADMIN_ACCESS);
         } catch (\Throwable) {
-            return false;
+            return self::$adminAccessMemo[$id] = false;
         }
+    }
+
+    public static function clearMemo(?User $user = null): void
+    {
+        if (! $user) {
+            self::$adminAccessMemo = [];
+
+            return;
+        }
+
+        unset(self::$adminAccessMemo[(int) $user->getKey()]);
     }
 
     /**

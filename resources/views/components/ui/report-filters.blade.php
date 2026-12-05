@@ -49,7 +49,7 @@
     $products = collect($products ?? []);
     $warehouses = collect($warehouses ?? []);
 
-    $filterControlClass = 'box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500';
+    $filterControlClass = 'box-border h-9 w-full min-w-[140px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500';
 
     $activeKeys = array_filter([
         'search',
@@ -90,7 +90,7 @@
     x-data="dmsReportFilters({ search: @js($searchValue), filtersExpanded: {{ $filtersExpanded ? 'true' : 'false' }} })"
 >
     <form method="GET" class="rounded-xl border border-slate-200/70 bg-slate-50/50 p-3.5">
-        @foreach(['sort', 'direction', 'type'] as $preserve)
+        @foreach(['sort', 'direction', 'type', 'balance'] as $preserve)
             @if(request()->filled($preserve))
                 <input type="hidden" name="{{ $preserve }}" value="{{ request($preserve) }}">
             @endif
@@ -99,8 +99,8 @@
             {{ $prepend }}
         @endisset
 
-        <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
-            <div class="relative flex-1 min-w-0">
+        <div class="flex flex-row flex-nowrap items-center gap-2 sm:gap-3">
+            <div class="relative min-w-0 flex-1">
                 <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
                 </div>
@@ -173,26 +173,26 @@
             <div
                 x-show="filtersExpanded"
                 x-cloak
-                class="mt-3 grid grid-cols-2 gap-2.5 border-t border-slate-200/60 pt-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+                class="mt-3 flex flex-nowrap items-end gap-2.5 overflow-x-auto border-t border-slate-200/60 pt-3 pb-1"
             >
                 @if($showAsOf)
-                    <div class="min-w-0">
+                    <div class="min-w-[140px] shrink-0">
                         <label class="mb-1 block text-[11px] font-semibold text-slate-600">As of</label>
                         <input type="date" name="as_of" value="{{ $asOf }}" class="{{ $filterControlClass }}">
                     </div>
                 @elseif($showDates)
-                    <div class="min-w-0">
+                    <div class="min-w-[140px] shrink-0">
                         <label class="mb-1 block text-[11px] font-semibold text-slate-600">{{ $dateFromLabel }}</label>
                         <input type="date" name="date_from" value="{{ $dateFrom }}" class="{{ $filterControlClass }}">
                     </div>
-                    <div class="min-w-0">
+                    <div class="min-w-[140px] shrink-0">
                         <label class="mb-1 block text-[11px] font-semibold text-slate-600">{{ $dateToLabel }}</label>
                         <input type="date" name="date_to" value="{{ $dateTo }}" class="{{ $filterControlClass }}">
                     </div>
                 @endif
 
                 @if($showParty)
-                    <div class="min-w-0">
+                    <div class="min-w-[140px] shrink-0">
                         <label class="mb-1 block text-[11px] font-semibold text-slate-600">Party</label>
                         <select name="customer_id" @if($partyRequired) required @endif class="{{ $filterControlClass }}">
                             <option value="">All Parties</option>
@@ -208,7 +208,7 @@
                 @endif
 
                 @if($showSupplier)
-                    <div class="min-w-0">
+                    <div class="min-w-[140px] shrink-0">
                         <label class="mb-1 block text-[11px] font-semibold text-slate-600">Supplier</label>
                         <select name="supplier_id" class="{{ $filterControlClass }}">
                             <option value="">All Suppliers</option>
@@ -224,7 +224,7 @@
                 @endif
 
                 @if($showSalesperson)
-                    <div class="min-w-0">
+                    <div class="min-w-[140px] shrink-0">
                         <label class="mb-1 block text-[11px] font-semibold text-slate-600">Salesperson</label>
                         <select name="salesperson_id" data-no-search class="{{ $filterControlClass }}">
                             <option value="">All Salespersons</option>
@@ -243,7 +243,7 @@
                 @endif
 
                 @if($showStatus)
-                    <div class="min-w-0">
+                    <div class="min-w-[140px] shrink-0">
                         <label class="mb-1 block text-[11px] font-semibold text-slate-600">Status</label>
                         <select name="status" data-no-search class="{{ $filterControlClass }}">
                             <option value="">All Statuses</option>
@@ -255,7 +255,7 @@
                 @endif
 
                 @if($showBranch)
-                    <div class="min-w-0">
+                    <div class="min-w-[140px] shrink-0">
                         <label class="mb-1 block text-[11px] font-semibold text-slate-600">Branch</label>
                         <select name="branch_id" data-no-search class="{{ $filterControlClass }}">
                             <option value="">All Branches</option>
@@ -271,7 +271,7 @@
                 @endif
 
                 @if($showBrand)
-                    <div class="min-w-0">
+                    <div class="min-w-[140px] shrink-0">
                         <label class="mb-1 block text-[11px] font-semibold text-slate-600">Brand</label>
                         <select name="brand_id" class="{{ $filterControlClass }}">
                             <option value="">All Brands</option>
@@ -287,7 +287,7 @@
                 @endif
 
                 @if($showCategory)
-                    <div class="min-w-0">
+                    <div class="min-w-[140px] shrink-0">
                         <label class="mb-1 block text-[11px] font-semibold text-slate-600">Category</label>
                         <select name="category_id" class="{{ $filterControlClass }}">
                             <option value="">All Categories</option>
@@ -303,7 +303,7 @@
                 @endif
 
                 @if($showProduct)
-                    <div class="min-w-0">
+                    <div class="min-w-[140px] shrink-0">
                         <label class="mb-1 block text-[11px] font-semibold text-slate-600">Item</label>
                         <select name="product_id" class="{{ $filterControlClass }}">
                             <option value="">All Items</option>
@@ -322,7 +322,7 @@
                 @endif
 
                 @if($showWarehouse)
-                    <div class="min-w-0">
+                    <div class="min-w-[140px] shrink-0">
                         <label class="mb-1 block text-[11px] font-semibold text-slate-600">Warehouse</label>
                         <select name="warehouse_id" data-no-search class="{{ $filterControlClass }}">
                             <option value="">All Warehouses</option>
@@ -338,7 +338,7 @@
                 @endif
 
                 @if($showFulfilment)
-                    <div class="min-w-0">
+                    <div class="min-w-[140px] shrink-0">
                         <label class="mb-1 block text-[11px] font-semibold text-slate-600">Fulfilment</label>
                         <select name="fulfilment_mode" data-no-search class="{{ $filterControlClass }}">
                             <option value="">All Modes</option>
