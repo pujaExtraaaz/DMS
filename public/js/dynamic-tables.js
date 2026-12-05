@@ -86,6 +86,14 @@
             }
         });
 
+        // Attendance KPI Type replaced legacy ?status= — drop stale status when kpi_type is managed.
+        if (container.querySelector('[name="kpi_type"]')) {
+            url.searchParams.delete('status');
+            if (!url.searchParams.get('kpi_type')) {
+                url.searchParams.delete('kpi_type');
+            }
+        }
+
         // Apply explicit overrides
         Object.keys(overrides).forEach(key => {
             const val = overrides[key];
@@ -238,6 +246,25 @@
 
     // Intercept clicks on sort headers, apply/reset links, and pagination links
     document.addEventListener('click', function (e) {
+        // Attendance KPI cards (Total Records clears kpi_type; others set it)
+        const kpiCard = e.target.closest('[data-kpi-filter]');
+        if (kpiCard) {
+            const container = getContainer(kpiCard);
+            if (container) {
+                e.preventDefault();
+                const kpi = kpiCard.getAttribute('data-kpi-filter');
+                const overrides = { page: null, status: null };
+                if (!kpi || kpi === 'all') {
+                    overrides.kpi_type = null;
+                } else {
+                    overrides.kpi_type = kpi;
+                }
+                const newUrl = buildUrlWithParams(container, overrides);
+                fetchAndSwap(newUrl, false, container);
+                return;
+            }
+        }
+
         // Apply filters / search (parties-style toolbar)
         const applyBtn = e.target.closest('[data-apply-filters]');
         if (applyBtn) {

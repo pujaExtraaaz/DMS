@@ -144,9 +144,15 @@ return [
     ],
 
     'inventory.stock' => [
-        'title' => 'Stock Register',
-        'summary' => 'On-hand quantity by product / warehouse.',
+        'title' => 'Current Stock',
+        'summary' => 'On-hand quantity by product / warehouse, including in-transit.',
         'steps' => ['Filter warehouse or low stock', 'Drill to stock ledger for movements', 'Use Transfers/Adjustments to correct stock'],
+    ],
+
+    'inventory.stock-register' => [
+        'title' => 'Stock Register',
+        'summary' => 'Physical and in-transit stock by product / warehouse; receive pending inward stock.',
+        'steps' => ['Filter warehouse or stock status', 'Open in-transit details for pending invoices', 'Receive selected lines into physical stock'],
     ],
 
     'inventory.transfers' => [

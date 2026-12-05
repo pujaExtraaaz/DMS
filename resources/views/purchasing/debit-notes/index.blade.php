@@ -100,14 +100,12 @@
                             <td class="px-3 py-2 text-right whitespace-nowrap">
                                 <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
                                     <x-ui.button variant="secondary" size="sm" :href="route('purchasing.debit-notes.show', $item)">View</x-ui.button>
-                                    @if($item->status === 'draft')
-                                        <x-ui.button variant="secondary" size="sm" :href="route('purchasing.debit-notes.edit', $item)">Edit</x-ui.button>
-                                        <form method="POST" action="{{ route('purchasing.debit-notes.destroy', $item) }}" class="inline" onsubmit="return confirm('Delete debit note {{ $item->debit_note_no }}?');">
-                                            @csrf
-                                            @method('DELETE')
-                                            <x-ui.button type="submit" variant="danger" size="sm">Delete</x-ui.button>
-                                        </form>
-                                    @endif
+                                    <x-ui.button variant="secondary" size="sm" :href="route('purchasing.debit-notes.edit', $item)">Edit</x-ui.button>
+                                    <form method="POST" action="{{ route('purchasing.debit-notes.destroy', $item) }}" class="inline" onsubmit="return confirm('Delete debit note {{ addslashes($item->debit_note_no) }}?');">
+                                        @csrf
+                                        @method('DELETE')
+                                        <x-ui.button type="submit" variant="danger" size="sm">Delete</x-ui.button>
+                                    </form>
                                 </div>
                             </td>
                         </tr>

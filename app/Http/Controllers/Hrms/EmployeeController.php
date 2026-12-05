@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Hrms;
 
+use App\Domains\Hrms\Models\Attendance;
 use App\Domains\Hrms\Models\Department;
 use App\Domains\Hrms\Models\Designation;
 use App\Domains\Hrms\Models\Employee;
@@ -16,6 +17,7 @@ use App\Support\DocumentNumberService;
 use App\Support\DocumentExporter;
 use App\Support\ReportExporter;
 use App\Support\Traits\SortableAndSearchable;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -514,8 +516,38 @@ class EmployeeController extends Controller
         return null;
     }
 
-    public function show(Employee $employee): View
+    public function show(Request $request, Employee $employee): View
     {
+        $hoursPeriod = $request->input('hours_period', 'all');
+        $allowedPeriods = ['this_week', 'this_month', 'last_month', 'this_year', 'all'];
+        if (! in_array($hoursPeriod, $allowedPeriods, true)) {
+            $hoursPeriod = 'all';
+        }
+
+        [$periodStart, $periodEnd, $periodLabel] = $this->resolveAttendanceHoursPeriod($hoursPeriod);
+
+        $attendanceQuery = Attendance::query()
+            ->where('employee_id', $employee->id)
+            ->when($periodStart !== null, fn ($q) => $q->whereDate('attendance_date', '>=', $periodStart))
+            ->when($periodEnd !== null, fn ($q) => $q->whereDate('attendance_date', '<=', $periodEnd));
+
+        $records = (clone $attendanceQuery)
+            ->orderByDesc('attendance_date')
+            ->orderByDesc('id')
+            ->get();
+
+        $attendanceHours = [
+            'period' => $hoursPeriod,
+            'label' => $periodLabel,
+            'start' => $periodStart,
+            'end' => $periodEnd,
+            'total_hours' => (float) $records->sum('hours_worked'),
+            'days_present' => (int) $records->whereIn('status', ['present', 'late', 'half_day'])->count(),
+            'days_absent' => (int) $records->where('status', 'absent')->count(),
+            'days_count' => $records->count(),
+            'records' => $records,
+        ];
+
         $employee->load([
             'department',
             'designation',
@@ -525,11 +557,45 @@ class EmployeeController extends Controller
             'user',
             'documents',
             'leaveBalances.leaveType',
-            'attendances' => fn ($q) => $q->latest('attendance_date')->limit(10),
             'expenseClaims' => fn ($q) => $q->latest('claim_date')->limit(5),
         ]);
 
-        return view('hrms.employees.show', compact('employee'));
+        return view('hrms.employees.show', [
+            'employee' => $employee,
+            'attendanceHours' => $attendanceHours,
+        ]);
+    }
+
+    /**
+     * @return array{0: ?string, 1: ?string, 2: string}
+     */
+    protected function resolveAttendanceHoursPeriod(string $period): array
+    {
+        $today = now()->startOfDay();
+
+        return match ($period) {
+            'this_week' => [
+                $today->copy()->startOfWeek(Carbon::MONDAY)->toDateString(),
+                $today->copy()->endOfWeek(Carbon::SUNDAY)->toDateString(),
+                'This Week',
+            ],
+            'this_month' => [
+                $today->copy()->startOfMonth()->toDateString(),
+                $today->copy()->endOfMonth()->toDateString(),
+                'This Month',
+            ],
+            'last_month' => [
+                $today->copy()->subMonthNoOverflow()->startOfMonth()->toDateString(),
+                $today->copy()->subMonthNoOverflow()->endOfMonth()->toDateString(),
+                'Last Month',
+            ],
+            'this_year' => [
+                $today->copy()->startOfYear()->toDateString(),
+                $today->copy()->endOfYear()->toDateString(),
+                'This Year',
+            ],
+            default => [null, null, 'All Days'],
+        };
     }
 
     public function edit(Request $request, Employee $employee): View

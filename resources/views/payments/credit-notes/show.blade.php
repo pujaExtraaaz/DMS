@@ -7,13 +7,13 @@
         <x-ui.button variant="secondary" :href="route('credit-notes.preview', $item)">Print Preview</x-ui.button>
         <x-ui.button variant="secondary" :href="route('credit-notes.preview', ['credit_note' => $item, 'auto_print' => 1])" target="_blank">Print Credit Note</x-ui.button>
         <x-ui.button variant="secondary" :href="route('credit-notes.pdf', $item)">Download PDF</x-ui.button>
+        <x-ui.button variant="secondary" :href="route('credit-notes.edit', $item)">Edit</x-ui.button>
+        <form method="POST" action="{{ route('credit-notes.destroy', $item) }}" onsubmit="return confirm('Delete this credit note?');">
+            @csrf
+            @method('DELETE')
+            <x-ui.button type="submit" variant="danger">Delete</x-ui.button>
+        </form>
         @if(in_array($item->status, ['draft', 'pending'], true))
-            <x-ui.button variant="secondary" :href="route('credit-notes.edit', $item)">Edit</x-ui.button>
-            <form method="POST" action="{{ route('credit-notes.destroy', $item) }}" onsubmit="return confirm('Delete this credit note?');">
-                @csrf
-                @method('DELETE')
-                <x-ui.button type="submit" variant="danger">Delete</x-ui.button>
-            </form>
             <form method="POST" action="{{ route('credit-notes.approve', $item) }}">@csrf<x-ui.button type="submit" variant="secondary">Approve</x-ui.button></form>
             <form method="POST" action="{{ route('credit-notes.post', $item) }}">@csrf<x-ui.button type="submit" variant="primary">Post</x-ui.button></form>
         @elseif($item->status === 'approved')

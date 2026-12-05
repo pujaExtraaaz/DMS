@@ -27,11 +27,18 @@ class AttendanceController extends Controller
 
     public function index(Request $request): View|StreamedResponse
     {
+        // KPI Type is the only status filter source (ignore leftover ?status= from old links).
+        $kpiType = trim((string) $request->input('kpi_type', ''));
+        $allowedKpiTypes = ['present', 'absent', 'half_day', 'late', 'on_leave'];
+        if ($kpiType !== '' && ! in_array($kpiType, $allowedKpiTypes, true)) {
+            $kpiType = '';
+        }
+
         $query = Attendance::query()
             ->with(['employee.department', 'recorder'])
             ->when($request->filled('employee_id'), fn ($q) => $q->where('employee_id', $request->employee_id))
             ->when($request->filled('date'), fn ($q) => $q->whereDate('attendance_date', $request->date))
-            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
+            ->when($kpiType !== '', fn ($q) => $q->where('status', $kpiType))
             ->when($request->filled('department_id'), function ($q) use ($request) {
                 $q->whereHas('employee', fn ($eq) => $eq->where('department_id', $request->department_id));
             })
@@ -57,15 +64,37 @@ class AttendanceController extends Controller
             return $this->exportCsv($query->get());
         }
 
-        // Summary stats
-        $statsQuery = clone $query;
+        // KPI card stats ignore the active KPI/status filter so cards stay clickable and meaningful.
+        $statsQuery = Attendance::query()
+            ->when($request->filled('employee_id'), fn ($q) => $q->where('employee_id', $request->employee_id))
+            ->when($request->filled('date'), fn ($q) => $q->whereDate('attendance_date', $request->date))
+            ->when($request->filled('department_id'), function ($q) use ($request) {
+                $q->whereHas('employee', fn ($eq) => $eq->where('department_id', $request->department_id));
+            })
+            ->when($request->filled('month'), function ($q) use ($request) {
+                $parts = explode('-', $request->month);
+                if (count($parts) === 2) {
+                    $q->whereYear('attendance_date', $parts[0])->whereMonth('attendance_date', $parts[1]);
+                }
+            }, function ($q) use ($request) {
+                if (! $request->filled('date')) {
+                    $q->whereMonth('attendance_date', now()->month)->whereYear('attendance_date', now()->year);
+                }
+            });
+
+        $this->applySearch(
+            $statsQuery,
+            $request->input('search'),
+            ['status', 'notes'],
+            ['employee' => ['name', 'employee_code']]
+        );
+
         $stats = [
             'total' => (clone $statsQuery)->count(),
             'present' => (clone $statsQuery)->where('status', 'present')->count(),
             'absent' => (clone $statsQuery)->where('status', 'absent')->count(),
             'half_day' => (clone $statsQuery)->where('status', 'half_day')->count(),
             'late' => (clone $statsQuery)->where('status', 'late')->count(),
-            'total_hours' => (float) (clone $statsQuery)->sum('hours_worked'),
         ];
 
         $allowedSorts = [
@@ -101,9 +130,26 @@ class AttendanceController extends Controller
             'departments' => Department::where('is_active', true)->orderBy('name')->get(),
             'myEmployee' => $myEmployee,
             'todayAttendance' => $todayAttendance,
-            'filters' => $request->only(['search', 'month', 'date', 'department_id', 'employee_id', 'status']),
+            'filters' => array_filter([
+                'search' => $request->input('search'),
+                'month' => $request->input('month'),
+                'date' => $request->input('date'),
+                'department_id' => $request->input('department_id'),
+                'employee_id' => $request->input('employee_id'),
+                'kpi_type' => $kpiType !== '' ? $kpiType : null,
+            ], fn ($v) => $v !== null && $v !== ''),
+            'activeKpiType' => $kpiType !== '' ? $kpiType : null,
             'sort' => $sortData['sort'],
             'direction' => $sortData['direction'],
+        ]);
+    }
+
+    public function show(Attendance $attendance): View
+    {
+        $attendance->load(['employee.department', 'employee.designation', 'shift', 'recorder']);
+
+        return view('hrms.attendances.show', [
+            'item' => $attendance,
         ]);
     }
 
@@ -158,10 +204,41 @@ class AttendanceController extends Controller
         return $this->flashSuccess('Attendance record corrected.', 'hrms.attendances.index');
     }
 
+    public function destroy(Attendance $attendance): RedirectResponse
+    {
+        $this->auditLogService->record($attendance, 'deleted');
+        $attendance->delete();
+
+        return $this->flashSuccess('Attendance record deleted.', 'hrms.attendances.index');
+    }
+
     public function bulkCreate(Request $request): View
     {
-        $date = $request->input('date', now()->toDateString());
+        $dateFrom = $request->input('date_from', $request->input('date', now()->toDateString()));
+        $dateTo = $request->input('date_to', $dateFrom);
         $departmentId = $request->input('department_id');
+
+        try {
+            $from = Carbon::parse($dateFrom)->startOfDay();
+            $to = Carbon::parse($dateTo)->startOfDay();
+        } catch (\Throwable) {
+            $from = now()->startOfDay();
+            $to = $from->copy();
+            $dateFrom = $from->toDateString();
+            $dateTo = $dateFrom;
+        }
+
+        if ($to->lt($from)) {
+            [$from, $to] = [$to, $from];
+            $dateFrom = $from->toDateString();
+            $dateTo = $to->toDateString();
+        }
+
+        // Guard extreme ranges (e.g. multi-year mistype).
+        if ($from->diffInDays($to) > 400) {
+            $to = $from->copy()->addDays(400);
+            $dateTo = $to->toDateString();
+        }
 
         $employees = Employee::query()
             ->where('status', 'active')
@@ -169,17 +246,12 @@ class AttendanceController extends Controller
             ->orderBy('name')
             ->get();
 
-        $existingAttendances = Attendance::whereDate('attendance_date', $date)
-            ->whereIn('employee_id', $employees->pluck('id'))
-            ->get()
-            ->keyBy('employee_id');
-
         return view('hrms.attendances.bulk', [
-            'date' => $date,
+            'dateFrom' => $dateFrom,
+            'dateTo' => $dateTo,
             'departmentId' => $departmentId,
             'departments' => Department::where('is_active', true)->orderBy('name')->get(),
             'employees' => $employees,
-            'existingAttendances' => $existingAttendances,
         ]);
     }
 
@@ -197,38 +269,128 @@ class AttendanceController extends Controller
             $request->merge(['records' => $records]);
         }
 
+        // Backward compatible: single attendance_date still works.
+        if ($request->filled('attendance_date') && ! $request->filled('date_from')) {
+            $request->merge([
+                'date_from' => $request->input('attendance_date'),
+                'date_to' => $request->input('attendance_date'),
+            ]);
+        }
+
         $data = $request->validate([
-            'attendance_date' => 'required|date',
-            'records' => 'required|array',
+            'date_from' => 'required|date',
+            'date_to' => 'required|date|after_or_equal:date_from',
+            'records' => 'required|array|min:1',
             'records.*.employee_id' => 'required|exists:employees,id',
-            'records.*.status' => 'required|string|in:present,absent,half_day,late,on_leave',
+            'records.*.absent_days' => 'nullable|integer|min:0',
+            'records.*.absent_dates' => 'nullable|string',
             'records.*.check_in' => 'nullable|date_format:H:i',
             'records.*.check_out' => 'nullable|date_format:H:i',
             'records.*.notes' => 'nullable|string',
+            // legacy single-day status field (ignored for range mode)
+            'records.*.status' => 'nullable|string|in:present,absent,half_day,late,on_leave',
         ]);
 
-        DB::transaction(function () use ($data) {
+        $from = Carbon::parse($data['date_from'])->startOfDay();
+        $to = Carbon::parse($data['date_to'])->startOfDay();
+        $totalDays = $from->diffInDays($to) + 1;
+
+        if ($totalDays > 400) {
+            return back()->withErrors(['date_to' => 'Date range cannot exceed 400 days.'])->withInput();
+        }
+
+        $rangeDates = [];
+        for ($cursor = $from->copy(); $cursor->lte($to); $cursor->addDay()) {
+            $rangeDates[] = $cursor->toDateString();
+        }
+
+        $created = 0;
+
+        DB::transaction(function () use ($data, $rangeDates, $totalDays, &$created) {
             foreach ($data['records'] as $record) {
                 $employee = Employee::find($record['employee_id']);
                 if (! $employee) {
                     continue;
                 }
-                $attendance = $this->attendanceCalculator->upsertDay(
-                    $employee,
-                    Carbon::parse($data['attendance_date']),
-                    $record['check_in'] ?? null,
-                    $record['check_out'] ?? null,
-                    'manual'
+
+                $absentSet = $this->resolveAbsentDatesForRange(
+                    $rangeDates,
+                    (int) ($record['absent_days'] ?? 0),
+                    (string) ($record['absent_dates'] ?? ''),
+                    $totalDays
                 );
-                $attendance->update([
-                    'status' => $record['status'] ?? $attendance->status,
-                    'notes' => $record['notes'] ?? null,
-                    'recorded_by' => auth()->id(),
-                ]);
+
+                $checkIn = $record['check_in'] ?? null;
+                $checkOut = $record['check_out'] ?? null;
+                $notes = $record['notes'] ?? null;
+
+                foreach ($rangeDates as $day) {
+                    $isAbsent = isset($absentSet[$day]);
+                    $attendance = $this->attendanceCalculator->upsertDay(
+                        $employee,
+                        Carbon::parse($day),
+                        $isAbsent ? null : $checkIn,
+                        $isAbsent ? null : $checkOut,
+                        'manual'
+                    );
+                    $attendance->update([
+                        'status' => $isAbsent ? 'absent' : 'present',
+                        'check_in' => $isAbsent ? null : $checkIn,
+                        'check_out' => $isAbsent ? null : $checkOut,
+                        'hours_worked' => $isAbsent ? 0 : $attendance->hours_worked,
+                        'notes' => $notes,
+                        'recorded_by' => auth()->id(),
+                    ]);
+                    $created++;
+                }
             }
         });
 
-        return $this->flashSuccess('Daily attendance recorded for all employees.', 'hrms.attendances.index', ['date' => $data['attendance_date']]);
+        return $this->flashSuccess(
+            "Range attendance saved ({$created} day records) from {$data['date_from']} to {$data['date_to']}.",
+            'hrms.attendances.index',
+            ['date' => $data['date_from']]
+        );
+    }
+
+    /**
+     * Build the set of absent Y-m-d dates inside the range.
+     * Prefer explicit absent_dates; otherwise use the first N days of the range.
+     *
+     * @param  list<string>  $rangeDates
+     * @return array<string, true>
+     */
+    protected function resolveAbsentDatesForRange(array $rangeDates, int $absentDays, string $absentDatesRaw, int $totalDays): array
+    {
+        $absentSet = [];
+        $raw = trim($absentDatesRaw);
+
+        if ($raw !== '') {
+            $parts = preg_split('/[\s,;]+/', $raw) ?: [];
+            foreach ($parts as $part) {
+                $part = trim($part);
+                if ($part === '') {
+                    continue;
+                }
+                try {
+                    $day = Carbon::parse($part)->toDateString();
+                } catch (\Throwable) {
+                    continue;
+                }
+                if (in_array($day, $rangeDates, true)) {
+                    $absentSet[$day] = true;
+                }
+            }
+
+            return $absentSet;
+        }
+
+        $absentDays = max(0, min($absentDays, $totalDays));
+        foreach (array_slice($rangeDates, 0, $absentDays) as $day) {
+            $absentSet[$day] = true;
+        }
+
+        return $absentSet;
     }
 
     public function punch(): RedirectResponse

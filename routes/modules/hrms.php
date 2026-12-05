@@ -102,8 +102,10 @@ Route::prefix('hrms')->name('hrms.')->middleware('role_or_permission:super-admin
     Route::get('attendances/bulk', [AttendanceController::class, 'bulkCreate'])->name('attendances.bulk');
     Route::post('attendances/bulk', [AttendanceController::class, 'bulkStore'])->name('attendances.bulk.store');
     Route::post('attendances/punch', [AttendanceController::class, 'punch'])->name('attendances.punch');
+    Route::get('attendances/{attendance}', [AttendanceController::class, 'show'])->name('attendances.show');
     Route::get('attendances/{attendance}/edit', [AttendanceController::class, 'edit'])->name('attendances.edit');
     Route::put('attendances/{attendance}', [AttendanceController::class, 'update'])->name('attendances.update');
+    Route::delete('attendances/{attendance}', [AttendanceController::class, 'destroy'])->name('attendances.destroy');
 
     Route::get('shifts', [ShiftController::class, 'index'])->name('shifts.index');
     Route::get('shifts/create', [ShiftController::class, 'create'])->name('shifts.create');

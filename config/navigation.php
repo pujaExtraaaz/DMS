@@ -96,6 +96,8 @@ return [
                 ['key' => 'payment-requests', 'label' => 'Payment Requests', 'route' => 'payment-requests.index', 'active' => ['payment-requests.*'], 'domain' => 'hrms', 'keywords' => 'payment request hr crm'],
                 ['key' => 'payroll', 'label' => 'Payroll', 'route' => 'payroll.index', 'active' => ['payroll.index', 'payroll.show', 'payroll.create', 'payroll.store', 'payroll.process', 'payroll.destroy'], 'domain' => 'accounting', 'keywords' => 'salary payroll'],
                 ['key' => 'attendance', 'label' => 'Attendance', 'route' => 'payroll.attendance', 'active' => ['payroll.attendance', 'payroll.attendance.store'], 'domain' => 'accounting', 'keywords' => 'attendance leave'],
+                ['key' => 'current-stock', 'label' => 'Current Stock', 'route' => 'inventory.stock.index', 'active' => ['inventory.stock.*'], 'domain' => 'inventory', 'keywords' => 'current stock on hand warehouse'],
+                ['key' => 'stock-register', 'label' => 'Stock Register', 'route' => 'inventory.stock-register.index', 'active' => ['inventory.stock-register.*'], 'domain' => 'inventory', 'keywords' => 'stock register in transit receive'],
                 ['key' => 'stock-in', 'label' => 'Receipt Note', 'route' => 'stock.in.index', 'active' => ['stock.in.*'], 'domain' => 'inventory', 'keywords' => 'stock inward receipt note'],
                 ['key' => 'stock-out', 'label' => 'Delivery Note', 'route' => 'stock.out.index', 'active' => ['stock.out.*'], 'domain' => 'inventory', 'keywords' => 'stock outward delivery note'],
                 ['key' => 'stock-transfer', 'label' => 'Stock Transfer', 'route' => 'stock.transfer.index', 'active' => ['stock.transfer.*'], 'domain' => 'inventory', 'keywords' => 'godown transfer'],

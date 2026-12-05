@@ -383,12 +383,6 @@ class CreditNoteController extends Controller
 
     public function edit(CreditNote $credit_note): View|RedirectResponse
     {
-        if (! in_array($credit_note->status, ['draft', 'pending'], true)) {
-            return redirect()
-                ->route('credit-notes.show', $credit_note)
-                ->with('error', 'Only draft credit notes can be edited.');
-        }
-
         $credit_note->load(['items.product', 'items.uom', 'customer', 'invoice']);
         $request = request();
 

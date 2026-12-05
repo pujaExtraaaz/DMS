@@ -23,7 +23,7 @@
 
         <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
             <div class="relative min-w-0 flex-1"
-                 x-data="searchableProductSelect(@js($products), '{{ $filters['product_id'] ?? '' }}')"
+                 x-data="searchableProductSelect(@js($products), '{{ $filters['product_id'] ?? '' }}', @js($productSearchUrl ?? route('inventory.transfers.search-products')))"
                  @click.outside="closeDropdown()">
                 <input type="hidden" name="product_id" :value="selectedId" data-dynamic-filter>
                 <div class="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pl-3 text-slate-400">
@@ -483,12 +483,15 @@ function currentStockPage() {
     };
 }
 
-function searchableProductSelect(products, initialId) {
+function searchableProductSelect(products, initialId, searchUrl) {
     return {
         products: products || [],
         selectedId: initialId || '',
         searchQuery: '',
         isOpen: false,
+        searchUrl: searchUrl || '',
+        searchTimer: null,
+        searching: false,
         init() {
             if (this.selectedId) {
                 const p = this.products.find(x => String(x.id) === String(this.selectedId));
@@ -496,20 +499,48 @@ function searchableProductSelect(products, initialId) {
             }
         },
         get filteredProducts() {
-            const q = (this.searchQuery || '').trim().toLowerCase();
-            if (!q) return this.products.slice(0, 30);
-            return this.products.filter(p => p.name.toLowerCase().startsWith(q) || (p.sku && p.sku.toLowerCase().startsWith(q))).slice(0, 30);
+            return (this.products || []).slice(0, 30);
         },
-        openDropdown() { this.isOpen = true; },
+        openDropdown() { this.isOpen = true; this.queueSearch(); },
         closeDropdown() { setTimeout(() => { this.isOpen = false; }, 200); },
+        queueSearch() {
+            clearTimeout(this.searchTimer);
+            this.searchTimer = setTimeout(() => this.fetchProducts(), 250);
+        },
+        async fetchProducts() {
+            if (!this.searchUrl) return;
+            const q = (this.searchQuery || '').trim();
+            this.searching = true;
+            try {
+                const url = new URL(this.searchUrl, window.location.origin);
+                if (q) url.searchParams.set('q', q);
+                const res = await fetch(url.toString(), {
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                if (!res.ok) return;
+                const json = await res.json();
+                const rows = Array.isArray(json.data) ? json.data : (Array.isArray(json) ? json : []);
+                this.products = rows.map(p => ({
+                    id: p.id,
+                    name: p.name || p.label || '',
+                    sku: p.sku || p.code || '',
+                }));
+            } catch (e) {
+                console.error('Product search failed', e);
+            } finally {
+                this.searching = false;
+            }
+        },
         selectProduct(prod) {
             this.selectedId = prod.id;
             this.searchQuery = prod.name;
             this.isOpen = false;
+            this.products = [prod];
         },
         clearSelection() {
             this.selectedId = '';
             this.searchQuery = '';
+            this.products = [];
         }
     };
 }

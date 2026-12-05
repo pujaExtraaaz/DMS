@@ -99,48 +99,52 @@ class InvoiceController extends Controller
     }
 
     /**
-     * Resolve salespersons dynamically from roles or employees.
+     * Active salesman list for invoices / orders / reports.
+     * Only employees marked Sales (is_salesperson) with an active-like status.
+     * Sales Manager role alone does NOT qualify. Resigned / terminated / inactive are excluded.
      *
+     * @param  list<int|string>  $includeUserIds  Keep currently selected users visible on edit (even if exited).
      * @return \Illuminate\Database\Eloquent\Collection<int, User>
      */
-    public static function getSalespersons(): \Illuminate\Database\Eloquent\Collection
+    public static function getSalespersons(array $includeUserIds = []): \Illuminate\Database\Eloquent\Collection
     {
         // Keep HRCRM salesperson employees mirrored as selectable Users on invoices.
-        // Must never break report/invoice pages if one employee email already exists.
         try {
             \App\Http\Controllers\Hrms\EmployeeController::syncMissingSalespersonUsers();
         } catch (\Throwable $e) {
             report($e);
         }
 
-        $employeeSalespersonIds = \App\Domains\Hrms\Models\Employee::query()
-            ->where('is_salesperson', true)
-            ->whereIn('status', ['active', 'on_leave'])
-            ->whereNotNull('user_id')
-            ->pluck('user_id')
-            ->filter()
+        $activeStatuses = ['active', 'on_leave', 'probation'];
+
+        $salespeople = User::query()
+            ->whereHas('employee', function ($e) use ($activeStatuses) {
+                $e->where('is_salesperson', true)
+                    ->whereIn('status', $activeStatuses);
+            })
+            ->orderBy('name')
+            ->get()
+            ->unique('id')
+            ->values();
+
+        $includeUserIds = collect($includeUserIds)
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0)
             ->unique()
             ->values()
             ->all();
 
-        $salespeople = User::query()
-            ->where(function ($q) use ($employeeSalespersonIds) {
-                $q->whereHas('roles', fn ($r) => $r->whereIn('name', ['salesperson', 'sales_person', 'sales-executive', 'sales-manager']))
-                  ->orWhereHas('employee', fn ($e) => $e->where('is_salesperson', true)->whereIn('status', ['active', 'on_leave']))
-                  ->when($employeeSalespersonIds !== [], fn ($inner) => $inner->orWhereIn('id', $employeeSalespersonIds))
-                  ->orWhereHas('salesTargets')
-                  ->orWhereHas('salesInvoices')
-                  ->orWhere('email', 'like', '%@tally-import.local')
-                  ->orWhereIn('name', ['Kapil Dhir', 'Abdul Majid', 'Sakshi', 'Vivek Gupta', 'Vivek Kondal', 'Kapil Ji', 'Mr Kapil Dhir']);
-            })
-            ->orderBy('name')
-            ->get();
-
-        if ($salespeople->isEmpty()) {
-            $salespeople = User::orderBy('name')->get();
+        foreach ($includeUserIds as $userId) {
+            if ($salespeople->contains('id', $userId)) {
+                continue;
+            }
+            $extra = User::query()->find($userId);
+            if ($extra) {
+                $salespeople->push($extra);
+            }
         }
 
-        return $salespeople;
+        return $salespeople->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
     }
 
     /**
@@ -1434,15 +1438,14 @@ class InvoiceController extends Controller
         $company = Company::resolveCurrent() ?? Company::query()->first();
         $initialOrders = $invoice->customer ? $this->getEligibleOrdersForCustomer($invoice->customer, auth()->user()) : collect();
 
-        $salespersons = self::getSalespersons();
-        if ($invoice->salesperson && ! $salespersons->contains('id', $invoice->salesperson_id)) {
-            $salespersons->prepend($invoice->salesperson);
-        }
-        foreach ($invoice->salespersons as $sp) {
-            if (! $salespersons->contains('id', $sp->id)) {
-                $salespersons->prepend($sp);
-            }
-        }
+        $selectedSalespersonIds = collect([$invoice->salesperson_id])
+            ->merge($invoice->salespersons->pluck('id'))
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+        $salespersons = self::getSalespersons($selectedSalespersonIds);
 
         $updatedProduct = null;
         if ($request->query('updated_product_id')) {

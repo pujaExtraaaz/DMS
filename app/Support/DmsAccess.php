@@ -169,6 +169,7 @@ class DmsAccess
             'purchasing.receipt-notes' => 'receipt-notes',
             'purchasing.debit-notes' => 'debit-notes',
             'purchasing.supplier-payments' => 'supplier-payments',
+            'inventory.stock-register' => 'stock',
             'inventory.stock' => 'stock',
             'sales-targets' => 'sales_targets',
         ];

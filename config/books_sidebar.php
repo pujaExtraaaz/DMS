@@ -115,6 +115,8 @@ return [
             'label' => 'Inventory & Stock',
             'accent' => '#14b8a6',
             'items' => [
+                ['label' => 'Current Stock', 'route' => 'inventory.stock.index', 'active' => ['inventory.stock.*'], 'keywords' => 'current stock on hand warehouse', 'reuse' => 'dms'],
+                ['label' => 'Stock Register', 'route' => 'inventory.stock-register.index', 'active' => ['inventory.stock-register.*'], 'keywords' => 'stock register in transit receive', 'reuse' => 'dms'],
                 ['label' => 'Stock Summary', 'route' => 'books.tally.reports.stock-summary', 'active' => ['books.tally.reports.stock-summary'], 'keywords' => 'stock summary'],
                 ['label' => 'Stock Ledger', 'route' => 'books.tally.reports.stock-ledger', 'active' => ['books.tally.reports.stock-ledger'], 'keywords' => 'stock ledger'],
                 ['label' => 'Stock Valuation', 'route' => 'books.tally.reports.stock-valuation', 'active' => ['books.tally.reports.stock-valuation'], 'keywords' => 'valuation'],

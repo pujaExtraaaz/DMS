@@ -3,6 +3,7 @@
 @section('content')
 <x-ui.page-header :title="$employee->name" :description="'Employee Code: ' . $employee->employee_code">
 <x-slot name="actions">
+    <x-ui.button variant="secondary" :href="route('hrms.attendances.index', request()->only(['month', 'date', 'department_id']))">Back to Attendance</x-ui.button>
     <x-ui.button variant="secondary" :href="route('hrms.employees.index')">Back to Employees</x-ui.button>
     <x-ui.button variant="secondary" :href="route('hrms.salary-structures.history', $employee)">Salary history</x-ui.button>
     <x-ui.button variant="primary" :href="route('hrms.employees.edit', $employee)">Edit Profile</x-ui.button>
@@ -238,9 +239,56 @@
             </div>
         </x-ui.card>
 
-        <!-- Recent Attendance -->
-        <x-ui.card title="Recent Attendance Records">
-            @if($employee->attendances->isNotEmpty())
+        <!-- Total Hours Worked (period filter) -->
+        <x-ui.card>
+            <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+                <div>
+                    <h3 class="text-sm font-semibold text-slate-800">Total Hours Worked</h3>
+                    <p class="text-xs text-slate-500 mt-0.5">
+                        {{ $attendanceHours['label'] }}
+                        @if($attendanceHours['start'] && $attendanceHours['end'])
+                            · {{ \Carbon\Carbon::parse($attendanceHours['start'])->format('d M Y') }}
+                            – {{ \Carbon\Carbon::parse($attendanceHours['end'])->format('d M Y') }}
+                        @endif
+                        · {{ number_format($attendanceHours['days_count']) }} day{{ $attendanceHours['days_count'] === 1 ? '' : 's' }}
+                    </p>
+                </div>
+                <form method="GET" action="{{ route('hrms.employees.show', $employee) }}" class="flex items-center gap-2">
+                    <label class="text-[11px] font-semibold text-slate-500 whitespace-nowrap">Period</label>
+                    <select
+                        name="hours_period"
+                        onchange="this.form.submit()"
+                        class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                        @foreach([
+                            'all' => 'All Days',
+                            'this_week' => 'This Week',
+                            'this_month' => 'This Month',
+                            'last_month' => 'Last Month',
+                            'this_year' => 'This Year',
+                        ] as $value => $label)
+                            <option value="{{ $value }}" @selected(($attendanceHours['period'] ?? 'all') === $value)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </form>
+            </div>
+
+            <div class="mb-4 grid grid-cols-3 gap-2">
+                <div class="rounded-xl border border-indigo-100 bg-indigo-50/70 px-3 py-3">
+                    <div class="text-[10px] font-semibold uppercase tracking-wide text-indigo-600">Total Hours</div>
+                    <div class="mt-1 text-2xl font-bold text-indigo-800 tabular-nums">{{ number_format($attendanceHours['total_hours'], 1) }}</div>
+                </div>
+                <div class="rounded-xl border border-emerald-100 bg-emerald-50/70 px-3 py-3">
+                    <div class="text-[10px] font-semibold uppercase tracking-wide text-emerald-600">Present Days</div>
+                    <div class="mt-1 text-2xl font-bold text-emerald-800 tabular-nums">{{ number_format($attendanceHours['days_present']) }}</div>
+                </div>
+                <div class="rounded-xl border border-rose-100 bg-rose-50/70 px-3 py-3">
+                    <div class="text-[10px] font-semibold uppercase tracking-wide text-rose-600">Absent Days</div>
+                    <div class="mt-1 text-2xl font-bold text-rose-800 tabular-nums">{{ number_format($attendanceHours['days_absent']) }}</div>
+                </div>
+            </div>
+
+            @if($attendanceHours['records']->isNotEmpty())
                 <div class="overflow-x-auto">
                     <table class="min-w-full divide-y divide-slate-200 text-xs">
                         <thead class="bg-slate-50">
@@ -253,11 +301,11 @@
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
-                            @foreach($employee->attendances as $att)
+                            @foreach($attendanceHours['records'] as $att)
                                 <tr>
                                     <td class="px-3 py-2 font-medium text-slate-700">{{ $att->attendance_date->format('d M Y') }}</td>
-                                    <td class="px-3 py-2 text-center font-mono">{{ $att->check_in ?? '—' }}</td>
-                                    <td class="px-3 py-2 text-center font-mono">{{ $att->check_out ?? '—' }}</td>
+                                    <td class="px-3 py-2 text-center font-mono">{{ \App\Domains\Hrms\Models\Attendance::formatTime12($att->check_in) }}</td>
+                                    <td class="px-3 py-2 text-center font-mono">{{ \App\Domains\Hrms\Models\Attendance::formatTime12($att->check_out) }}</td>
                                     <td class="px-3 py-2 text-center">
                                         <span class="inline-flex px-1.5 py-0.5 rounded text-[10px] font-semibold {{ $att->status === 'present' ? 'bg-emerald-100 text-emerald-700' : ($att->status === 'absent' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700') }}">
                                             {{ ucfirst(str_replace('_', ' ', $att->status)) }}
@@ -270,7 +318,7 @@
                     </table>
                 </div>
             @else
-                <p class="text-xs text-slate-500 text-center py-2">No attendance records logged.</p>
+                <p class="text-xs text-slate-500 text-center py-2">No attendance records for {{ strtolower($attendanceHours['label']) }}.</p>
             @endif
         </x-ui.card>
     </div>

@@ -75,13 +75,13 @@ class StockRegisterController extends Controller
 
         $stockRecords = $query->paginate($perPage)->withQueryString();
 
-        $products = Product::query()
-            ->where('is_active', true)
-            ->when($request->filled('product_id'), function ($q) use ($request) {
-                $q->orWhere('id', $request->input('product_id'));
-            })
-            ->orderBy('name')
-            ->get(['id', 'name', 'sku']);
+        // Only seed the selected product — search is AJAX (avoids ~MB page payloads).
+        $products = collect();
+        if ($request->filled('product_id')) {
+            $products = Product::query()
+                ->whereKey($request->input('product_id'))
+                ->get(['id', 'name', 'sku']);
+        }
 
         return view('inventory.stock-register.index', [
             'stockRecords' => $stockRecords,
@@ -89,6 +89,7 @@ class StockRegisterController extends Controller
             'categories' => Category::where('is_active', true)->orderBy('name')->get(),
             'brands' => Brand::where('is_active', true)->orderBy('name')->get(),
             'products' => $products,
+            'productSearchUrl' => route('inventory.transfers.search-products'),
             'filters' => $request->only([
                 'warehouse_id',
                 'product_id',

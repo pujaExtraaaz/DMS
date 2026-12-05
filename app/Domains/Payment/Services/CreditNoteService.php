@@ -186,8 +186,8 @@ class CreditNoteService
         return DB::transaction(function () use ($creditNote, $data, $actor) {
             $locked = CreditNote::query()->with('items')->whereKey($creditNote->id)->lockForUpdate()->firstOrFail();
 
-            if (! in_array($locked->status, ['draft', 'pending'], true)) {
-                throw new InvalidArgumentException('Only draft credit notes can be edited.');
+            if ($locked->status === 'posted') {
+                $this->reversePostedEffects($locked, $actor, 'Edit credit note');
             }
 
             $items = $data['items'] ?? [];
@@ -260,6 +260,8 @@ class CreditNoteService
 
             $roundOff = round((float) ($data['round_off'] ?? 0), 2);
 
+            $wasPosted = $locked->status === 'posted';
+
             $locked->items()->delete();
             $locked->update([
                 'customer_id' => $data['customer_id'],
@@ -277,6 +279,9 @@ class CreditNoteService
                 'affects_stock' => (bool) ($data['affects_stock'] ?? ($data['reason'] ?? '') === 'return'),
                 'notes' => $data['notes'] ?? null,
                 'terms_and_conditions' => $data['terms_and_conditions'] ?? null,
+                // Edited posted notes return to draft so they can be re-posted cleanly.
+                'status' => $wasPosted || in_array($locked->status, ['rejected'], true) ? 'draft' : $locked->status,
+                'posted_at' => $wasPosted ? null : $locked->posted_at,
             ]);
 
             foreach ($preparedItems as $prepared) {
@@ -294,14 +299,48 @@ class CreditNoteService
         DB::transaction(function () use ($creditNote, $actor) {
             $locked = CreditNote::query()->with('items')->whereKey($creditNote->id)->lockForUpdate()->firstOrFail();
 
-            if (! in_array($locked->status, ['draft', 'pending'], true)) {
-                throw new InvalidArgumentException('Only draft credit notes can be deleted.');
+            if ($locked->status === 'posted') {
+                $this->reversePostedEffects($locked, $actor, 'Delete credit note');
             }
 
             $this->auditLogService->record($locked, 'deleted', $actor->name);
             $locked->items()->delete();
             $locked->delete();
         });
+    }
+
+    /**
+     * Undo stock + outstanding ledger effects created when the credit note was posted.
+     */
+    protected function reversePostedEffects(CreditNote $note, User $actor, string $reason): void
+    {
+        if ($note->affects_stock) {
+            foreach ($note->items as $item) {
+                if (! $item->product_id || ! $item->uom_id || (float) $item->quantity <= 0) {
+                    continue;
+                }
+
+                $product = Product::findOrFail($item->product_id);
+                $uom = Uom::findOrFail($item->uom_id);
+                $this->stockMovementService->recordOut(
+                    $product,
+                    $uom,
+                    (float) $item->quantity,
+                    'adjustment',
+                    $note,
+                    "{$reason} {$note->credit_note_no}",
+                    $actor
+                );
+            }
+        }
+
+        // Credit note posting credits the customer; reverse with a debit adjustment.
+        $this->outstandingLedgerService->recordAdjustment(
+            (int) $note->customer_id,
+            (float) $note->grand_total,
+            0,
+            "{$reason} {$note->credit_note_no}"
+        );
     }
 
     public function approve(CreditNote $creditNote, User $actor): CreditNote

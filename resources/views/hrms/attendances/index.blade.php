@@ -27,40 +27,64 @@
 </x-slot>
 </x-ui.page-header>
 
-<!-- Monthly Metrics Bar -->
-<div class="grid grid-cols-2 md:grid-cols-6 gap-3 mb-6">
-    <div class="p-3 bg-white rounded-lg border border-slate-200">
-        <div class="text-xs font-semibold text-slate-500 uppercase">Total Records</div>
-        <div class="text-xl font-bold text-slate-800 mt-1">{{ number_format($stats['total']) }}</div>
-    </div>
-    <div class="p-3 bg-white rounded-lg border border-slate-200">
-        <div class="text-xs font-semibold text-emerald-600 uppercase">Present</div>
-        <div class="text-xl font-bold text-emerald-700 mt-1">{{ number_format($stats['present']) }}</div>
-    </div>
-    <div class="p-3 bg-white rounded-lg border border-slate-200">
-        <div class="text-xs font-semibold text-red-600 uppercase">Absent</div>
-        <div class="text-xl font-bold text-red-700 mt-1">{{ number_format($stats['absent']) }}</div>
-    </div>
-    <div class="p-3 bg-white rounded-lg border border-slate-200">
-        <div class="text-xs font-semibold text-amber-600 uppercase">Half Day</div>
-        <div class="text-xl font-bold text-amber-700 mt-1">{{ number_format($stats['half_day']) }}</div>
-    </div>
-    <div class="p-3 bg-white rounded-lg border border-slate-200">
-        <div class="text-xs font-semibold text-orange-600 uppercase">Late</div>
-        <div class="text-xl font-bold text-orange-700 mt-1">{{ number_format($stats['late']) }}</div>
-    </div>
-    <div class="p-3 bg-white rounded-lg border border-slate-200">
-        <div class="text-xs font-semibold text-indigo-600 uppercase">Total Hours</div>
-        <div class="text-xl font-bold text-indigo-700 mt-1">{{ number_format($stats['total_hours'], 1) }}</div>
-    </div>
-</div>
-
 <div id="listing-container" data-dynamic-container>
 @php
-    $attendanceFiltersActive = request()->anyFilled(['search', 'date', 'department_id', 'employee_id', 'status'])
+    $activeKpiType = $activeKpiType ?? request('kpi_type');
+    $kpiBaseQuery = collect(request()->except(['page', 'status', 'kpi_type', 'export']))->filter(fn ($v) => $v !== null && $v !== '');
+    $kpiHref = function (?string $type) use ($kpiBaseQuery) {
+        $params = $kpiBaseQuery->all();
+        if ($type) {
+            $params['kpi_type'] = $type;
+        }
+
+        return route('hrms.attendances.index', $params);
+    };
+    $attendanceFiltersActive = request()->anyFilled(['search', 'date', 'department_id', 'employee_id', 'kpi_type'])
         || (request('month') && request('month') !== now()->format('Y-m'));
     $attendanceFilterControlClass = 'box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500';
+    $filteredEmployee = request()->filled('employee_id')
+        ? ($employees ?? collect())->firstWhere('id', (int) request('employee_id'))
+        : null;
 @endphp
+
+@if($filteredEmployee)
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50/70 px-4 py-3">
+        <div class="text-sm text-indigo-900">
+            Viewing attendance for
+            <a href="{{ route('hrms.employees.show', $filteredEmployee) }}" class="font-semibold text-indigo-700 hover:underline">{{ $filteredEmployee->name }}</a>
+            <span class="text-xs font-mono text-indigo-500">({{ $filteredEmployee->employee_code }})</span>
+        </div>
+        <a
+            href="{{ route('hrms.attendances.index', request()->except(['employee_id', 'page'])) }}"
+            data-reset-employee
+            class="inline-flex items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-xs hover:bg-slate-50"
+        >Back to Attendance</a>
+    </div>
+@endif
+
+<!-- Monthly Metrics Bar (click a KPI type to filter; Total Records clears KPI filter) -->
+<div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
+    <a href="{{ $kpiHref(null) }}" data-kpi-filter="all" class="block p-3 bg-white rounded-lg border transition {{ ! $activeKpiType ? 'border-indigo-400 ring-1 ring-indigo-200' : 'border-slate-200 hover:border-slate-300' }}">
+        <div class="text-xs font-semibold text-slate-500 uppercase">Total Records</div>
+        <div class="text-xl font-bold text-slate-800 mt-1">{{ number_format($stats['total']) }}</div>
+    </a>
+    <a href="{{ $kpiHref('present') }}" data-kpi-filter="present" class="block p-3 bg-white rounded-lg border transition {{ $activeKpiType === 'present' ? 'border-emerald-400 ring-1 ring-emerald-200' : 'border-slate-200 hover:border-slate-300' }}">
+        <div class="text-xs font-semibold text-emerald-600 uppercase">Present</div>
+        <div class="text-xl font-bold text-emerald-700 mt-1">{{ number_format($stats['present']) }}</div>
+    </a>
+    <a href="{{ $kpiHref('absent') }}" data-kpi-filter="absent" class="block p-3 bg-white rounded-lg border transition {{ $activeKpiType === 'absent' ? 'border-red-400 ring-1 ring-red-200' : 'border-slate-200 hover:border-slate-300' }}">
+        <div class="text-xs font-semibold text-red-600 uppercase">Absent</div>
+        <div class="text-xl font-bold text-red-700 mt-1">{{ number_format($stats['absent']) }}</div>
+    </a>
+    <a href="{{ $kpiHref('half_day') }}" data-kpi-filter="half_day" class="block p-3 bg-white rounded-lg border transition {{ $activeKpiType === 'half_day' ? 'border-amber-400 ring-1 ring-amber-200' : 'border-slate-200 hover:border-slate-300' }}">
+        <div class="text-xs font-semibold text-amber-600 uppercase">Half Day</div>
+        <div class="text-xl font-bold text-amber-700 mt-1">{{ number_format($stats['half_day']) }}</div>
+    </a>
+    <a href="{{ $kpiHref('late') }}" data-kpi-filter="late" class="block p-3 bg-white rounded-lg border transition {{ $activeKpiType === 'late' ? 'border-orange-400 ring-1 ring-orange-200' : 'border-slate-200 hover:border-slate-300' }}">
+        <div class="text-xs font-semibold text-orange-600 uppercase">Late</div>
+        <div class="text-xl font-bold text-orange-700 mt-1">{{ number_format($stats['late']) }}</div>
+    </a>
+</div>
 
 <!-- Filters Card -->
 <x-ui.card class="mb-6">
@@ -145,11 +169,11 @@
                 </select>
             </div>
             <div class="min-w-0">
-                <label class="mb-1 block text-[11px] font-semibold text-slate-600">Status</label>
-                <select name="status" data-dynamic-filter class="{{ $attendanceFilterControlClass }}">
-                    <option value="">All Statuses</option>
-                    @foreach(['present','absent','half_day','late','on_leave'] as $st)
-                        <option value="{{ $st }}" @selected(request('status') == $st)>{{ ucfirst(str_replace('_',' ',$st)) }}</option>
+                <label class="mb-1 block text-[11px] font-semibold text-slate-600">KPI Type</label>
+                <select name="kpi_type" data-dynamic-filter class="{{ $attendanceFilterControlClass }}">
+                    <option value="">All KPI Types</option>
+                    @foreach(['present' => 'Present', 'absent' => 'Absent', 'half_day' => 'Half Day', 'late' => 'Late', 'on_leave' => 'On Leave'] as $value => $label)
+                        <option value="{{ $value }}" @selected($activeKpiType === $value)>{{ $label }}</option>
                     @endforeach
                 </select>
             </div>
@@ -191,7 +215,15 @@
                         </td>
                         <td class="px-3 py-2 text-right font-mono">{{ $item->hours_worked ? number_format($item->hours_worked, 2) : '—' }}</td>
                         <td class="px-3 py-2 text-right">
-                            <x-ui.button size="sm" variant="secondary" :href="route('hrms.attendances.edit', $item)">Edit</x-ui.button>
+                            <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                <x-ui.button size="sm" variant="secondary" :href="route('hrms.attendances.show', $item)">View</x-ui.button>
+                                <x-ui.button size="sm" variant="secondary" :href="route('hrms.attendances.edit', $item)">Edit</x-ui.button>
+                                <form method="POST" action="{{ route('hrms.attendances.destroy', $item) }}" class="inline" onsubmit="return confirm('Delete attendance for {{ addslashes($item->employee?->name ?? 'employee') }} on {{ $item->attendance_date->format('d M Y') }}?');">
+                                    @csrf
+                                    @method('DELETE')
+                                    <x-ui.button type="submit" variant="danger" size="sm">Delete</x-ui.button>
+                                </form>
+                            </div>
                         </td>
                     </tr>
                 @empty

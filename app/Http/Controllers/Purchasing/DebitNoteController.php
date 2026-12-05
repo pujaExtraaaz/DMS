@@ -230,12 +230,6 @@ class DebitNoteController extends Controller
 
     public function edit(Request $request, DebitNote $debitNote): View|RedirectResponse
     {
-        if ($debitNote->status !== 'draft') {
-            return redirect()
-                ->route('purchasing.debit-notes.show', $debitNote)
-                ->with('error', 'Only draft debit notes can be edited.');
-        }
-
         $debitNote->load(['items.product', 'items.uom', 'supplier', 'purchaseInvoice', 'warehouse']);
 
         $suppliers = Customer::query()

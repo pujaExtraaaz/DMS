@@ -55,29 +55,10 @@ class SalesTargetController extends Controller
             report($e);
         }
 
-        $salespeople = User::query()
-            ->with(['employee:id,user_id,name,employee_code,status,is_salesperson'])
-            ->where(function ($q) {
-                $q->whereHas('employee', function ($e) {
-                    $e->where('is_salesperson', true)
-                        ->whereIn('status', ['active', 'on_leave']);
-                })->orWhereHas('roles', function ($r) {
-                    $r->whereIn('name', ['salesperson', 'sales_person', 'sales-executive', 'sales-manager']);
-                });
-            })
-            ->orderBy('name')
-            ->get();
+        $include = $includeUserId ? [(int) $includeUserId] : [];
 
-        if ($includeUserId && ! $salespeople->contains('id', $includeUserId)) {
-            $extra = User::query()
-                ->with(['employee:id,user_id,name,employee_code,status,is_salesperson'])
-                ->find($includeUserId);
-            if ($extra) {
-                $salespeople->prepend($extra);
-            }
-        }
-
-        return $salespeople;
+        return \App\Http\Controllers\Sales\InvoiceController::getSalespersons($include)
+            ->loadMissing(['employee:id,user_id,name,employee_code,status,is_salesperson']);
     }
 
     /**

@@ -102,8 +102,8 @@ class DebitNoteService
         return DB::transaction(function () use ($debitNote, $data, $actor) {
             $locked = DebitNote::query()->with('items')->whereKey($debitNote->id)->lockForUpdate()->firstOrFail();
 
-            if ($locked->status !== 'draft') {
-                throw new InvalidArgumentException('Only draft debit notes can be edited.');
+            if ($locked->status === 'posted') {
+                $this->reversePostedEffects($locked, $actor, 'Edit debit note');
             }
 
             $items = $data['items'] ?? [];
@@ -132,6 +132,8 @@ class DebitNoteService
             }
 
             $roundOff = round((float) ($data['round_off'] ?? 0), 2);
+            $wasPosted = $locked->status === 'posted';
+            $resetToDraft = $wasPosted || $locked->status === 'cancelled';
 
             $locked->items()->delete();
             $locked->update([
@@ -152,6 +154,9 @@ class DebitNoteService
                 'affects_stock' => (bool) ($data['affects_stock'] ?? ($data['reason'] ?? '') === 'return'),
                 'notes' => $data['notes'] ?? null,
                 'terms_and_conditions' => $data['terms_and_conditions'] ?? null,
+                // Edited posted/cancelled notes return to draft so they can be re-posted cleanly.
+                'status' => $resetToDraft ? 'draft' : $locked->status,
+                'posted_at' => $wasPosted ? null : $locked->posted_at,
             ]);
 
             foreach ($items as $item) {
@@ -179,14 +184,57 @@ class DebitNoteService
         DB::transaction(function () use ($debitNote, $actor) {
             $locked = DebitNote::query()->with('items')->whereKey($debitNote->id)->lockForUpdate()->firstOrFail();
 
-            if ($locked->status !== 'draft') {
-                throw new InvalidArgumentException('Only draft debit notes can be deleted.');
+            if ($locked->status === 'posted') {
+                $this->reversePostedEffects($locked, $actor, 'Delete debit note');
             }
 
             $this->auditLogService->record($locked, 'deleted', $actor->name);
             $locked->items()->delete();
             $locked->delete();
         });
+    }
+
+    /**
+     * Undo stock + payable effects created when the debit note was posted.
+     */
+    protected function reversePostedEffects(DebitNote $note, User $actor, string $reason): void
+    {
+        if ($note->affects_stock) {
+            foreach ($note->items as $item) {
+                if (! $item->product_id || ! $item->uom_id || (float) $item->quantity <= 0) {
+                    continue;
+                }
+
+                $product = Product::findOrFail($item->product_id);
+                $uom = Uom::findOrFail($item->uom_id);
+                $this->stockMovementService->recordIn(
+                    $product,
+                    $uom,
+                    (float) $item->quantity,
+                    'return',
+                    $note,
+                    "{$reason} {$note->debit_note_no}",
+                    $actor,
+                    $note->warehouse_id ? (int) $note->warehouse_id : null,
+                );
+            }
+        }
+
+        $previous = (float) (SupplierPayable::query()
+            ->where('supplier_id', $note->supplier_id)
+            ->orderByDesc('id')
+            ->value('balance') ?? 0);
+
+        SupplierPayable::create([
+            'supplier_id' => $note->supplier_id,
+            'type' => 'adjustment',
+            'reference_type' => $note->getMorphClass(),
+            'reference_id' => $note->id,
+            'debit' => $note->grand_total,
+            'credit' => 0,
+            'balance' => $previous + (float) $note->grand_total,
+            'notes' => "{$reason} {$note->debit_note_no}",
+        ]);
     }
 
     public function approve(DebitNote $debitNote, User $actor): DebitNote
