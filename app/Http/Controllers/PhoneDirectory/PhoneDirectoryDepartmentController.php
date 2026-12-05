@@ -2,9 +2,13 @@
 
 namespace App\Http\Controllers\PhoneDirectory;
 
+use App\Domains\Master\Models\CustomerType;
+use App\Domains\Master\Models\Designation;
 use App\Domains\PhoneDirectory\Models\PhoneDirectoryCategory;
 use App\Domains\PhoneDirectory\Models\PhoneDirectoryDepartment;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Master\CustomerTypeController;
+use App\Http\Controllers\Master\DesignationController;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -86,16 +90,16 @@ class PhoneDirectoryDepartmentController extends Controller
         }
 
         $name = $department->name;
-        $department->delete();
+        $department->forceDelete();
 
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json([
                 'success' => true,
-                'message' => "Department '{$name}' deleted successfully.",
+                'message' => "Department '{$name}' permanently deleted.",
             ]);
         }
 
-        return back()->with('success', "Department '{$name}' deleted successfully.");
+        return back()->with('success', "Department '{$name}' permanently deleted.");
     }
 
     public function storeCategory(Request $request): RedirectResponse|JsonResponse
@@ -168,16 +172,37 @@ class PhoneDirectoryDepartmentController extends Controller
         }
 
         $name = $category->name;
-        $category->delete();
+        $category->forceDelete();
 
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json([
                 'success' => true,
-                'message' => "Category '{$name}' deleted successfully.",
+                'message' => "Category '{$name}' permanently deleted.",
             ]);
         }
 
-        return back()->with('success', "Category '{$name}' deleted successfully.");
+        return back()->with('success', "Category '{$name}' permanently deleted.");
+    }
+
+    public function storeClassification(Request $request): JsonResponse
+    {
+        $this->authorizePermission('phone_directory.create');
+
+        return app(CustomerTypeController::class)->quickStore($request);
+    }
+
+    public function destroyClassification(CustomerType $customerType): JsonResponse
+    {
+        $this->authorizePermission('phone_directory.edit');
+
+        return app(CustomerTypeController::class)->quickDestroy($customerType);
+    }
+
+    public function destroyDesignation(Request $request, Designation $designation): JsonResponse
+    {
+        $this->authorizePermission('phone_directory.edit');
+
+        return app(DesignationController::class)->quickDestroy($request, $designation);
     }
 
     protected function authorizePermission(string $permission): void

@@ -49,6 +49,12 @@
         storeDeptUrl: @js(route('phone-directory.departments.store')),
         storeCatUrl: @js(route('phone-directory.categories.store')),
         storeDesignationUrl: @js(route('masters.designations.quick-store')),
+        storeClassificationUrl: @js(route('phone-directory.classifications.store')),
+        destroyDeptUrl: @js(url('/phone-directory/departments')),
+        destroyCatUrl: @js(url('/phone-directory/categories')),
+        destroyDesignationUrl: @js(url('/phone-directory/designations')),
+        destroyClassificationUrl: @js(url('/phone-directory/classifications')),
+        builtInContactTypeIds: @js(array_keys(\App\Domains\PhoneDirectory\Models\PhoneDirectoryContact::CONTACT_TYPES)),
         partySearchUrl: @js(route('masters.parties.autocomplete')),
         selectedPartyId: @js((string) old('party_id', request('party_id', $preselectedPartyId ?? ''))),
         selectedPartyName: @js((string) old('party_name', $preselectedPartyName ?? '')),
@@ -198,7 +204,10 @@
                     <div>
                         <div class="mb-1 flex items-center justify-between gap-2">
                             <label class="pd-label mb-0">Contact Type <span class="text-rose-500">*</span></label>
-                            <button type="button" class="pd-create-link" @click="openCreate('type')">+ Create Type</button>
+                            <div class="flex items-center gap-2">
+                                <button type="button" class="pd-create-link" @click="openCreate('type')">+ Create Type</button>
+                                <button type="button" class="inline-flex items-center whitespace-nowrap text-[10px] font-bold text-red-600 hover:text-red-700 hover:underline" x-show="selectedContactType" x-cloak @click="deleteLookup('type')">Delete</button>
+                            </div>
                         </div>
                         <input type="hidden" name="contact_type" :value="selectedContactType" required>
                         <div class="relative" @click.outside="typeOpen = false">
@@ -209,11 +218,16 @@
                                 </template>
                             </div>
                         </div>
+                        <p x-show="lookupActionError.type" class="mt-1 text-[11px] text-rose-600" x-text="lookupActionError.type" x-cloak></p>
                     </div>
 
                     <div>
                         <div class="mb-1 flex items-center justify-between gap-2">
                             <label class="pd-label mb-0">Party Classification</label>
+                            <div class="flex items-center gap-2">
+                                <button type="button" class="pd-create-link" @click="openCreate('classification')">+ Create Classification</button>
+                                <button type="button" class="inline-flex items-center whitespace-nowrap text-[10px] font-bold text-red-600 hover:text-red-700 hover:underline" x-show="selectedClassificationId" x-cloak @click="deleteLookup('classification')">Delete</button>
+                            </div>
                         </div>
                         <input type="hidden" name="customer_type_id" :value="selectedClassificationId">
                         <div class="relative" @click.outside="classOpen = false">
@@ -234,12 +248,16 @@
                                 <div x-show="filteredClassifications.length === 0" class="px-3 py-2 text-xs text-slate-400">No classifications found</div>
                             </div>
                         </div>
+                        <p x-show="lookupActionError.classification" class="mt-1 text-[11px] text-rose-600" x-text="lookupActionError.classification" x-cloak></p>
                     </div>
 
                     <div>
                         <div class="mb-1 flex items-center justify-between gap-2">
                             <label class="pd-label mb-0">Designation / Job Title</label>
-                            <button type="button" class="pd-create-link" @click="openCreate('designation')">+ Create Designation</button>
+                            <div class="flex items-center gap-2">
+                                <button type="button" class="pd-create-link" @click="openCreate('designation')">+ Create Designation</button>
+                                <button type="button" class="inline-flex items-center whitespace-nowrap text-[10px] font-bold text-red-600 hover:text-red-700 hover:underline" x-show="selectedDesignationId" x-cloak @click="deleteLookup('designation')">Delete</button>
+                            </div>
                         </div>
                         <input type="hidden" name="designation_id" :value="selectedDesignationId">
                         <input type="hidden" name="designation" :value="effectiveDesignation()">
@@ -256,12 +274,16 @@
                             <label class="pd-label">Custom Designation</label>
                             <input type="text" x-model="otherDesignation" @blur="otherDesignation = toTitleCase(otherDesignation)" placeholder="Enter custom job title" class="pd-field pd-titlecase">
                         </div>
+                        <p x-show="lookupActionError.designation" class="mt-1 text-[11px] text-rose-600" x-text="lookupActionError.designation" x-cloak></p>
                     </div>
 
                     <div>
                         <div class="mb-1 flex items-center justify-between gap-2">
                             <label class="pd-label mb-0">Department</label>
-                            <button type="button" class="pd-create-link" @click="openCreate('department')">+ Create Department</button>
+                            <div class="flex items-center gap-2">
+                                <button type="button" class="pd-create-link" @click="openCreate('department')">+ Create Department</button>
+                                <button type="button" class="inline-flex items-center whitespace-nowrap text-[10px] font-bold text-red-600 hover:text-red-700 hover:underline" x-show="selectedDepartmentId" x-cloak @click="deleteLookup('department')">Delete</button>
+                            </div>
                         </div>
                         <input type="hidden" name="department_id" :value="selectedDepartmentId">
                         <div class="relative" @click.outside="deptOpen = false">
@@ -273,12 +295,16 @@
                                 </template>
                             </div>
                         </div>
+                        <p x-show="lookupActionError.department" class="mt-1 text-[11px] text-rose-600" x-text="lookupActionError.department" x-cloak></p>
                     </div>
 
                     <div>
                         <div class="mb-1 flex items-center justify-between gap-2">
                             <label class="pd-label mb-0">Contact Category</label>
-                            <button type="button" class="pd-create-link" @click="openCreate('category')">+ Create Category</button>
+                            <div class="flex items-center gap-2">
+                                <button type="button" class="pd-create-link" @click="openCreate('category')">+ Create Category</button>
+                                <button type="button" class="inline-flex items-center whitespace-nowrap text-[10px] font-bold text-red-600 hover:text-red-700 hover:underline" x-show="selectedCategoryId" x-cloak @click="deleteLookup('category')">Delete</button>
+                            </div>
                         </div>
                         <input type="hidden" name="category_id" :value="selectedCategoryId">
                         <div class="relative" @click.outside="catOpen = false">
@@ -290,6 +316,7 @@
                                 </template>
                             </div>
                         </div>
+                        <p x-show="lookupActionError.category" class="mt-1 text-[11px] text-rose-600" x-text="lookupActionError.category" x-cloak></p>
                     </div>
 
                     <div>
@@ -582,7 +609,13 @@ function contactFormHandler(config) {
         deptOpen: false, catOpen: false, typeOpen: false, desigOpen: false, companyOpen: false, classOpen: false, countryOpen: false, stateOpen: false, cityOpen: false,
         countryHi: -1, stateHi: -1, cityHi: -1,
         createModal: false, createKind: '', createName: '', createError: '', createSaving: false,
-        storeDeptUrl: config.storeDeptUrl, storeCatUrl: config.storeCatUrl, storeDesignationUrl: config.storeDesignationUrl, csrf: config.csrf,
+        lookupActionError: { type: '', classification: '', designation: '', department: '', category: '' },
+        storeDeptUrl: config.storeDeptUrl, storeCatUrl: config.storeCatUrl, storeDesignationUrl: config.storeDesignationUrl,
+        storeClassificationUrl: config.storeClassificationUrl,
+        destroyDeptUrl: config.destroyDeptUrl, destroyCatUrl: config.destroyCatUrl,
+        destroyDesignationUrl: config.destroyDesignationUrl, destroyClassificationUrl: config.destroyClassificationUrl,
+        builtInContactTypeIds: config.builtInContactTypeIds || [],
+        csrf: config.csrf,
         partySearchUrl: config.partySearchUrl || '',
         selectedPartyId: config.selectedPartyId || '',
         selectedPartyName: config.selectedPartyName || '',
@@ -780,9 +813,20 @@ function contactFormHandler(config) {
                 category: 'Create Category',
                 type: 'Create Contact Type',
                 designation: 'Create Designation',
+                classification: 'Create Party Classification',
             })[this.createKind] || 'Create';
         },
-        openCreate(kind) { this.createKind = kind; this.createName = ''; this.createError = ''; this.createModal = true; },
+        openCreate(kind) {
+            this.createKind = kind;
+            this.createName = '';
+            this.createError = '';
+            if (this.lookupActionError[kind] !== undefined) this.lookupActionError[kind] = '';
+            this.createModal = true;
+        },
+
+        clearLookupError(kind) {
+            if (this.lookupActionError[kind] !== undefined) this.lookupActionError[kind] = '';
+        },
 
         async submitCreate() {
             this.createName = this.toTitleCase(this.createName);
@@ -798,9 +842,11 @@ function contactFormHandler(config) {
 
             this.createSaving = true; this.createError = '';
             try {
-                const url = this.createKind === 'department'
-                    ? this.storeDeptUrl
-                    : (this.createKind === 'category' ? this.storeCatUrl : this.storeDesignationUrl);
+                let url = this.storeDesignationUrl;
+                if (this.createKind === 'department') url = this.storeDeptUrl;
+                else if (this.createKind === 'category') url = this.storeCatUrl;
+                else if (this.createKind === 'classification') url = this.storeClassificationUrl;
+
                 const res = await fetch(url, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': this.csrf, 'X-Requested-With': 'XMLHttpRequest' },
@@ -836,12 +882,96 @@ function contactFormHandler(config) {
                         this.designations.sort((a, b) => a.name.localeCompare(b.name));
                     }
                     this.selectDesignation(opt);
+                } else if (this.createKind === 'classification') {
+                    const item = data.item || data.classification || {};
+                    const opt = { id: String(item.id), name: item.name || this.createName };
+                    if (!this.classifications.some(c => String(c.id) === String(opt.id))) {
+                        this.classifications.push(opt);
+                        this.classifications.sort((a, b) => a.name.localeCompare(b.name));
+                    }
+                    this.selectClassification(opt);
                 }
                 this.createModal = false;
             } catch (e) {
                 this.createError = 'Network error while saving.';
             } finally {
                 this.createSaving = false;
+            }
+        },
+
+        async deleteLookup(kind) {
+            this.clearLookupError(kind);
+
+            if (kind === 'type') {
+                if (!this.selectedContactType) return;
+                const selected = this.contactTypes.find(t => String(t.id) === String(this.selectedContactType));
+                const label = selected?.name || this.selectedContactType;
+                if (this.builtInContactTypeIds.map(String).includes(String(this.selectedContactType))) {
+                    this.lookupActionError.type = 'Built-in contact types cannot be deleted.';
+                    return;
+                }
+                if (!confirm(`Permanently delete contact type "${label}"? This cannot be undone.`)) return;
+                this.contactTypes = this.contactTypes.filter(t => String(t.id) !== String(this.selectedContactType));
+                const fallback = this.contactTypes.find(t => t.id === 'other') || this.contactTypes[0] || null;
+                this.selectType(fallback);
+                return;
+            }
+
+            const map = {
+                classification: {
+                    id: this.selectedClassificationId,
+                    list: 'classifications',
+                    url: this.destroyClassificationUrl,
+                    label: 'party classification',
+                    clear: () => this.selectClassification(null),
+                },
+                designation: {
+                    id: this.selectedDesignationId,
+                    list: 'designations',
+                    url: this.destroyDesignationUrl,
+                    label: 'designation',
+                    clear: () => this.selectDesignation(null),
+                },
+                department: {
+                    id: this.selectedDepartmentId,
+                    list: 'departments',
+                    url: this.destroyDeptUrl,
+                    label: 'department',
+                    clear: () => this.selectDepartment(null),
+                },
+                category: {
+                    id: this.selectedCategoryId,
+                    list: 'categories',
+                    url: this.destroyCatUrl,
+                    label: 'contact category',
+                    clear: () => this.selectCategory(null),
+                },
+            };
+
+            const cfg = map[kind];
+            if (!cfg || !cfg.id || !cfg.url) return;
+            const selected = (this[cfg.list] || []).find(item => String(item.id) === String(cfg.id));
+            const name = selected?.name || `this ${cfg.label}`;
+            if (!confirm(`Permanently delete ${cfg.label} "${name}"? This cannot be undone.`)) return;
+
+            try {
+                const res = await fetch(`${cfg.url}/${cfg.id}`, {
+                    method: 'DELETE',
+                    headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': this.csrf, 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                if (res.status === 403) {
+                    this.lookupActionError[kind] = `You do not have permission to delete this ${cfg.label}.`;
+                    return;
+                }
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.success) {
+                    this.lookupActionError[kind] = data.message || `Could not delete ${cfg.label}.`;
+                    return;
+                }
+                this[cfg.list] = (this[cfg.list] || []).filter(item => String(item.id) !== String(cfg.id));
+                cfg.clear();
+            } catch (e) {
+                this.lookupActionError[kind] = 'Network error while deleting.';
             }
         },
     };

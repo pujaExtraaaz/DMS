@@ -35,7 +35,7 @@ Route::prefix('phone-directory')->name('phone-directory.')->group(function () us
         Route::get('/import/errors', [PhoneDirectoryImportController::class, 'downloadErrors'])->name('import.errors');
     });
 
-    Route::middleware("role_or_permission:{$pdAdmin}|phone_directory.manage_departments|phone_directory.manage")->group(function () {
+    Route::middleware("role_or_permission:{$pdAdmin}|phone_directory.manage_departments|phone_directory.manage|phone_directory.create|phone_directory.edit")->group(function () {
         Route::get('/departments', [PhoneDirectoryDepartmentController::class, 'index'])->name('departments.index');
         Route::post('/departments', [PhoneDirectoryDepartmentController::class, 'store'])->name('departments.store');
         Route::put('/departments/{department}', [PhoneDirectoryDepartmentController::class, 'update'])->name('departments.update');
@@ -44,6 +44,11 @@ Route::prefix('phone-directory')->name('phone-directory.')->group(function () us
         Route::post('/categories', [PhoneDirectoryDepartmentController::class, 'storeCategory'])->name('categories.store');
         Route::put('/categories/{category}', [PhoneDirectoryDepartmentController::class, 'updateCategory'])->name('categories.update');
         Route::delete('/categories/{category}', [PhoneDirectoryDepartmentController::class, 'destroyCategory'])->name('categories.destroy');
+
+        Route::post('/classifications', [PhoneDirectoryDepartmentController::class, 'storeClassification'])->name('classifications.store');
+        Route::delete('/classifications/{customerType}', [PhoneDirectoryDepartmentController::class, 'destroyClassification'])->name('classifications.destroy');
+
+        Route::delete('/designations/{designation}', [PhoneDirectoryDepartmentController::class, 'destroyDesignation'])->name('designations.destroy');
     });
 
     Route::middleware("role_or_permission:{$pdAdmin}|phone_directory.view|phone_directory.manage")->group(function () {
