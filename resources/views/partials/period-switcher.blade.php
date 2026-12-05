@@ -1,11 +1,13 @@
 {{-- Global financial-year switcher (header). Switching updates is_current and reloads the current page with that FY date range. --}}
 @php
-    $fyCompanyId = auth()->user()?->company_id;
-    $periodYears = \App\Domains\Organization\Models\FinancialYear::query()
-        ->when($fyCompanyId, fn ($q) => $q->where('company_id', $fyCompanyId))
-        ->orderByDesc('starts_on')
-        ->get(['id', 'name', 'starts_on', 'ends_on', 'is_current', 'is_closed']);
-    $currentFy = $periodYears->firstWhere('is_current', true) ?? $periodYears->first();
+    if (! isset($periodYears) || $periodYears === null) {
+        $fyCompanyId = auth()->user()?->company_id;
+        $periodYears = \App\Domains\Organization\Models\FinancialYear::query()
+            ->when($fyCompanyId, fn ($q) => $q->where('company_id', $fyCompanyId))
+            ->orderByDesc('starts_on')
+            ->get(['id', 'name', 'starts_on', 'ends_on', 'is_current', 'is_closed']);
+    }
+    $currentFy = $currentFy ?? ($periodYears->firstWhere('is_current', true) ?? $periodYears->first());
 @endphp
 
 @if($periodYears->isNotEmpty())

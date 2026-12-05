@@ -80,6 +80,9 @@ Route::prefix('hrms')->name('hrms.')->middleware('role_or_permission:super-admin
     Route::post('designations/quick-store', [DesignationController::class, 'quickStore'])->name('designations.quick-store');
     Route::resource('designations', DesignationController::class)->except(['show']);
     Route::get('managers', [ManagerController::class, 'index'])->name('managers.index');
+    Route::get('managers/create', [ManagerController::class, 'create'])->name('managers.create');
+    Route::post('managers', [ManagerController::class, 'store'])->name('managers.store');
+    Route::delete('managers/{employee}', [ManagerController::class, 'destroy'])->name('managers.destroy');
 
     Route::get('holidays', [HolidayCalendarController::class, 'index'])->name('holidays.index');
     Route::get('holidays/create', [HolidayCalendarController::class, 'create'])->name('holidays.create');

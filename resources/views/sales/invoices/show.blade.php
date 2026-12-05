@@ -32,68 +32,61 @@
     toPlace: @js($invoice->ship_to_place ?: ($invoice->consignee_city ?: ($invoice->destination ?: ($invoice->customer?->shipping_city ?: ($invoice->customer?->city ?: ($invoice->customer?->state ?? '')))))),
 }">
 
+@php
+    $invoiceActionBtn = 'inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold shadow-sm transition whitespace-nowrap';
+    $invoiceActionSecondary = $invoiceActionBtn.' border-slate-300 bg-white text-slate-700 hover:bg-slate-50';
+    $invoiceActionDanger = $invoiceActionBtn.' border-rose-300 bg-white text-rose-700 hover:bg-rose-50';
+    $invoiceActionPrimary = $invoiceActionBtn.' border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700';
+    $partyLedgerBack = ($backLabel ?? 'Back') === 'Back to Party Ledger' ? 'Party Ledger' : ($backLabel ?? 'Back');
+@endphp
 <x-ui.page-header :title="$invoice->invoice_no" :description="$invoice->customer->name">
     <x-slot name="actions">
-        <x-ui.button variant="secondary" :href="$backUrl ?? route('invoices.index')">{{ $backLabel ?? 'Back' }}</x-ui.button>
+        <a href="{{ $backUrl ?? route('invoices.index') }}" class="{{ $invoiceActionSecondary }}" title="{{ $backLabel ?? 'Back' }}">{{ $partyLedgerBack }}</a>
         @if(auth()->user()?->can('invoices.edit') || auth()->user()?->can('invoices.manage') || auth()->user()?->can('sales.edit') || auth()->user()?->can('sales.manage') || auth()->user()?->hasRole('super-admin'))
             @if($invoice->status !== 'cancelled')
-                <x-ui.button variant="secondary" :href="route('invoices.edit', $invoice)" title="{{ $invoice->isStatutoryLocked() ? 'Statutory documents generated - pricing is locked' : 'Edit invoice details and items' }}">
+                <a href="{{ route('invoices.edit', $invoice) }}"
+                   class="{{ $invoiceActionSecondary }}"
+                   title="{{ $invoice->isStatutoryLocked() ? 'Statutory documents generated - pricing is locked' : 'Edit invoice details and items' }}">
                     @if($invoice->isStatutoryLocked())
-                        <span class="inline-flex items-center gap-1 text-slate-700">
-                            <svg class="w-3.5 h-3.5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
-                            Edit Details
-                        </span>
-                    @else
-                        Edit
+                        <svg class="h-3.5 w-3.5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
                     @endif
-                </x-ui.button>
+                    Edit
+                </a>
                 <form method="POST" action="{{ route('invoices.cancel', $invoice) }}" class="inline" onsubmit="return confirm('Cancel this tax invoice? Stock and outstanding will be reversed. Cancel IRN/E-Way first if generated.');">
                     @csrf
                     <input type="hidden" name="reason" value="Cancelled from invoice screen">
-                    <button type="submit" class="inline-flex items-center px-3.5 py-2 border border-rose-300 shadow-sm text-sm font-semibold rounded-lg text-rose-700 bg-white hover:bg-rose-50 transition">
-                        Cancel Invoice
-                    </button>
+                    <button type="submit" class="{{ $invoiceActionDanger }}" title="Cancel Invoice">Cancel</button>
                 </form>
             @endif
         @endif
-        <button type="button" @click="printSettingsModal = true" class="inline-flex items-center px-3.5 py-2 border border-slate-300 shadow-sm text-sm font-semibold rounded-lg text-slate-700 bg-white hover:bg-slate-50 transition">
-            <svg class="w-4 h-4 mr-1.5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4H7v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+        <button type="button" @click="printSettingsModal = true" class="{{ $invoiceActionSecondary }}" title="Print">
+            <svg class="h-3.5 w-3.5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4H7v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
             Print
         </button>
         <div class="relative inline-block text-left" x-data="{ exportOpen: false }">
-            <button type="button" @click="exportOpen = !exportOpen" @click.away="exportOpen = false" class="inline-flex items-center px-3.5 py-2 border border-slate-300 shadow-sm text-sm font-semibold rounded-lg text-slate-700 bg-white hover:bg-slate-50 transition">
-                <svg class="w-4 h-4 mr-1.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            <button type="button" @click="exportOpen = !exportOpen" @click.away="exportOpen = false" class="{{ $invoiceActionSecondary }}" title="Export">
                 Export
-                <svg class="w-3 h-3 ml-1 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                <svg class="h-3 w-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
             </button>
-            <div x-show="exportOpen" class="origin-top-right absolute right-0 mt-2 w-48 rounded-lg shadow-lg bg-white ring-1 ring-black ring-opacity-5 z-50 py-1" style="display: none;">
-                <a href="{{ route('invoices.export', ['invoice' => $invoice, 'format' => 'pdf']) }}" class="flex items-center px-3.5 py-2 text-xs text-slate-700 hover:bg-slate-100 font-medium">
-                    <svg class="w-4 h-4 mr-2 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
-                    PDF Document
-                </a>
-                <a href="{{ route('invoices.export', ['invoice' => $invoice, 'format' => 'xlsx']) }}" class="flex items-center px-3.5 py-2 text-xs text-slate-700 hover:bg-slate-100 font-medium">
-                    <svg class="w-4 h-4 mr-2 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                    Excel (.xlsx)
-                </a>
-                <a href="{{ route('invoices.export', ['invoice' => $invoice, 'format' => 'csv']) }}" class="flex items-center px-3.5 py-2 text-xs text-slate-700 hover:bg-slate-100 font-medium">
-                    <svg class="w-4 h-4 mr-2 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                    CSV File
-                </a>
+            <div x-show="exportOpen" class="origin-top-right absolute right-0 mt-1.5 w-44 rounded-lg shadow-lg bg-white ring-1 ring-black ring-opacity-5 z-50 py-1" style="display: none;">
+                <a href="{{ route('invoices.export', ['invoice' => $invoice, 'format' => 'pdf']) }}" class="flex items-center px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-100 font-medium">PDF</a>
+                <a href="{{ route('invoices.export', ['invoice' => $invoice, 'format' => 'xlsx']) }}" class="flex items-center px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-100 font-medium">Excel (.xlsx)</a>
+                <a href="{{ route('invoices.export', ['invoice' => $invoice, 'format' => 'csv']) }}" class="flex items-center px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-100 font-medium">CSV</a>
             </div>
         </div>
-        <x-ui.button variant="secondary" :href="route('invoices.preview', $invoice)">Preview</x-ui.button>
-        <x-ui.button variant="secondary" :href="route('invoices.e-invoice.document', $invoice)">E-Invoice Doc</x-ui.button>
+        <a href="{{ route('invoices.preview', $invoice) }}" class="{{ $invoiceActionSecondary }}">Preview</a>
+        <a href="{{ route('invoices.e-invoice.document', $invoice) }}" class="{{ $invoiceActionSecondary }}" title="E-Invoice Document">E-Invoice</a>
         @if($invoice->status !== 'cancelled')
             @if($invoice->isEWayBillGenerated() || ($invoice->eWayBill && in_array($invoice->eWayBill->status, ['generated', 'active']) && filled($invoice->eWayBill->eway_bill_no)))
-                <x-ui.button variant="secondary" :href="route('invoices.eway.document', $invoice)">E-Way Bill Doc</x-ui.button>
+                <a href="{{ route('invoices.eway.document', $invoice) }}" class="{{ $invoiceActionSecondary }}" title="E-Way Bill Document">E-Way</a>
             @else
-                <x-ui.button type="button" variant="secondary" @click="generateEwayModal = true">Generate E-Way Bill</x-ui.button>
+                <button type="button" @click="generateEwayModal = true" class="{{ $invoiceActionSecondary }}" title="Generate E-Way Bill">E-Way</button>
             @endif
-            <x-ui.button variant="secondary" :href="route('delivery-challans.create', ['customer_id' => $invoice->customer_id, 'invoice_id' => $invoice->id, 'order_id' => $invoice->order_id])">Delivery Challan</x-ui.button>
+            <a href="{{ route('delivery-challans.create', ['customer_id' => $invoice->customer_id, 'invoice_id' => $invoice->id, 'order_id' => $invoice->order_id]) }}" class="{{ $invoiceActionSecondary }}" title="Delivery Challan">Challan</a>
             @if($invoice->packingSlip)
-                <x-ui.button variant="secondary" :href="route('invoices.packing-slip', ['invoice' => $invoice, 'auto_print' => 1])" target="_blank">Packing Slip</x-ui.button>
+                <a href="{{ route('invoices.packing-slip', ['invoice' => $invoice, 'auto_print' => 1]) }}" target="_blank" class="{{ $invoiceActionSecondary }}" title="Packing Slip">Packing</a>
             @endif
-            <x-ui.button variant="primary" :href="route('payments.create', ['invoice_id' => $invoice->id])">Record Payment</x-ui.button>
+            <a href="{{ route('payments.create', ['invoice_id' => $invoice->id]) }}" class="{{ $invoiceActionPrimary }}" title="Record Payment">Payment</a>
         @endif
     </x-slot>
 </x-ui.page-header>
@@ -334,10 +327,6 @@
             <div class="flex justify-between"><dt>Paid</dt><dd class="font-mono">₹{{ number_format($invoice->paid_amount, 2) }}</dd></div>
             <div class="flex justify-between"><dt>Outstanding</dt><dd class="font-mono font-semibold text-rose-600">₹{{ number_format($invoice->grand_total - $invoice->paid_amount, 2) }}</dd></div>
         </dl>
-        <div class="mt-4 space-y-2">
-            <form method="POST" action="{{ route('communications.send-invoice', $invoice) }}">@csrf<x-ui.button type="submit" variant="ghost" class="w-full">Send WhatsApp</x-ui.button></form>
-            <form method="POST" action="{{ route('communications.send-reminder', $invoice) }}">@csrf<x-ui.button type="submit" variant="ghost" class="w-full">Send Reminder</x-ui.button></form>
-        </div>
     </x-ui.card>
 </div>
 

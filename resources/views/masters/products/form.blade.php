@@ -60,7 +60,9 @@
     $uomOptions = $uoms->map(fn($u) => ['id' => (string) $u->id, 'name' => $u->name.' ('.$u->code.')', 'code' => (string) $u->code])->values()->toArray();
     $altNotApplicable = old('alternate_uom_not_applicable');
     if ($altNotApplicable === null) {
-        $altNotApplicable = $item->exists && blank($item->alternate_uom_id) && blank($primaryAlt?->uom_id);
+        // New products: Alternative UOM is optional (defaults to Not Applicable).
+        $altNotApplicable = ! $item->exists
+            || (blank($item->alternate_uom_id) && blank($primaryAlt?->uom_id));
     } else {
         $altNotApplicable = (string) $altNotApplicable === '1';
     }
@@ -275,7 +277,7 @@
                 <div class="space-y-1 relative" @click.outside="closeAltUomDropdown()">
                     <div class="flex items-center justify-between">
                         <label for="alternate_uom_id_search_input" class="block text-sm font-medium text-gray-700">
-                            Alternative UOM <span class="text-red-500">*</span>
+                            Alternative UOM <span class="text-xs font-normal text-slate-400">(optional)</span>
                         </label>
                         <span x-show="selectedBaseUomId" class="text-[11px] text-slate-500 font-medium">Distinct from Base UOM</span>
                     </div>

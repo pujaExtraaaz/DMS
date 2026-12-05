@@ -4,8 +4,8 @@ namespace App\Http\Controllers\Hrms;
 
 use App\Domains\Hrms\Models\Department;
 use App\Domains\Organization\Models\Company;
-use App\Support\Traits\SortableAndSearchable;
 use App\Http\Controllers\Controller;
+use App\Support\Traits\SortableAndSearchable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -105,7 +105,7 @@ class DepartmentController extends Controller
     public function destroy(Department $department): RedirectResponse
     {
         if ($department->employees()->exists()) {
-            return $this->flashError('Cannot delete department because employees are currently assigned to it.');
+            return $this->flashError('Cannot delete department because employees are currently assigned to it. Reassign them first.');
         }
 
         $department->delete();

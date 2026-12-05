@@ -99,7 +99,18 @@ class PurchaseInvoiceController extends Controller
         return view('purchasing.invoices.index', [
             'invoices' => $invoices,
             'items' => $invoices,
-            'suppliers' => Customer::whereIn('party_type', [Customer::PARTY_TYPE_SUNDRY_CREDITORS, 'supplier', Customer::PARTY_TYPE_BOTH])->where('is_active', true)->orderBy('name')->get(),
+            'suppliers' => Customer::query()
+                ->whereIn('party_type', [
+                    Customer::PARTY_TYPE_SUNDRY_CREDITORS,
+                    Customer::PARTY_TYPE_SUNDRY_DEBTORS,
+                    'supplier',
+                    'customer',
+                    'dealer',
+                    Customer::PARTY_TYPE_BOTH,
+                ])
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(),
             'warehouses' => Warehouse::where('is_active', true)->orderBy('name')->get(),
             'search' => $request->string('search'),
             'status' => $request->string('status'),
@@ -201,13 +212,31 @@ class PurchaseInvoiceController extends Controller
         $defaultNosUom = Uom::query()->where('code', 'NOS')->first()
             ?? Uom::query()->orderBy('id')->first();
 
+        $warehouses = Warehouse::where('is_active', true)->orderBy('name')->get();
+        $defaultWarehouseId = old('warehouse_id')
+            ?: ($order?->warehouse_id
+                ?? $warehouses->firstWhere('is_default', true)?->id
+                ?? $warehouses->first()?->id);
+
         return view('purchasing.invoices.create', [
             'order' => $order,
             'initialOrders' => $initialOrders,
             'defaultReceiveDate' => $defaultReceiveDate,
             'defaultPaymentOrderDate' => null,
-            'suppliers' => Customer::whereIn('party_type', [Customer::PARTY_TYPE_SUNDRY_CREDITORS, 'supplier', Customer::PARTY_TYPE_BOTH])->where('is_active', true)->orderBy('name')->get(),
-            'warehouses' => Warehouse::where('is_active', true)->orderBy('name')->get(),
+            'suppliers' => Customer::query()
+                ->whereIn('party_type', [
+                    Customer::PARTY_TYPE_SUNDRY_CREDITORS,
+                    Customer::PARTY_TYPE_SUNDRY_DEBTORS,
+                    'supplier',
+                    'customer',
+                    'dealer',
+                    Customer::PARTY_TYPE_BOTH,
+                ])
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(),
+            'warehouses' => $warehouses,
+            'defaultWarehouseId' => $defaultWarehouseId,
             'products' => $products,
             'newProduct' => $newProduct,
             'savedDraft' => $savedDraft,
@@ -400,7 +429,7 @@ class PurchaseInvoiceController extends Controller
         return response()->json(['success' => true]);
     }
 
-    public function show(PurchaseInvoice $invoice): View
+    public function show(Request $request, PurchaseInvoice $invoice): View
     {
         $invoice->load([
             'supplier',
@@ -417,7 +446,36 @@ class PurchaseInvoiceController extends Controller
         ]);
         $invoice = $this->service->healMissingInvoiceRoundOff($invoice);
 
-        return view('purchasing.invoices.show', compact('invoice'));
+        $returnUrl = $this->safeInternalReturnUrl($request->query('return_url'));
+        $backUrl = $returnUrl ?: route('purchasing.invoices.index');
+        $backLabel = ($returnUrl && str_contains($returnUrl, '/reports/party-statement'))
+            ? 'Back to Party Ledger'
+            : 'Back';
+
+        return view('purchasing.invoices.show', compact('invoice', 'backUrl', 'backLabel'));
+    }
+
+    protected function safeInternalReturnUrl(mixed $url): ?string
+    {
+        if (! is_string($url)) {
+            return null;
+        }
+
+        $url = trim($url);
+        if ($url === '' || str_starts_with($url, '//')) {
+            return null;
+        }
+
+        if (str_starts_with($url, '/')) {
+            return $url;
+        }
+
+        $appUrl = rtrim((string) config('app.url'), '/');
+        if ($appUrl !== '' && str_starts_with($url, $appUrl)) {
+            return $url;
+        }
+
+        return null;
     }
 
     public function post(PurchaseInvoice $invoice): RedirectResponse
@@ -528,7 +586,15 @@ class PurchaseInvoiceController extends Controller
             'bankAccountTransactions',
         ]);
 
-        $suppliers = Customer::whereIn('party_type', [Customer::PARTY_TYPE_SUNDRY_CREDITORS, 'supplier', Customer::PARTY_TYPE_BOTH])
+        $suppliers = Customer::query()
+            ->whereIn('party_type', [
+                Customer::PARTY_TYPE_SUNDRY_CREDITORS,
+                Customer::PARTY_TYPE_SUNDRY_DEBTORS,
+                'supplier',
+                'customer',
+                'dealer',
+                Customer::PARTY_TYPE_BOTH,
+            ])
             ->where('is_active', true)
             ->orderBy('name')
             ->get();

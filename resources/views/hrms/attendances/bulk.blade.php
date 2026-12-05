@@ -68,10 +68,10 @@
                                 </select>
                             </td>
                             <td class="px-3 py-2">
-                                <input type="time" name="records[{{ $index }}][check_in]" value="{{ $curIn }}" class="rounded-md border-gray-300 text-xs py-1">
+                                <x-ui.time12 :name="'records['.$index.'][check_in]'" :value="$curIn" compact />
                             </td>
                             <td class="px-3 py-2">
-                                <input type="time" name="records[{{ $index }}][check_out]" value="{{ $curOut }}" class="rounded-md border-gray-300 text-xs py-1">
+                                <x-ui.time12 :name="'records['.$index.'][check_out]'" :value="$curOut" compact />
                             </td>
                             <td class="px-3 py-2">
                                 <input type="text" name="records[{{ $index }}][notes]" value="{{ $curNotes }}" placeholder="Optional Notes" class="rounded-md border-gray-300 text-xs py-1 w-full max-w-xs">

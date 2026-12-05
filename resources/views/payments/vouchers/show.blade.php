@@ -4,6 +4,14 @@
 <x-ui.page-header :title="$voucher->voucher_number" :description="$voucherType->label().' · '.$company->name">
     <x-slot name="actions">
         <x-ui.button variant="secondary" :href="route('receivables.vouchers.index', $type)">Back</x-ui.button>
+        @unless($voucher->isCancelled())
+            <x-ui.button variant="secondary" :href="route('receivables.vouchers.edit', ['type' => $type, 'voucher' => $voucher])">Edit</x-ui.button>
+            <form method="POST" action="{{ route('receivables.vouchers.destroy', ['type' => $type, 'voucher' => $voucher]) }}" onsubmit="return confirm(@js($voucher->isDraft() ? 'Delete this draft '.strtolower($voucherType->label()).'?' : 'Delete this posted '.strtolower($voucherType->label()).'?'));">
+                @csrf
+                @method('DELETE')
+                <x-ui.button type="submit" variant="secondary">Delete</x-ui.button>
+            </form>
+        @endunless
         <x-ui.button variant="primary" :href="route('receivables.vouchers.create', $type)">+ New {{ $voucherType->label() }}</x-ui.button>
     </x-slot>
 </x-ui.page-header>

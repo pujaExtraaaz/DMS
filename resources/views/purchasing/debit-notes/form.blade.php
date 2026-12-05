@@ -1,5 +1,6 @@
 @extends('layouts.dms')
-@section('title', 'Create Debit Note')
+@php $isEdit = (bool) ($item->exists ?? false); @endphp
+@section('title', $isEdit ? 'Edit Debit Note' : 'Create Debit Note')
 @section('content')
 @php
     $productCatalog = $products->mapWithKeys(fn ($p) => [(string) $p->id => [
@@ -14,21 +15,26 @@
     $fieldClass = 'box-border h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-slate-800 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:bg-slate-50 disabled:text-slate-400';
     $labelClass = 'mb-1 block text-sm font-medium text-gray-700';
 @endphp
-<x-ui.page-header title="Create Debit Note">
+<x-ui.page-header :title="$isEdit ? 'Edit Debit Note' : 'Create Debit Note'">
     <x-slot name="actions"><x-ui.button variant="secondary" :href="route('purchasing.debit-notes.index')">Back</x-ui.button></x-slot>
 </x-ui.page-header>
 <x-ui.card>
 <form
     method="POST"
-    action="{{ route('purchasing.debit-notes.store') }}"
+    action="{{ $isEdit ? route('purchasing.debit-notes.update', $item) : route('purchasing.debit-notes.store') }}"
     class="space-y-5"
     x-data="debitNoteForm({
         supplierId: @js($initialSupplierId),
         invoiceId: @js($initialInvoiceId),
         invoiceOptions: @js($invoiceOptions ?? []),
+        supplierTaxMeta: @js($supplierTaxMeta ?? []),
+        initialTaxType: @js($defaultTaxType ?? 'intra'),
+        initialRoundOff: @js((float) old('round_off', $item->round_off ?? 0)),
     })"
 >
+    <input type="hidden" name="tax_type" :value="taxType">
     @csrf
+    @if($isEdit) @method('PUT') @endif
 
     <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         <div class="min-w-0 space-y-1">
@@ -123,7 +129,9 @@
             <select id="warehouse_id" name="warehouse_id" data-no-search class="{{ $fieldClass }}">
                 <option value="">Select warehouse</option>
                 @foreach($warehouses as $warehouse)
-                    <option value="{{ $warehouse->id }}" @selected((string) old('warehouse_id') === (string) $warehouse->id)>{{ $warehouse->name }}</option>
+                    <option value="{{ $warehouse->id }}" @selected((string) old('warehouse_id', $defaultWarehouseId ?? $item->warehouse_id) === (string) $warehouse->id)>
+                        {{ $warehouse->name }}@if($warehouse->is_default) (Default)@endif
+                    </option>
                 @endforeach
             </select>
             @error('warehouse_id')
@@ -133,19 +141,31 @@
     </div>
 
     <label class="inline-flex items-center gap-2 text-sm text-slate-700">
-        <input type="checkbox" name="affects_stock" value="1" @checked(old('affects_stock', true)) class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
+        <input type="checkbox" name="affects_stock" value="1" @checked(old('affects_stock', $item->affects_stock ?? true)) class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
         Affects stock (purchase return)
     </label>
 
-    <div class="space-y-1">
-        <label for="notes" class="{{ $labelClass }}">Notes</label>
-        <textarea
-            id="notes"
-            name="notes"
-            rows="3"
-            placeholder="Optional remarks for this debit note"
-            class="block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-        >{{ old('notes') }}</textarea>
+    <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div class="space-y-1">
+            <label for="notes" class="{{ $labelClass }}">Notes</label>
+            <textarea
+                id="notes"
+                name="notes"
+                rows="3"
+                placeholder="Optional remarks for this debit note"
+                class="block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            >{{ old('notes', $item->notes) }}</textarea>
+        </div>
+        <div class="space-y-1">
+            <label for="terms_and_conditions" class="{{ $labelClass }}">Terms &amp; Conditions</label>
+            <textarea
+                id="terms_and_conditions"
+                name="terms_and_conditions"
+                rows="3"
+                placeholder="Optional terms for this debit note"
+                class="block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            >{{ old('terms_and_conditions', $item->terms_and_conditions) }}</textarea>
+        </div>
     </div>
 
     @php
@@ -155,8 +175,10 @@
     <div
         class="overflow-hidden rounded-xl border border-slate-200"
         x-data="{
-            rows: [{product_id:'',uom_id:'',quantity:1,unit_cost:0,tax_percent:0,description:''}],
+            rows: @js(!empty($initialLines ?? []) ? $initialLines : [['product_id'=>'','uom_id'=>'','quantity'=>1,'unit_cost'=>0,'tax_percent'=>0,'description'=>'']]),
             productCatalog: @js($productCatalog),
+            roundOff: Number(@js((float) old('round_off', $item->round_off ?? 0))) || 0,
+            get taxType() { return this.$root?.taxType || 'intra'; },
             blankRow() {
                 return {product_id:'',uom_id:'',quantity:1,unit_cost:0,tax_percent:0,description:''};
             },
@@ -171,6 +193,24 @@
             },
             formatMoney(value) {
                 return Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            },
+            get totals() {
+                let subtotal = 0, tax = 0, cgst = 0, sgst = 0, igst = 0;
+                this.rows.forEach((row) => {
+                    const taxable = Number(this.lineTaxable(row).toFixed(2));
+                    const t = Number(this.lineTaxAmount(row).toFixed(2));
+                    subtotal += taxable;
+                    tax += t;
+                    if (this.taxType === 'inter') {
+                        igst += t;
+                    } else {
+                        const c = Number((t / 2).toFixed(2));
+                        cgst += c;
+                        sgst += Number((t - c).toFixed(2));
+                    }
+                });
+                const roundOff = Number(this.roundOff) || 0;
+                return { subtotal, tax, cgst, sgst, igst, roundOff, grandTotal: subtotal + tax + roundOff };
             },
             onProductChange(row) {
                 const product = this.productCatalog[String(row.product_id)] || null;
@@ -191,7 +231,14 @@
             }
         }"
     >
-        <div class="border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-800">Line Items</div>
+        <div class="border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+                <span>Line Items</span>
+                <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium"
+                      :class="taxType === 'inter' ? 'bg-amber-100 text-amber-800' : 'bg-indigo-100 text-indigo-700'"
+                      x-text="taxType === 'inter' ? 'Inter-State · IGST' : 'Intra-State · CGST + SGST'"></span>
+            </div>
+        </div>
         <div class="overflow-x-auto">
             <table class="w-full min-w-[980px] border-collapse text-left text-xs">
                 <thead class="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold tracking-wider text-slate-600">
@@ -302,16 +349,35 @@
                 <tfoot>
                     <tr class="border-t border-slate-200 bg-slate-50/60">
                         <td colspan="7" class="p-3">
-                            <button
-                                type="button"
-                                @click="rows.push(blankRow())"
-                                class="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200/60 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 hover:text-indigo-800"
-                            >
-                                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
-                                </svg>
-                                + Add Item
-                            </button>
+                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                <button
+                                    type="button"
+                                    @click="rows.push(blankRow())"
+                                    class="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200/60 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 hover:text-indigo-800"
+                                >
+                                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                                    </svg>
+                                    + Add Item
+                                </button>
+                                <div class="flex flex-wrap items-center gap-4 text-sm">
+                                    <span class="text-slate-600">Taxable: <strong class="font-mono">₹<span x-text="totals.subtotal.toFixed(2)"></span></strong></span>
+                                    <template x-if="taxType === 'intra'">
+                                        <span class="text-slate-600">CGST: <strong class="font-mono">₹<span x-text="totals.cgst.toFixed(2)"></span></strong></span>
+                                    </template>
+                                    <template x-if="taxType === 'intra'">
+                                        <span class="text-slate-600">SGST: <strong class="font-mono">₹<span x-text="totals.sgst.toFixed(2)"></span></strong></span>
+                                    </template>
+                                    <template x-if="taxType === 'inter'">
+                                        <span class="text-slate-600">IGST: <strong class="font-mono">₹<span x-text="totals.igst.toFixed(2)"></span></strong></span>
+                                    </template>
+                                    <label class="inline-flex items-center gap-1.5 text-slate-600">
+                                        Round Off
+                                        <input type="number" step="0.01" name="round_off" x-model.number="roundOff" class="w-24 rounded-md border-gray-300 px-2 py-1 text-xs font-mono text-right">
+                                    </label>
+                                    <span class="font-semibold text-slate-800">Grand Total: <strong class="font-mono text-indigo-700">₹<span x-text="totals.grandTotal.toFixed(2)"></span></strong></span>
+                                </div>
+                            </div>
                         </td>
                     </tr>
                 </tfoot>
@@ -319,84 +385,9 @@
         </div>
     </div>
 
-    <x-ui.button type="submit" variant="primary">Save Debit Note</x-ui.button>
+    <x-ui.button type="submit" variant="primary">{{ $isEdit ? 'Update Debit Note' : 'Save Debit Note' }}</x-ui.button>
 </form>
 </x-ui.card>
-
-@push('scripts')
-<script>
-function debitNoteForm(config) {
-    return {
-        supplierId: config.initialSupplierId || '',
-        purchaseInvoiceId: config.initialInvoiceId || '',
-        invoices: Array.isArray(config.initialInvoices) ? config.initialInvoices : [],
-        invoicesUrlTemplate: config.invoicesUrlTemplate || '',
-        loadingInvoices: false,
-        invoiceError: '',
-
-        init() {
-            if (this.supplierId && this.invoices.length === 0) {
-                this.fetchSupplierInvoices(this.supplierId, true);
-            }
-        },
-
-        async onSupplierChange() {
-            this.purchaseInvoiceId = '';
-            this.invoiceError = '';
-            this.syncInvoiceSelectDisplay();
-
-            if (!this.supplierId) {
-                this.invoices = [];
-                this.syncInvoiceSelectDisplay();
-                return;
-            }
-
-            await this.fetchSupplierInvoices(this.supplierId, false);
-        },
-
-        async fetchSupplierInvoices(supplierId, preserveSelected) {
-            if (!supplierId || !this.invoicesUrlTemplate) return;
-            this.loadingInvoices = true;
-            this.invoiceError = '';
-
-            try {
-                const url = this.invoicesUrlTemplate.replace('__SUPPLIER__', encodeURIComponent(supplierId));
-                const response = await fetch(url, {
-                    headers: {
-                        'Accept': 'application/json',
-                        'X-Requested-With': 'XMLHttpRequest',
-                    },
-                });
-                if (!response.ok) {
-                    throw new Error('HTTP ' + response.status);
-                }
-                const data = await response.json();
-                this.invoices = Array.isArray(data.invoices) ? data.invoices : [];
-                if (!preserveSelected || !this.invoices.some(i => String(i.id) === String(this.purchaseInvoiceId))) {
-                    this.purchaseInvoiceId = '';
-                }
-            } catch (err) {
-                console.error('Failed to load supplier purchase invoices:', err);
-                this.invoices = [];
-                this.purchaseInvoiceId = '';
-                this.invoiceError = 'Failed to load purchase invoices for this supplier. Please try again.';
-            } finally {
-                this.loadingInvoices = false;
-                this.$nextTick(() => this.syncInvoiceSelectDisplay());
-            }
-        },
-
-        syncInvoiceSelectDisplay() {
-            const sel = document.getElementById('purchase_invoice_id');
-            if (!sel) return;
-            sel.value = this.purchaseInvoiceId || '';
-            sel.dispatchEvent(new CustomEvent('dms:select-value-updated', { bubbles: false }));
-        }
-    };
-}
-</script>
-@endpush
-@endsection
 
 @push('scripts')
 <script>
@@ -405,6 +396,9 @@ function debitNoteForm(config) {
         supplierId: config.supplierId || '',
         invoiceId: config.invoiceId || '',
         invoiceOptions: config.invoiceOptions || [],
+        supplierTaxMeta: config.supplierTaxMeta || {},
+        taxType: config.initialTaxType || 'intra',
+        roundOff: Number(config.initialRoundOff ?? 0) || 0,
 
         get partyInvoices() {
             if (!this.supplierId) return [];
@@ -412,10 +406,14 @@ function debitNoteForm(config) {
         },
 
         init() {
+            if (this.supplierId) {
+                this.taxType = this.supplierTaxMeta[String(this.supplierId)]?.tax_type || this.taxType || 'intra';
+            }
             this.rebuildInvoiceOptions(false);
         },
 
         onSupplierChange() {
+            this.taxType = this.supplierTaxMeta[String(this.supplierId)]?.tax_type || 'intra';
             this.rebuildInvoiceOptions(true);
         },
 
@@ -454,3 +452,4 @@ function debitNoteForm(config) {
 }
 </script>
 @endpush
+@endsection

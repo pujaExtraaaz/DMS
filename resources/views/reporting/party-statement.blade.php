@@ -1,7 +1,7 @@
 @extends('layouts.dms')
-@section('title', 'Party Statement')
+@section('title', 'Party Ledger')
 @section('content')
-<x-ui.page-header title="Party Statement" description="Party outstanding ledger for the selected period">
+<x-ui.page-header title="Party Ledger" description="Live party ledger for the selected period (invoices, payments, credit notes)">
     <x-slot name="actions">
         @if($customer)
             <a href="{{ request()->fullUrlWithQuery(['export' => 'csv']) }}" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">⬇ CSV</a>
@@ -17,7 +17,7 @@
     :date-to="$dateTo"
     search-placeholder="Search ledger notes or type initials..."
     :reset-url="route('reports.party-statement')"
-    submit-label="Run Statement"
+    submit-label="Run Ledger"
     :show-party="true"
     :party-required="false"
     :customers="$customers"
@@ -40,7 +40,7 @@
                     </div>
                 </div>
                 <div class="text-xs text-slate-500 md:text-right">
-                    Statement Period: <span class="font-semibold text-slate-700">{{ \Carbon\Carbon::parse($dateFrom)->format('d M Y') }}</span> to <span class="font-semibold text-slate-700">{{ \Carbon\Carbon::parse($dateTo)->format('d M Y') }}</span>
+                    Ledger Period: <span class="font-semibold text-slate-700">{{ \Carbon\Carbon::parse($dateFrom)->format('d M Y') }}</span> to <span class="font-semibold text-slate-700">{{ \Carbon\Carbon::parse($dateTo)->format('d M Y') }}</span>
                 </div>
             </div>
 
@@ -93,8 +93,14 @@
                             <td class="px-3 py-2.5 whitespace-nowrap text-slate-700">
                                 {{ $entry->date instanceof \DateTimeInterface ? $entry->date->format('d M Y') : \Carbon\Carbon::parse($entry->date)->format('d M Y') }}
                             </td>
-                            <td class="px-3 py-2.5 font-mono text-xs font-semibold text-indigo-600">
-                                {{ $entry->voucher_number }}
+                            <td class="px-3 py-2.5 font-mono text-xs font-semibold">
+                                @if(!empty($entry->voucher_url))
+                                    <a href="{{ $entry->voucher_url }}" class="text-indigo-600 hover:text-indigo-800 hover:underline" title="Open voucher">
+                                        {{ $entry->voucher_number }}
+                                    </a>
+                                @else
+                                    <span class="text-indigo-600">{{ $entry->voucher_number }}</span>
+                                @endif
                             </td>
                             <td class="px-3 py-2.5 text-slate-700">
                                 {{ $entry->particulars }}
@@ -134,7 +140,7 @@
         </div>
     @else
         <div class="space-y-3">
-            <p class="text-sm text-slate-600">Select a party below to open their ledger statement for the selected period.</p>
+            <p class="text-sm text-slate-600">Select a party below to open their party ledger for the selected period.</p>
             <div class="overflow-x-auto rounded-lg border border-slate-200">
                 <table class="min-w-full divide-y divide-slate-200 text-sm" data-report-table>
                     <thead class="bg-slate-50">

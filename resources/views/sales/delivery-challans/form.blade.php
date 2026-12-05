@@ -184,7 +184,9 @@
             <select name="warehouse_id" required class="block w-full rounded-lg border-gray-300 text-sm">
                 <option value="">Select warehouse</option>
                 @foreach($warehouses as $warehouse)
-                    <option value="{{ $warehouse->id }}" @selected(old('warehouse_id')==$warehouse->id)>{{ $warehouse->name }}</option>
+                    <option value="{{ $warehouse->id }}" @selected(old('warehouse_id', $defaultWarehouseId ?? $item->warehouse_id)==$warehouse->id)>
+                        {{ $warehouse->name }}@if($warehouse->is_default) (Default)@endif
+                    </option>
                 @endforeach
             </select>
         </div>

@@ -55,6 +55,26 @@
                         @endforeach
                     </select>
                 </div>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">From</label>
+                    <input
+                        type="date"
+                        name="date_from"
+                        value="{{ request('date_from') }}"
+                        data-dynamic-filter
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                </div>
+                <div class="min-w-0">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-600">To</label>
+                    <input
+                        type="date"
+                        name="date_to"
+                        value="{{ request('date_to') }}"
+                        data-dynamic-filter
+                        class="box-border h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                </div>
             </x-slot>
         </x-ui.table-toolbar>
         <div class="overflow-x-auto">
@@ -77,7 +97,19 @@
                             <td class="px-3 py-2"><x-ui.badge variant="info">{{ ucfirst($item->status) }}</x-ui.badge></td>
                             <td class="px-3 py-2 text-right font-semibold">₹{{ dms_format_total($item->grand_total) }}</td>
                             <td class="px-3 py-2 text-slate-600 text-sm">{{ $item->debit_note_date?->format('d M Y') ?? '—' }}</td>
-                            <td class="px-3 py-2 text-right"><x-ui.button variant="secondary" size="sm" :href="route('purchasing.debit-notes.show', $item)">View</x-ui.button></td>
+                            <td class="px-3 py-2 text-right whitespace-nowrap">
+                                <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                    <x-ui.button variant="secondary" size="sm" :href="route('purchasing.debit-notes.show', $item)">View</x-ui.button>
+                                    @if($item->status === 'draft')
+                                        <x-ui.button variant="secondary" size="sm" :href="route('purchasing.debit-notes.edit', $item)">Edit</x-ui.button>
+                                        <form method="POST" action="{{ route('purchasing.debit-notes.destroy', $item) }}" class="inline" onsubmit="return confirm('Delete debit note {{ $item->debit_note_no }}?');">
+                                            @csrf
+                                            @method('DELETE')
+                                            <x-ui.button type="submit" variant="danger" size="sm">Delete</x-ui.button>
+                                        </form>
+                                    @endif
+                                </div>
+                            </td>
                         </tr>
                     @empty
                         <tr><td colspan="7" class="px-3 py-6 text-center text-slate-500">No debit notes found.</td></tr>

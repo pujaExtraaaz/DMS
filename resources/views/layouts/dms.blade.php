@@ -192,10 +192,6 @@
                             Install App
                         </button>
 
-                        <div class="hidden md:flex items-center rounded-lg bg-slate-50 border border-slate-200 px-3 py-1.5">
-                            <input type="search" placeholder="Search..." class="w-40 lg:w-52 bg-transparent border-0 text-sm text-slate-700 placeholder:text-slate-400 focus:ring-0 p-0" />
-                        </div>
-
                         @php
                             $roleName = Auth::user()->roles->first()?->name ?? 'User';
                             $roleLabel = str($roleName)->replace('-', ' ')->title();

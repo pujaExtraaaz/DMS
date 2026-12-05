@@ -67,6 +67,11 @@ class CodeGenerator
         return self::next(\App\Domains\Hrms\Models\Employee::class, 'EMP', $companyId, 'employee_code');
     }
 
+    public static function forManager(?int $companyId = null): string
+    {
+        return self::next(\App\Domains\Hrms\Models\Employee::class, 'MGR', $companyId, 'employee_code');
+    }
+
     public static function forInterCompanyTransaction(): string
     {
         return self::next(\App\Domains\Organization\Models\InterCompanyTransaction::class, 'ICT', null, 'transaction_no');

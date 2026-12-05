@@ -11,8 +11,8 @@
 <x-ui.page-header :title="$invoice->invoice_no">
     <x-slot name="actions">
         <div class="flex flex-wrap items-center gap-2 w-full">
-            <x-ui.button variant="secondary" :href="route('purchasing.invoices.index')">
-                Back
+            <x-ui.button variant="secondary" :href="$backUrl ?? route('purchasing.invoices.index')">
+                {{ $backLabel ?? 'Back' }}
             </x-ui.button>
             <x-ui.button variant="primary" :href="route('purchasing.invoices.create')">
                 + Create New Purchase Invoice

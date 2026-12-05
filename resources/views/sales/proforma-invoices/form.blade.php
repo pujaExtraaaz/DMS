@@ -198,6 +198,7 @@
             <table class="min-w-full text-xs divide-y divide-slate-200">
                 <thead class="bg-slate-50">
                     <tr>
+                        <th class="px-2 py-2 text-center font-semibold text-slate-600 w-14">Img</th>
                         <th class="px-2 py-2 text-left font-semibold text-slate-600 min-w-[200px]">Product / Description</th>
                         <th class="px-2 py-2 text-left font-semibold text-slate-600 w-24">HSN/SAC</th>
                         <th class="px-2 py-2 text-left font-semibold text-slate-600 w-24">Batch No</th>
@@ -213,19 +214,19 @@
                 <tbody class="divide-y divide-slate-100">
                     <template x-for="(line, index) in items" :key="index">
                         <tr>
-                            <td class="px-2 py-2">
-                                <div class="flex items-start gap-2.5">
-                                    <x-ui.product-image-cell src-expr="getProductImage(line.product_id)" title-expr="line.description || 'Product image'" />
-                                    <div class="flex-1 min-w-0 space-y-1">
-                                        <select :name="`items[${index}][product_id]`" x-model="line.product_id" @change="onProductChange(index)" class="block w-full rounded border-gray-300 text-xs">
-                                            <option value="">-- Custom / Service Item --</option>
-                                            @foreach($products as $p)
-                                                <option value="{{ $p->id }}">{{ $p->name }} @if($p->sku)({{ $p->sku }})@endif</option>
-                                            @endforeach
-                                        </select>
-                                        <input type="hidden" :name="`items[${index}][is_general]`" :value="line.product_id ? 0 : 1" />
-                                        <input type="text" :name="`items[${index}][description]`" x-model="line.description" placeholder="Item / Service Description" class="block w-full rounded border-gray-300 text-xs" />
-                                    </div>
+                            <td class="px-2 py-2 align-middle text-center">
+                                <x-ui.product-image-cell size="sm" src-expr="getProductImage(line.product_id)" title-expr="line.description || 'Product image'" />
+                            </td>
+                            <td class="px-2 py-2 align-top">
+                                <div class="space-y-1 min-w-0">
+                                    <select :name="`items[${index}][product_id]`" x-model="line.product_id" @change="onProductChange(index)" class="block w-full rounded border-gray-300 text-xs">
+                                        <option value="">-- Custom / Service Item --</option>
+                                        @foreach($products as $p)
+                                            <option value="{{ $p->id }}">{{ $p->name }} @if($p->sku)({{ $p->sku }})@endif</option>
+                                        @endforeach
+                                    </select>
+                                    <input type="hidden" :name="`items[${index}][is_general]`" :value="line.product_id ? 0 : 1" />
+                                    <input type="text" :name="`items[${index}][description]`" x-model="line.description" placeholder="Item / Service Description" class="block w-full rounded border-gray-300 text-xs" />
                                 </div>
                             </td>
                             <td class="px-2 py-2 align-top">
@@ -235,7 +236,7 @@
                                 <input type="text" :name="`items[${index}][batch_no]`" x-model="line.batch_no" placeholder="Batch" class="block w-full rounded border-gray-300 text-xs font-mono" />
                             </td>
                             <td class="px-2 py-2 align-top">
-                                <input type="number" step="0.0001" min="0.0001" :name="`items[${index}][quantity]`" x-model="line.quantity" required class="block w-full rounded border-gray-300 text-xs text-right" />
+                                <input type="number" step="0.0001" min="0.0001" :name="`items[${index}][quantity]`" x-model="line.quantity" required onwheel="this.blur()" class="block w-full rounded border-gray-300 text-xs text-right" />
                             </td>
                             <td class="px-2 py-2 align-top">
                                 <select :name="`items[${index}][uom_id]`" x-model="line.uom_id" class="block w-full rounded border-gray-300 text-xs" data-no-search>
@@ -246,7 +247,7 @@
                                 </select>
                             </td>
                             <td class="px-2 py-2 align-top">
-                                <input type="number" step="0.01" min="0" :name="`items[${index}][unit_price]`" x-model="line.unit_price" required class="block w-full rounded border-gray-300 text-xs text-right" />
+                                <input type="number" step="0.01" min="0" :name="`items[${index}][unit_price]`" x-model="line.unit_price" required onwheel="this.blur()" class="block w-full rounded border-gray-300 text-xs text-right" />
                             </td>
                             <td class="px-2 py-2 align-top">
                                 <div class="flex items-center gap-1.5 min-w-[130px]">
@@ -263,11 +264,12 @@
                                            :name="`items[${index}][discount_value]`"
                                            x-model="line.discount_value"
                                            placeholder="0"
+                                           onwheel="this.blur()"
                                            class="min-w-0 flex-1 rounded border-gray-300 text-xs text-right py-1.5 px-2" />
                                 </div>
                             </td>
                             <td class="px-2 py-2 align-top">
-                                <input type="number" step="0.01" min="0" max="100" :name="`items[${index}][tax_rate]`" x-model="line.tax_rate" class="block w-full rounded border-gray-300 text-xs text-right" />
+                                <input type="number" step="0.01" min="0" max="100" :name="`items[${index}][tax_rate]`" x-model="line.tax_rate" onwheel="this.blur()" class="block w-full rounded border-gray-300 text-xs text-right" />
                             </td>
                             <td class="px-2 py-2 align-top text-right font-mono font-semibold text-slate-900 pt-3">
                                 ₹<span x-text="lineCalc(line).lineTotal.toFixed(2)"></span>

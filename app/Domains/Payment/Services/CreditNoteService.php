@@ -108,6 +108,8 @@ class CreditNoteService
                 $totalIgst = $isIntraState ? 0.0 : $tax;
             }
 
+            $roundOff = round((float) ($data['round_off'] ?? 0), 2);
+
             $creditNote = CreditNote::create([
                 'credit_note_no' => $this->documentNumberService->nextDocument('CN', now(), 4),
                 'customer_id' => $data['customer_id'],
@@ -121,9 +123,11 @@ class CreditNoteService
                 'cgst_amount' => round($totalCgst, 2),
                 'sgst_amount' => round($totalSgst, 2),
                 'igst_amount' => round($totalIgst, 2),
-                'grand_total' => round($subtotal + $tax, 2),
+                'round_off' => $roundOff,
+                'grand_total' => round($subtotal + $tax + $roundOff, 2),
                 'affects_stock' => (bool) ($data['affects_stock'] ?? ($data['reason'] ?? '') === 'return'),
                 'notes' => $data['notes'] ?? null,
+                'terms_and_conditions' => $data['terms_and_conditions'] ?? null,
                 'created_by_name' => $this->auditLogService->actorName($actor->name),
             ]);
 
@@ -175,6 +179,129 @@ class CreditNoteService
         }
 
         return 'intra';
+    }
+
+    public function update(CreditNote $creditNote, array $data, User $actor): CreditNote
+    {
+        return DB::transaction(function () use ($creditNote, $data, $actor) {
+            $locked = CreditNote::query()->with('items')->whereKey($creditNote->id)->lockForUpdate()->firstOrFail();
+
+            if (! in_array($locked->status, ['draft', 'pending'], true)) {
+                throw new InvalidArgumentException('Only draft credit notes can be edited.');
+            }
+
+            $items = $data['items'] ?? [];
+            $taxType = $this->resolveTaxType($data);
+            $isIntraState = $taxType === 'intra';
+
+            $productIds = collect($items)->pluck('product_id')->filter()->unique()->values();
+            $productsById = $productIds->isNotEmpty()
+                ? Product::query()->whereIn('id', $productIds)->get()->keyBy('id')
+                : collect();
+
+            $subtotal = 0.0;
+            $tax = 0.0;
+            $totalCgst = 0.0;
+            $totalSgst = 0.0;
+            $totalIgst = 0.0;
+            $preparedItems = [];
+
+            foreach ($items as $item) {
+                $qty = max(0.0, (float) ($item['quantity'] ?? 0));
+                $unitPrice = max(0.0, (float) ($item['unit_price'] ?? 0));
+                $taxable = round($qty * $unitPrice, 2);
+
+                $product = ! empty($item['product_id']) ? $productsById->get((int) $item['product_id']) : null;
+                $hasExplicitTaxRate = array_key_exists('tax_rate', $item) && $item['tax_rate'] !== null && $item['tax_rate'] !== '';
+                $taxRate = $hasExplicitTaxRate
+                    ? max(0.0, (float) $item['tax_rate'])
+                    : (float) ($product?->tax_rate ?? 0);
+
+                if ($hasExplicitTaxRate || ($taxRate > 0 && ! array_key_exists('tax_amount', $item))) {
+                    $lineTax = round($taxable * ($taxRate / 100), 2);
+                } elseif (array_key_exists('tax_amount', $item) && $item['tax_amount'] !== null && $item['tax_amount'] !== '') {
+                    $lineTax = round(max(0.0, (float) $item['tax_amount']), 2);
+                } else {
+                    $lineTax = round($taxable * ($taxRate / 100), 2);
+                }
+
+                $cgstRate = $isIntraState ? round($taxRate / 2, 2) : 0.0;
+                $sgstRate = $isIntraState ? round($taxRate / 2, 2) : 0.0;
+                $igstRate = $isIntraState ? 0.0 : $taxRate;
+                $cgstAmount = $isIntraState ? round($lineTax / 2, 2) : 0.0;
+                $sgstAmount = $isIntraState ? round($lineTax - $cgstAmount, 2) : 0.0;
+                $igstAmount = $isIntraState ? 0.0 : $lineTax;
+
+                $subtotal += $taxable;
+                $tax += $lineTax;
+                $totalCgst += $cgstAmount;
+                $totalSgst += $sgstAmount;
+                $totalIgst += $igstAmount;
+
+                $preparedItems[] = [
+                    'product_id' => $item['product_id'] ?? null,
+                    'uom_id' => $item['uom_id'] ?? null,
+                    'hsn_code' => $item['hsn_code'] ?? $product?->hsn_code ?? null,
+                    'quantity' => $qty,
+                    'unit_price' => $unitPrice,
+                    'taxable_amount' => $taxable,
+                    'tax_rate' => $taxRate,
+                    'cgst_rate' => $cgstRate,
+                    'sgst_rate' => $sgstRate,
+                    'igst_rate' => $igstRate,
+                    'tax_amount' => $lineTax,
+                    'cgst_amount' => $cgstAmount,
+                    'sgst_amount' => $sgstAmount,
+                    'igst_amount' => $igstAmount,
+                    'line_total' => round($taxable + $lineTax, 2),
+                    'description' => $item['description'] ?? null,
+                ];
+            }
+
+            $roundOff = round((float) ($data['round_off'] ?? 0), 2);
+
+            $locked->items()->delete();
+            $locked->update([
+                'customer_id' => $data['customer_id'],
+                'invoice_id' => $data['invoice_id'] ?? null,
+                'credit_note_date' => $data['credit_note_date'],
+                'reason' => $data['reason'] ?? 'other',
+                'tax_type' => $taxType,
+                'subtotal' => round($subtotal, 2),
+                'tax_amount' => round($tax, 2),
+                'cgst_amount' => round($totalCgst, 2),
+                'sgst_amount' => round($totalSgst, 2),
+                'igst_amount' => round($totalIgst, 2),
+                'round_off' => $roundOff,
+                'grand_total' => round($subtotal + $tax + $roundOff, 2),
+                'affects_stock' => (bool) ($data['affects_stock'] ?? ($data['reason'] ?? '') === 'return'),
+                'notes' => $data['notes'] ?? null,
+                'terms_and_conditions' => $data['terms_and_conditions'] ?? null,
+            ]);
+
+            foreach ($preparedItems as $prepared) {
+                CreditNoteItem::create(array_merge(['credit_note_id' => $locked->id], $prepared));
+            }
+
+            $this->auditLogService->record($locked, 'updated', $actor->name);
+
+            return $locked->fresh(['customer', 'items.product', 'items.uom', 'invoice']);
+        });
+    }
+
+    public function deleteDraft(CreditNote $creditNote, User $actor): void
+    {
+        DB::transaction(function () use ($creditNote, $actor) {
+            $locked = CreditNote::query()->with('items')->whereKey($creditNote->id)->lockForUpdate()->firstOrFail();
+
+            if (! in_array($locked->status, ['draft', 'pending'], true)) {
+                throw new InvalidArgumentException('Only draft credit notes can be deleted.');
+            }
+
+            $this->auditLogService->record($locked, 'deleted', $actor->name);
+            $locked->items()->delete();
+            $locked->delete();
+        });
     }
 
     public function approve(CreditNote $creditNote, User $actor): CreditNote

@@ -24,6 +24,18 @@ Route::middleware(['role_or_permission:super-admin|payments.view|payments.create
         Route::get('/{type}/{voucher}', [ReceivableVoucherController::class, 'show'])
             ->whereIn('type', ['receipt', 'payment', 'contra', 'journal'])
             ->name('show');
+        Route::get('/{type}/{voucher}/edit', [ReceivableVoucherController::class, 'edit'])
+            ->whereIn('type', ['receipt', 'payment', 'contra', 'journal'])
+            ->name('edit');
+        Route::put('/{type}/{voucher}', [ReceivableVoucherController::class, 'update'])
+            ->whereIn('type', ['receipt', 'payment', 'contra', 'journal'])
+            ->name('update');
+        Route::delete('/{type}/{voucher}', [ReceivableVoucherController::class, 'destroy'])
+            ->whereIn('type', ['receipt', 'payment', 'contra', 'journal'])
+            ->name('destroy');
+        Route::post('/{type}/{voucher}/cancel', [ReceivableVoucherController::class, 'cancel'])
+            ->whereIn('type', ['receipt', 'payment', 'contra', 'journal'])
+            ->name('cancel');
     });
 });
 
@@ -73,6 +85,9 @@ Route::prefix('credit-notes')->name('credit-notes.')->middleware('role_or_permis
     Route::get('/invoices/{invoice}/details', [CreditNoteController::class, 'invoiceDetails'])->name('invoice-details');
     Route::get('/products/{product}/uoms', [CreditNoteController::class, 'productUoms'])->name('product-uoms');
     Route::get('/{credit_note}', [CreditNoteController::class, 'show'])->name('show');
+    Route::get('/{credit_note}/edit', [CreditNoteController::class, 'edit'])->name('edit');
+    Route::put('/{credit_note}', [CreditNoteController::class, 'update'])->name('update');
+    Route::delete('/{credit_note}', [CreditNoteController::class, 'destroy'])->name('destroy');
     Route::get('/{credit_note}/preview', [CreditNoteController::class, 'preview'])->name('preview');
     Route::get('/{credit_note}/pdf', [CreditNoteController::class, 'pdf'])->name('pdf');
     Route::post('/{credit_note}/approve', [CreditNoteController::class, 'approve'])->name('approve');

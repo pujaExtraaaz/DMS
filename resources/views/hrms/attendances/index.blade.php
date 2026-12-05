@@ -10,10 +10,10 @@
                 @if(!$todayAttendance)
                     <x-ui.button type="submit" variant="primary" class="bg-emerald-600 hover:bg-emerald-700">Punch In</x-ui.button>
                 @elseif(!$todayAttendance->check_out)
-                    <x-ui.button type="submit" variant="primary" class="bg-amber-600 hover:bg-amber-700">Punch Out ({{ substr($todayAttendance->check_in, 0, 5) }})</x-ui.button>
+                    <x-ui.button type="submit" variant="primary" class="bg-amber-600 hover:bg-amber-700">Punch Out ({{ \App\Domains\Hrms\Models\Attendance::formatTime12($todayAttendance->check_in) }})</x-ui.button>
                 @else
                     <span class="inline-flex items-center px-2.5 py-1.5 rounded-md text-xs font-medium bg-emerald-100 text-emerald-800">
-                        Punched: {{ substr($todayAttendance->check_in, 0, 5) }} - {{ substr($todayAttendance->check_out, 0, 5) }}
+                        Punched: {{ \App\Domains\Hrms\Models\Attendance::formatTime12($todayAttendance->check_in) }} - {{ \App\Domains\Hrms\Models\Attendance::formatTime12($todayAttendance->check_out) }}
                     </span>
                 @endif
             </form>
@@ -182,8 +182,8 @@
                             <div class="text-xs text-slate-400 font-mono">{{ $item->employee?->employee_code }}</div>
                         </td>
                         <td class="px-3 py-2 text-slate-600 text-xs">{{ $item->employee?->department?->name ?? '—' }}</td>
-                        <td class="px-3 py-2 text-center font-mono">{{ $item->check_in ? substr($item->check_in, 0, 5) : '—' }}</td>
-                        <td class="px-3 py-2 text-center font-mono">{{ $item->check_out ? substr($item->check_out, 0, 5) : '—' }}</td>
+                        <td class="px-3 py-2 text-center font-mono">{{ \App\Domains\Hrms\Models\Attendance::formatTime12($item->check_in) }}</td>
+                        <td class="px-3 py-2 text-center font-mono">{{ \App\Domains\Hrms\Models\Attendance::formatTime12($item->check_out) }}</td>
                         <td class="px-3 py-2 text-center">
                             <span class="inline-flex px-2 py-0.5 text-xs font-semibold rounded-full {{ $item->status === 'present' ? 'bg-emerald-100 text-emerald-800' : ($item->status === 'absent' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800') }}">
                                 {{ ucfirst(str_replace('_',' ',$item->status)) }}

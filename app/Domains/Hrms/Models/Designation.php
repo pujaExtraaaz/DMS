@@ -13,7 +13,7 @@ class Designation extends Model
 {
     use HasUppercaseNames;
 
-    protected $fillable = ['company_id', 'name', 'code', 'description', 'is_active'];
+    protected $fillable = ['company_id', 'department_id', 'name', 'code', 'description', 'is_active'];
 
     protected function casts(): array
     {
@@ -23,6 +23,11 @@ class Designation extends Model
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);
+    }
+
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class);
     }
 
     public function employees(): HasMany

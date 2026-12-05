@@ -22,7 +22,7 @@ class Employee extends Model
         'company_id', 'branch_id', 'user_id', 'department_id', 'designation_id', 'manager_id',
         'employee_code', 'biometric_code', 'name', 'email', 'personal_email', 'phone', 'contact_number', 'alternate_contact_number',
         'joining_date', 'date_of_birth', 'father_name', 'blood_group', 'aadhaar_number', 'pan_number',
-        'is_salesperson', 'status', 'address', 'present_address', 'permanent_address',
+        'is_salesperson', 'is_manager', 'status', 'address', 'present_address', 'permanent_address',
         'emergency_contact_number', 'emergency_contact_relationship',
         'bank_account_holder', 'bank_name', 'bank_branch', 'bank_account_number', 'bank_account_type', 'bank_ifsc',
         'photo_path', 'cancelled_cheque_path',
@@ -34,6 +34,7 @@ class Employee extends Model
             'joining_date' => 'date',
             'date_of_birth' => 'date',
             'is_salesperson' => 'boolean',
+            'is_manager' => 'boolean',
         ];
     }
 

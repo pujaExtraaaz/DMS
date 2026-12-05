@@ -28,15 +28,31 @@ class DebitNoteService
     {
         return DB::transaction(function () use ($data, $actor) {
             $items = $data['items'] ?? [];
+            $taxType = in_array(($data['tax_type'] ?? ''), ['intra', 'inter'], true)
+                ? $data['tax_type']
+                : 'intra';
+            $isIntraState = $taxType === 'intra';
             $subtotal = 0.0;
             $tax = 0.0;
+            $totalCgst = 0.0;
+            $totalSgst = 0.0;
+            $totalIgst = 0.0;
 
             foreach ($items as $item) {
                 $line = round((float) $item['quantity'] * (float) $item['unit_cost'], 2);
                 $lineTax = round((float) ($item['tax_amount'] ?? 0), 2);
                 $subtotal += $line;
                 $tax += $lineTax;
+                if ($isIntraState) {
+                    $cgst = round($lineTax / 2, 2);
+                    $totalCgst += $cgst;
+                    $totalSgst += round($lineTax - $cgst, 2);
+                } else {
+                    $totalIgst += $lineTax;
+                }
             }
+
+            $roundOff = round((float) ($data['round_off'] ?? 0), 2);
 
             $note = DebitNote::create([
                 'debit_note_no' => $this->documentNumberService->nextDocument('DN', now(), 4),
@@ -47,11 +63,17 @@ class DebitNoteService
                 'debit_note_date' => $data['debit_note_date'],
                 'reason' => $data['reason'] ?? 'return',
                 'status' => 'draft',
+                'tax_type' => $taxType,
                 'subtotal' => $subtotal,
                 'tax_amount' => $tax,
-                'grand_total' => round($subtotal + $tax, 2),
+                'cgst_amount' => round($totalCgst, 2),
+                'sgst_amount' => round($totalSgst, 2),
+                'igst_amount' => round($totalIgst, 2),
+                'round_off' => $roundOff,
+                'grand_total' => round($subtotal + $tax + $roundOff, 2),
                 'affects_stock' => (bool) ($data['affects_stock'] ?? ($data['reason'] ?? '') === 'return'),
                 'notes' => $data['notes'] ?? null,
+                'terms_and_conditions' => $data['terms_and_conditions'] ?? null,
                 'created_by_name' => $this->auditLogService->actorName($actor->name),
             ]);
 
@@ -72,6 +94,98 @@ class DebitNoteService
             $this->auditLogService->record($note, 'created', $actor->name);
 
             return $note->load(['supplier', 'items.product', 'items.uom', 'purchaseInvoice']);
+        });
+    }
+
+    public function update(DebitNote $debitNote, array $data, User $actor): DebitNote
+    {
+        return DB::transaction(function () use ($debitNote, $data, $actor) {
+            $locked = DebitNote::query()->with('items')->whereKey($debitNote->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status !== 'draft') {
+                throw new InvalidArgumentException('Only draft debit notes can be edited.');
+            }
+
+            $items = $data['items'] ?? [];
+            $taxType = in_array(($data['tax_type'] ?? ''), ['intra', 'inter'], true)
+                ? $data['tax_type']
+                : 'intra';
+            $isIntraState = $taxType === 'intra';
+            $subtotal = 0.0;
+            $tax = 0.0;
+            $totalCgst = 0.0;
+            $totalSgst = 0.0;
+            $totalIgst = 0.0;
+
+            foreach ($items as $item) {
+                $line = round((float) $item['quantity'] * (float) $item['unit_cost'], 2);
+                $lineTax = round((float) ($item['tax_amount'] ?? 0), 2);
+                $subtotal += $line;
+                $tax += $lineTax;
+                if ($isIntraState) {
+                    $cgst = round($lineTax / 2, 2);
+                    $totalCgst += $cgst;
+                    $totalSgst += round($lineTax - $cgst, 2);
+                } else {
+                    $totalIgst += $lineTax;
+                }
+            }
+
+            $roundOff = round((float) ($data['round_off'] ?? 0), 2);
+
+            $locked->items()->delete();
+            $locked->update([
+                'company_id' => $data['company_id'] ?? $locked->company_id,
+                'supplier_id' => $data['supplier_id'],
+                'purchase_invoice_id' => $data['purchase_invoice_id'] ?? null,
+                'warehouse_id' => $data['warehouse_id'] ?? null,
+                'debit_note_date' => $data['debit_note_date'],
+                'reason' => $data['reason'] ?? 'return',
+                'tax_type' => $taxType,
+                'subtotal' => $subtotal,
+                'tax_amount' => $tax,
+                'cgst_amount' => round($totalCgst, 2),
+                'sgst_amount' => round($totalSgst, 2),
+                'igst_amount' => round($totalIgst, 2),
+                'round_off' => $roundOff,
+                'grand_total' => round($subtotal + $tax + $roundOff, 2),
+                'affects_stock' => (bool) ($data['affects_stock'] ?? ($data['reason'] ?? '') === 'return'),
+                'notes' => $data['notes'] ?? null,
+                'terms_and_conditions' => $data['terms_and_conditions'] ?? null,
+            ]);
+
+            foreach ($items as $item) {
+                $line = round((float) $item['quantity'] * (float) $item['unit_cost'], 2);
+                DebitNoteItem::create([
+                    'debit_note_id' => $locked->id,
+                    'product_id' => $item['product_id'] ?? null,
+                    'uom_id' => $item['uom_id'] ?? null,
+                    'quantity' => $item['quantity'] ?? 0,
+                    'unit_cost' => $item['unit_cost'] ?? 0,
+                    'tax_amount' => $item['tax_amount'] ?? 0,
+                    'line_total' => $line + (float) ($item['tax_amount'] ?? 0),
+                    'description' => $item['description'] ?? null,
+                ]);
+            }
+
+            $this->auditLogService->record($locked, 'updated', $actor->name);
+
+            return $locked->fresh(['supplier', 'items.product', 'items.uom', 'purchaseInvoice']);
+        });
+    }
+
+    public function deleteDraft(DebitNote $debitNote, User $actor): void
+    {
+        DB::transaction(function () use ($debitNote, $actor) {
+            $locked = DebitNote::query()->with('items')->whereKey($debitNote->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status !== 'draft') {
+                throw new InvalidArgumentException('Only draft debit notes can be deleted.');
+            }
+
+            $this->auditLogService->record($locked, 'deleted', $actor->name);
+            $locked->items()->delete();
+            $locked->delete();
         });
     }
 

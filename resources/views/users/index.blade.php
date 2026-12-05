@@ -136,13 +136,24 @@
                 select.dispatchEvent(new Event('change', { bubbles: true }))
             }
             this.createAdminAccess = !!user.admin_access
-            const adminInput = form.querySelector('[name=admin_access]')
-            if (adminInput) adminInput.value = this.createAdminAccess ? '1' : '0'
             const granted = user.permissions || []
             form.querySelectorAll('[data-create-permission]').forEach(box => {
                 box.checked = granted.includes(box.value)
-                box.disabled = this.createAdminAccess
             })
+            this.syncCreateAdminAccessUi()
+        },
+
+        prepareUserFormSubmit(event) {
+            // Disabled checkboxes are omitted from POST; when Admin Access is on,
+            // keep the hidden admin_access flag and skip empty-permission rejection.
+            this.syncCreateAdminAccessUi()
+            if (this.createAdminAccess) {
+                const form = event.target
+                form.querySelectorAll('[data-create-permission]').forEach(box => {
+                    box.disabled = false
+                    box.checked = true
+                })
+            }
         },
 
         onPhoto(event) {
@@ -156,23 +167,41 @@
             reader.readAsDataURL(file)
         },
 
-        toggleCreateAdminAccess() {
-            if (!this.isSuperAdmin) return
-            this.createAdminAccess = !this.createAdminAccess
+        syncCreateAdminAccessUi() {
             const form = document.getElementById('user-editor-form')
             const adminInput = form?.querySelector('[name=admin_access]')
             if (adminInput) adminInput.value = this.createAdminAccess ? '1' : '0'
-            if (this.createAdminAccess) {
-                form?.querySelectorAll('[data-create-permission]').forEach(box => { box.checked = true; box.disabled = true })
-            } else {
-                form?.querySelectorAll('[data-create-permission]').forEach(box => { box.disabled = false })
+            form?.querySelectorAll('[data-create-permission]').forEach(box => {
+                if (this.createAdminAccess) {
+                    box.checked = true
+                    box.disabled = true
+                } else {
+                    box.disabled = false
+                }
+            })
+        },
+
+        toggleCreateAdminAccess() {
+            if (!this.isSuperAdmin) return
+            this.createAdminAccess = !this.createAdminAccess
+            this.syncCreateAdminAccessUi()
+        },
+
+        onCreateAdminAccessChange() {
+            if (!this.isSuperAdmin) {
+                this.createAdminAccess = false
+                return
             }
+            this.syncCreateAdminAccessUi()
         },
 
         openPermissions(user) {
-            this.permissionUser = user
+            this.permissionUser = {
+                ...user,
+                roleKey: user.roleKey || (user.role === 'Super Admin' ? 'super-admin' : (user.role || '')),
+            }
             this.selectedPermissions = [...(user.permissions ?? [])].filter(p => p !== this.adminAccessKey)
-            this.adminAccess = !!user.admin_access || user.role === 'super-admin'
+            this.adminAccess = !!user.admin_access || this.permissionUser.roleKey === 'super-admin'
             this.permissionMode = this.adminAccess || this.isAllSelected() ? 'all' : 'custom'
             this.message = ''
             this.permQuery = ''
@@ -225,7 +254,8 @@
 
         toggleAdminAccess() {
             if (!this.isSuperAdmin) return
-            if (this.permissionUser?.role === 'super-admin') {
+            const roleKey = String(this.permissionUser?.roleKey || this.permissionUser?.role || '').toLowerCase()
+            if (roleKey === 'super-admin' || roleKey === 'super admin') {
                 this.adminAccess = true
                 return
             }
@@ -420,6 +450,7 @@
                                             id: {{ $user->id }},
                                             name: @js($user->name),
                                             role: @js($roleLabel($currentRole)),
+                                            roleKey: @js($currentRole ?? ''),
                                             admin_access: @js($hasAdmin),
                                             permissions: @js($user->getAllPermissions()->pluck('name')->values()->all())
                                         })"
@@ -445,11 +476,11 @@
     </div>
 
         <div x-show="formOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-3 backdrop-blur-[2px]">
-            <form id="user-editor-form" method="POST" :action="formMode === 'edit' ? editUrl : '{{ route('users.store') }}'" enctype="multipart/form-data" @click.outside="closeForm()" class="flex w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5" style="max-height: min(720px, 90vh);">
+            <form id="user-editor-form" method="POST" :action="formMode === 'edit' ? editUrl : '{{ route('users.store') }}'" enctype="multipart/form-data" @submit="prepareUserFormSubmit($event)" @click.outside="closeForm()" class="flex w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5" style="max-height: min(720px, 90vh);">
                 @csrf
                 <input type="hidden" name="_method" :value="formMode === 'edit' ? 'PUT' : 'POST'">
                 <input type="hidden" name="form" :value="formMode === 'edit' ? 'edit-' + editId : 'create'">
-                <input type="hidden" name="admin_access" :value="createAdminAccess ? '1' : '0'">
+                <input type="hidden" name="admin_access" value="0" x-bind:value="createAdminAccess ? '1' : '0'">
                 <div class="flex items-center gap-3 px-4 py-3 text-white" style="background: linear-gradient(90deg, #4f46e5, #7c3aed);">
                     <label class="relative flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full ring-2 ring-white/80" style="background: rgba(255,255,255,.18);">
                         <img x-show="photoPreview" :src="photoPreview" alt="" class="h-full w-full object-cover">
@@ -505,10 +536,17 @@
 
                     <div class="rounded-xl border border-violet-200 bg-violet-50 px-3 py-2.5">
                         <label class="flex items-start gap-3" :class="isSuperAdmin ? 'cursor-pointer' : 'cursor-not-allowed opacity-80'">
-                            <input type="checkbox" class="mt-0.5 h-4 w-4 rounded border-violet-300 text-violet-700 focus:ring-violet-500" :checked="createAdminAccess" @click.prevent="toggleCreateAdminAccess()" :disabled="!isSuperAdmin">
+                            <input
+                                type="checkbox"
+                                class="mt-0.5 h-4 w-4 rounded border-violet-300 text-violet-700 focus:ring-violet-500 disabled:opacity-60"
+                                x-model="createAdminAccess"
+                                @change="onCreateAdminAccessChange()"
+                                :disabled="!isSuperAdmin"
+                            >
                             <span>
                                 <span class="block text-sm font-semibold text-violet-900">Admin Access</span>
                                 <span class="mt-0.5 block text-xs text-violet-700">Full access to every DMS module and action. Only Super Admins can grant or revoke this.</span>
+                                <span class="mt-0.5 block text-xs text-rose-600" x-show="!isSuperAdmin">Your account cannot change Admin Access.</span>
                             </span>
                         </label>
                     </div>
@@ -571,11 +609,18 @@
             </div>
             <div class="flex-1 space-y-3 overflow-y-auto p-5">
                 <div class="rounded-xl border border-violet-200 bg-violet-50 px-4 py-3">
-                    <label class="flex items-start gap-3" :class="isSuperAdmin && permissionUser?.role !== 'super-admin' ? 'cursor-pointer' : 'cursor-not-allowed'">
-                        <input type="checkbox" class="mt-0.5 h-4 w-4 rounded border-violet-300 text-violet-700 focus:ring-violet-500" :checked="adminAccess" @click.prevent="toggleAdminAccess()" :disabled="!isSuperAdmin || permissionUser?.role === 'super-admin'">
+                    <label class="flex items-start gap-3" :class="isSuperAdmin && permissionUser?.roleKey !== 'super-admin' ? 'cursor-pointer' : 'cursor-not-allowed'">
+                        <input
+                            type="checkbox"
+                            class="mt-0.5 h-4 w-4 rounded border-violet-300 text-violet-700 focus:ring-violet-500 disabled:opacity-60"
+                            x-model="adminAccess"
+                            @change="if (!isSuperAdmin || permissionUser?.roleKey === 'super-admin') { adminAccess = permissionUser?.roleKey === 'super-admin' ? true : adminAccess; return }; if (adminAccess) { permissionMode = 'all' } else { permissionMode = isAllSelected() ? 'all' : 'custom' }"
+                            :disabled="!isSuperAdmin || permissionUser?.roleKey === 'super-admin'"
+                        >
                         <span>
                             <span class="block text-sm font-semibold text-violet-900">Admin Access</span>
                             <span class="mt-0.5 block text-xs text-violet-700">When enabled, this user gets full access to every module and action. Module checkboxes below are ignored while Admin Access is on.</span>
+                            <span class="mt-0.5 block text-xs text-rose-600" x-show="!isSuperAdmin">Only a Super Admin can grant or revoke this.</span>
                         </span>
                     </label>
                 </div>

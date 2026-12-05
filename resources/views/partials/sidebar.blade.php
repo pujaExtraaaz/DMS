@@ -47,7 +47,19 @@
 
     $sectionBtn = 'flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500 hover:bg-slate-800/60 hover:text-slate-300 transition';
     $itemClass = 'group flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-all duration-150';
-    $can = fn (...$perms) => \App\Support\DmsAccess::hasAdminAccess() || auth()->user()->hasAnyPermission($perms);
+    $hasAdminAccess = \App\Support\DmsAccess::hasAdminAccess();
+    $permMemo = [];
+    $can = function (...$perms) use ($hasAdminAccess, &$permMemo) {
+        if ($hasAdminAccess) {
+            return true;
+        }
+        $key = implode('|', $perms);
+        if (array_key_exists($key, $permMemo)) {
+            return $permMemo[$key];
+        }
+
+        return $permMemo[$key] = (bool) auth()->user()?->hasAnyPermission($perms);
+    };
     $is = fn (...$patterns) => collect($patterns)->contains(fn ($p) => request()->routeIs($p));
 
     $orderedSections = \App\Support\SidebarManager::getOrderedSections(auth()->user());
@@ -74,7 +86,7 @@
 
 @php
     // Strict tenant: never fall back to another company's row when the user has no company_id.
-    $activeCompany = \App\Domains\Organization\Models\Company::find(auth()->user()?->company_id);
+    $activeCompany = $activeCompany ?? \App\Domains\Organization\Models\Company::find(auth()->user()?->company_id);
 @endphp
 
 <aside

@@ -208,7 +208,6 @@ return [
             'Create from order or Direct Billing.',
             'Confirm party, items, tax and due date.',
             'Post/Issue — outstanding ledger updates.',
-            'Send WhatsApp/Email/Notification from invoice actions (tracked separately).',
         ],
     ],
 
@@ -243,7 +242,7 @@ return [
     'outstanding' => [
         'title' => 'Outstanding',
         'summary' => 'Party-wise receivable balances.',
-        'steps' => ['Filter branch/party', 'Follow up overdue', 'Use Party Statement for ledger detail'],
+        'steps' => ['Filter branch/party', 'Follow up overdue', 'Use Party Ledger for ledger detail'],
     ],
 
     'reconciliation' => [

@@ -71,15 +71,24 @@ class User extends Authenticatable
             ->withTimestamps();
     }
 
+    /** @var list<int>|null */
+    private ?array $allowedBranchIdsMemo = null;
+
     public function allowedBranchIds(): array
     {
-        $ids = $this->branches()->pluck('branches.id')->all();
-
-        if ($ids === [] && $this->branch_id) {
-            return [(int) $this->branch_id];
+        if ($this->allowedBranchIdsMemo !== null) {
+            return $this->allowedBranchIdsMemo;
         }
 
-        return array_map('intval', $ids);
+        $ids = $this->relationLoaded('branches')
+            ? $this->branches->pluck('id')->all()
+            : $this->branches()->pluck('branches.id')->all();
+
+        if ($ids === [] && $this->branch_id) {
+            return $this->allowedBranchIdsMemo = [(int) $this->branch_id];
+        }
+
+        return $this->allowedBranchIdsMemo = array_map('intval', $ids);
     }
 
     public function employee(): \Illuminate\Database\Eloquent\Relations\HasOne
